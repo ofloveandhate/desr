@@ -14,7 +14,7 @@ from desr import ODESystem, ODETranslator
 #: The order of the variables.  The front is the end that is scaled by, so `s0`, `e_0`
 #: and `k_1` are what this reduction normalises.  `c_0` goes towards the back, the end
 #: that is kept: it is zero, and a zero must not be scaled by.
-VARIABLE_ORDER = ['s0', 'e_0', 'k_1', 'k_2', 'k_m1', 'Km', 'c_0', 't', 'c', 's']
+SYMBOL_ORDER = ['s0', 'e_0', 'k_1', 'k_2', 'k_m1', 'Km', 'c_0', 't', 'c', 's']
 
 
 def the_system():
@@ -30,7 +30,7 @@ def the_system():
              \frac{dc}{dt} &= k_1 e_0 s - k_1 c s - k_{-1} c - k_2 c''')
     system.add_constraint('Km', '(k_m1 + k_2) / k_1')
     system.update_initial_conditions(['s(0) = s0', 'c(0) = 0'])
-    system.reorder_variables(VARIABLE_ORDER)
+    system.reorder_symbols(SYMBOL_ORDER)
     return system
 
 
@@ -71,7 +71,7 @@ def michaelis_menten_two_variable(verbose=True):
         print('as values         :', system.initial_condition_values)
 
         print('System:', system)
-        print('Variable order: ', system.symbols)
+        print('Symbol order: ', system.symbols)
 
         print('Exponent Matrix:', system.exponent_matrix().__repr__())
         # The dependents are in the order (c, s), so Murray's names go (v, u): his `u` is
@@ -80,7 +80,7 @@ def michaelis_menten_two_variable(verbose=True):
         # `kappa` for the parameters.  They are substituted to Murray's names below, so the
         # letter is free; `c` is a dependent variable here and its initial value is `c_0`,
         # which a parameter named `c0` would be hard to read beside.
-        translator = ODETranslator.from_ode_system(system, naming_scheme={'parameters': 'kappa', 'independent': 'tau', 'dependents': ['v','u']})
+        translator = ODETranslator(system, naming_scheme={'parameters': 'kappa', 'independent': 'tau', 'dependents': ['v','u']})
         print('symbols this reduction divides by, so none of them may be zero:',
               translator.forward_symbols_that_must_not_be_zero())
 
@@ -92,7 +92,7 @@ def michaelis_menten_two_variable(verbose=True):
 
 
         print('Reduced system:')
-        print(translator.translate(system))#.to_tex()
+        print(translator.translate())#.to_tex()
 
 
         print('Changing invariants by column operations on the Hermite multiplier')
@@ -103,7 +103,7 @@ def michaelis_menten_two_variable(verbose=True):
         # column operation.
         #
         # `column_of` takes the invariant a column carries and gives back its index.  The
-        # indices are still numbers, printed below, and they follow the variable order.
+        # indices are still numbers, printed below, and they follow the symbol order.
         clock = translator.column_of('k_1*s0*t')
         epsilon = translator.column_of('e_0/s0')
         complexed = translator.column_of('c/s0')
@@ -128,9 +128,9 @@ def michaelis_menten_two_variable(verbose=True):
         print('W:', translator.inv_herm_mult.__repr__())
         # Print translated system
 
-        print('substitutions:',translator.translate_parameter_substitutions(system))
+        print('substitutions:',translator.substitutions())
 
-        reduced_system = translator.translate(system)
+        reduced_system = translator.translate()
 
         print('Reduced system, in arbitrary parameter names:')
         print(reduced_system)#.to_tex()

@@ -23,7 +23,7 @@ P(0) = P_0
 S(0) = S_0
 parameters: S_0, k_1, k_2, k_m1, E_0, C_0, P_0
 parameter values: C_0 = 0, P_0 = 0
-variable order: (S_0, k_1, k_2, k_m1, E_0, C_0, P_0, t, C, E, P, S)
+symbol order: (S_0, k_1, k_2, k_m1, E_0, C_0, P_0, t, C, E, P, S)
 scheme: parameter
 must not be zero: (S_0, k_1)
 Scaling matrix:
@@ -50,7 +50,7 @@ Substitutions:
 
 Four-variable, imposing a choice of invariants
 -----------------------------------
-Variable order: (k_1, k_2, k_m1, t, C, E, P, S)
+Symbol order: (k_1, k_2, k_m1, t, C, E, P, S)
 Invariants: k_m1/k_2, k_2*t, C*k_1/k_2, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2
 Reduced system: dtau/dtau = 1
 dnu0/dtau = -kappa0*nu0 - nu0 + nu1*nu3
@@ -62,7 +62,7 @@ parameters: kappa0
 Imposing a choice of invariants
 --------------------------------
 Chosen invariants: ['C*k_1/k_2', 'P*k_1/k_m1']
-Extended to: C*k_1/k_2, P*k_1/k_m1, k_2*t, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2
+Extended to: k_2*t, C*k_1/k_2, P*k_1/k_m1, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2
 
 The extension step, for the paper
 --------------------------------
@@ -122,9 +122,9 @@ invariants this way: C*k_1/k_2, P*k_1/k_m1, k_2*t, E*k_1/k_2, P*k_1/k_2, S*k_1/k
 
 Rearranging into the parameter scheme
 --------------------------------
-ratio=3, product=6
-invariants now: C*k_1/k_2, k_2/k_m1, k_2*t, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2
-permutation derived from the kinds: [1, 2, 0, 3, 4, 5]
+ratio=4, product=6
+invariants now: k_2*t, C*k_1/k_2, k_2/k_m1, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2
+scheme: parameter
 final invariants: k_2/k_m1, k_2*t, C*k_1/k_2, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2
 Reduced system:
 dt/dt = 1

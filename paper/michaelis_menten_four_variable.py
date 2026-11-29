@@ -43,7 +43,7 @@ def michaelis_menten_four_variables():
         return system
 
 
-    # Variable orders below are written out and passed to `reorder_parameters`, which moves
+    # Parameter orders below are written out and passed to `reorder_parameters`, which moves
     # the parameter block and leaves the independent variable and the dependents where they
     # are.  The parameter reduction scheme needs that layout.
 
@@ -68,10 +68,10 @@ def michaelis_menten_four_variables():
         print('system\n',system)
 
 
-        translator = ODETranslator.from_ode_system(system)
+        translator = ODETranslator(system)
 
 
-        print('variable order:', translator.symbols_domain)
+        print('symbol order:', translator.symbols_domain)
         print('scheme:', translator.scheme())
 
         # S_0 and k_1 are what this reduction divides by.  C_0 and P_0 are not, so their
@@ -90,7 +90,7 @@ def michaelis_menten_four_variables():
 
         # Print translated result
         print('Reduced system:')
-        reduced_system = translator.translate(system)
+        reduced_system = translator.translate()
         print(reduced_system)
 
         # Each zero reaches the reduced system through the invariant holding C_0 or P_0 in
@@ -101,7 +101,7 @@ def michaelis_menten_four_variables():
                 == {0, 1}), reduced_system.initial_condition_values
 
         print('Substitutions:')
-        print(translator.translate_parameter_substitutions(system=system))
+        print(translator.substitutions())
 
     def four_variable_choosing_invariants():
         """
@@ -113,24 +113,26 @@ def michaelis_menten_four_variables():
         print('\n\nFour-variable, imposing a choice of invariants\n-----------------------------------')
 
         system = system_four_variable_michaelis_menten()
-        print('Variable order:', system.symbols)
+        print('Symbol order:', system.symbols)
 
-        translator = ODETranslator.from_ode_system(system)
+        translator = ODETranslator(system)
         print('Invariants:', ', '.join(map(str, translator.invariant_monomials())))
 
         # The reduction the algorithm picks on its own, for comparison.
-        print('Reduced system:', translator.translate(system))
+        print('Reduced system:', translator.translate())
 
 
         print('\nImposing a choice of invariants')
         print('--------------------------------')
         # The invariants are written as monomials.  `extend_from_invariants` also takes an
-        # exponent matrix, whose rows are positions in the variable order; the monomials
-        # say which invariants are meant whatever that order is.
+        # exponent matrix, whose rows are positions in the symbol order; the monomials
+        # say which invariants are meant whatever that order is.  It changes the translator
+        # it is called on, so the original is kept by extending a copy.
         invariant_choice = ['C*k_1/k_2', 'P*k_1/k_m1']
         print('Chosen invariants:', invariant_choice)
 
-        chosen = translator.extend_from_invariants(invariant_choice)
+        chosen = translator.copy()
+        chosen.extend_from_invariants(invariant_choice)
         print('Extended to:', ', '.join(map(str, chosen.invariant_monomials())))
 
 
@@ -158,13 +160,14 @@ def michaelis_menten_four_variables():
 
         col_ops = sympy.Matrix.hstack(WdP, row_ops.inv()[:, len(invariant_choice):])
         by_hand = ODETranslator(
-            translator.scaling_matrix, symbols_domain=system.symbols,
+            system, scaling_matrix=translator.scaling_matrix,
             hermite_multiplier=sympy.Matrix.hstack(
                 translator.herm_mult_i, translator.herm_mult_n * col_ops))
         print('invariants this way:', ', '.join(map(str, by_hand.invariant_monomials())))
 
         # This extension and `extend_from_invariants` give the same invariants; only the
-        # column order differs.
+        # column order differs, since `extend_from_invariants` also puts the columns in
+        # the order the schemes read them.
         assert (sorted(map(str, by_hand.invariant_monomials()))
                 == sorted(map(str, chosen.invariant_monomials()))), (
             'the two extensions disagree on the invariants themselves')
@@ -181,31 +184,19 @@ def michaelis_menten_four_variables():
         chosen.multiplier_add_columns(ratio, product, power=-1)
         print('invariants now:', ', '.join(map(str, chosen.invariant_monomials())))
 
-        # The scheme wants the parameters first, then the independent variable, then the
-        # dependents.  Which column is which is read off what each one is, so the
-        # permutation follows the variable order instead of being fixed to one.
-        def column_kind(monomial):
-            symbols = monomial.free_symbols
-            if system.independent_variable in symbols:
-                return 1
-            return 2 if symbols & set(system.variables) else 0
-
-        monomials = list(chosen.invariant_monomials())
-        permutation = sorted(range(len(monomials)),
-                             key=lambda i: (column_kind(monomials[i]), i))
-        print('permutation derived from the kinds:', permutation)
-
-        rearranged = ODETranslator(
-            chosen.scaling_matrix, symbols_domain=system.symbols,
-            hermite_multiplier=sympy.Matrix.hstack(
-                chosen.herm_mult_i, chosen.herm_mult_n[:, permutation]),
-            naming_scheme={'parameters': 'c', 'independent': 't',
-                           'dependents': ['C', 'E', 'P', 'S']})
+        # The scheme wants the parameter invariants first, then the one with the
+        # independent variable, then those with a dependent; the column operation left the
+        # new parameter invariant where the product was.  `order_invariant_columns` puts
+        # each column where its kind belongs.
+        chosen.order_invariant_columns()
+        print('scheme:', chosen.scheme())
+        chosen.set_naming_scheme({'parameters': 'c', 'independent': 't',
+                                  'dependents': ['C', 'E', 'P', 'S']})
         print('final invariants:',
-              ', '.join(map(str, rearranged.invariant_monomials())))
+              ', '.join(map(str, chosen.invariant_monomials())))
 
         print('Reduced system:')
-        reduced_system = rearranged.translate(system)
+        reduced_system = chosen.translate()
         print(reduced_system.subs({'c0': 'alpha'}))
         assert len(reduced_system.parameters) == 1, (
             'expected a one-parameter reduction, got {}'.format(

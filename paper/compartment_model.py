@@ -34,10 +34,10 @@ sympy.init_printing(pretty_print=True, use_latex=True)
 
 def run_symmetry_reduction(sys):
 
-    print(f'original variables: {sys.symbols}')
+    print(f'original symbols: {sys.symbols}')
     print(f'original system: {sys}')
 
-    translator = ODETranslator.from_ode_system(sys)
+    translator = ODETranslator(sys)
 
     print('\nScaling matrix:')
     print(translator.scaling_matrix.__repr__())
@@ -45,12 +45,12 @@ def run_symmetry_reduction(sys):
     print('Dimension of scaling action: ', translator.r)
     # Print invariants
     print('Invariants: ', translator.invariant_monomials())
-    print('Substitutions: ', translator.translate_parameter_substitutions(system=sys))
+    print('Substitutions: ', translator.substitutions())
 
     # Print translated system
-    reduced_system = translator.translate(sys)
+    reduced_system = translator.translate()
 
-    print(f'\nreduced variables: {reduced_system.symbols}')
+    print(f'\nreduced symbols: {reduced_system.symbols}')
     print('\nReduced system:')
     print(reduced_system)
 
@@ -65,7 +65,7 @@ r'''
 '''
 
 system_a = ODESystem.from_tex(tex_a)
-system_a.reorder_variables(['u_2', 'a_2', 'a_1', 'a_12', 't', 'z_1', 'z_2'])
+system_a.reorder_symbols(['u_2', 'a_2', 'a_1', 'a_12', 't', 'z_1', 'z_2'])
 # system_a.add_constraint(lhs='w_1',rhs='z_1')
 # desr cannot have constraints on non-constant variables, so commented out
 translator_a = run_symmetry_reduction(system_a)
@@ -81,7 +81,7 @@ r'''
 '''
 
 system_b = ODESystem.from_tex(tex_b)
-system_b.reorder_variables(['u_2', 'b_22', 'a_12', 'a_1', 't', 'z_1', 'z_2'])
+system_b.reorder_symbols(['u_2', 'b_22', 'a_12', 'a_1', 't', 'z_1', 'z_2'])
 # system_b.add_constraint(lhs='w_1',rhs='z_1')
 # desr cannot have constraints on non-constant variables, so commented out
 
@@ -101,7 +101,7 @@ system_c = ODESystem.from_tex(tex_c)
 # system_c.add_constraint(lhs='w_1',rhs='z_1')
 # desr cannot have constraints on non-constant variables, so commented out
 system_c.add_constraint(lhs='b_22',rhs='a_2 + a_12')
-system_c.reorder_variables(['a_2', 'u_2', 'a_1', 'a_12', 'b_22', 't', 'z_1', 'z_2'])
+system_c.reorder_symbols(['a_2', 'u_2', 'a_1', 'a_12', 'b_22', 't', 'z_1', 'z_2'])
 
 
 translator_c = run_symmetry_reduction(system_c)

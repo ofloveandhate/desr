@@ -11,7 +11,7 @@ parameters: K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, PPase, k_1, k_3, k_a, k_b, k
 
 ---------
 
-system in the chosen variable order:
+system in the chosen symbol order:
 dt/dt = 1
 dCyclin/dt = APC*Cyclin*V_2prime - APC*Cyclin*V_2primeprime + Cyclin*MPF*k_3 - Cyclin*V_2prime*totalAPC + Cyclin*k_3*preMPF - Cyclin*k_3*totalCdk + k_1
 dMPF/dt = APC*MPF*V_2prime - APC*MPF*V_2primeprime - Cdc25P*V_25prime*preMPF + Cdc25P*V_25primeprime*preMPF - Cyclin*MPF*k_3 - Cyclin*k_3*preMPF + Cyclin*k_3*totalCdk - MPF*V_2prime*totalAPC - MPF*V_weeprime*Wee1P + MPF*V_weeprimeprime*Wee1P - MPF*V_weeprimeprime*totalWee1 + V_25prime*preMPF*totalCdc25
@@ -30,7 +30,7 @@ system.parameters=(totalWee1, totalCdk, totalAPC, totalIE, totalCdc25, V_2primep
 system.dependents=(Cyclin, MPF, preMPF, Cdc25P, Wee1P, IEP, APC)
 7 dependent variables
 
-Variable order:  (totalWee1, totalCdk, totalAPC, totalIE, totalCdc25, V_2primeprime, k_h, PPase, K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, k_1, k_3, k_a, k_b, k_c, k_d, k_e, k_f, k_g, V_25prime, V_25primeprime, V_weeprime, V_weeprimeprime, V_2prime, t, Cyclin, MPF, preMPF, Cdc25P, Wee1P, IEP, APC)
+Symbol order:  (totalWee1, totalCdk, totalAPC, totalIE, totalCdc25, V_2primeprime, k_h, PPase, K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, k_1, k_3, k_a, k_b, k_c, k_d, k_e, k_f, k_g, V_25prime, V_25primeprime, V_weeprime, V_weeprimeprime, V_2prime, t, Cyclin, MPF, preMPF, Cdc25P, Wee1P, IEP, APC)
 
 Scaling matrix Matrix([
 [0, 0, 0, 0, 0,  0,  1, -1, 0, 0, 0, 0, 0, 0, 0, 0,  0,  0,  0,  1,  0,  1,  0, 1,  0,  0,  0,  0,  0,  0, 0, 0, 0, 0, 0, 0, 0, 0],

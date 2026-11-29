@@ -19,7 +19,7 @@ From the root of the repository, with desr installed:
 python paper/cell_cycle.py
 ```
 
-Two of the scripts, `michaelis_menten_two_variable.py` and `segel_slemrod.py`, have no code of their own. Those examples are worked out on pages of the documentation, `docs/source/examples/mm_basic.rst` and `segel_slemrod.rst`, and the scripts run the computations on those pages in order and print each with its result. `_from_page.py` is what does that.
+Two of the scripts, `michaelis_menten_two_variable.py` and `segel_slemrod.py`, have no code of their own. Those examples are worked out on pages of the documentation, `docs/source/examples/mm_basic.rst` and `mm_segel_slemrod.rst`, and the scripts run the computations on those pages in order and print each with its result. `_from_page.py` is what does that.
 
 ## Figures
 

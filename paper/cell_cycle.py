@@ -8,7 +8,7 @@ Equation 7, for APC, has k_c [IEP] as in the paper.  It read k_c [MPF] until 202
 
 This is the script whose printed output goes into the paper: the scaling matrix, the
 Hermite multiplier, the invariants, the substitutions and the reduced system in LaTeX,
-in the variable order below and with new symbols numbered from 1.
+in the symbol order below and with new symbols numbered from 1.
 
 
 """
@@ -94,11 +94,11 @@ remaining_parameters = (
     'V_2prime',
 )
 dependents = ('Cyclin', 'MPF', 'preMPF', 'Cdc25P', 'Wee1P', 'IEP', 'APC')
-variable_order = used_as_units + remaining_parameters + ('t',) + dependents
+symbol_order = used_as_units + remaining_parameters + ('t',) + dependents
 
-system.reorder_variables(variable_order)
+system.reorder_symbols(symbol_order)
 
-print('\n\n---------\n\nsystem in the chosen variable order:')
+print('\n\n---------\n\nsystem in the chosen symbol order:')
 print(system)
 
 print(f'\n{system.symbols=}')
@@ -109,9 +109,9 @@ print(f'{len(system.parameters)} parameters')
 print(f'\n{system.dependents=}')
 print(f'{len(system.dependents)} dependent variables')
 
-print('\nVariable order: ', system.symbols)
+print('\nSymbol order: ', system.symbols)
 
-translator = ODETranslator.from_ode_system(system, new_indices_start_at=1)
+translator = ODETranslator(system, new_indices_start_at=1)
 
 print('\nScaling matrix',translator.scaling_matrix.__repr__())
 print('Scaling matrix size',translator.scaling_matrix.shape)
@@ -121,9 +121,9 @@ print('\nHermite multiplier', translator.herm_mult.__repr__())
 print('\nInvariants: ', translator.invariant_monomials())
 print(f'{translator.invariant_monomials().shape} invariants')
 
-print('\nsubstitutions:',translator.translate_parameter_substitutions(system))
+print('\nsubstitutions:',translator.substitutions())
 
-system_translated = translator.translate(system)
+system_translated = translator.translate()
 
 # i really want to factor the system, cuz it's too long for a line in the paper.
 system_translated.simplify_derivatives()

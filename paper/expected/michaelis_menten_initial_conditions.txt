@@ -19,7 +19,7 @@ s(0) = s0
 Km == (k_2 + k_m1)/k_1
 parameters: s0, e_0, k_1, k_2, k_m1, Km, c_0
 parameter values: c_0 = 0
-Variable order:  (s0, e_0, k_1, k_2, k_m1, Km, c_0, t, c, s)
+Symbol order:  (s0, e_0, k_1, k_2, k_m1, Km, c_0, t, c, s)
 Exponent Matrix: Matrix([
 [0, 0, 0,  0, 0, 0,  0, -1,  0,  0,  0],
 [0, 0, 0,  1, 1, 0,  0,  0,  0,  0,  0],
