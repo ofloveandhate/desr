@@ -1,10 +1,10 @@
-Recovering auxiliary variables by quadrature
-============================================
+Recovering auxiliaries by quadrature
+====================================
 
 One reason to do a scaling symmetry reduction is to produce a system with fewer symbols.  An application that solves a system thousands of times -- fitting parameters, say -- wants the smallest system it can get, and
 :meth:`~desr.ode_translation.ODETranslator.translate_general` offers
 ``include_aux_vars=False`` for exactly that: it returns the invariants and reduced equations, and throws
-auxiliary variables away.
+auxiliaries away.
 
 This page discusses this reduction, and how to get the original system back afterwards.
 
@@ -13,11 +13,11 @@ What are auxiliaries?
 ------------------------------------
 
 The general reduction produces two blocks of equations: invariants :math:`y`, which are
-what the reduction is for, and the auxiliaries :math:`x` (we're using notation compatible with :cite:`Hubert2013c`).  
+what the reduction is for, and the auxiliaries :math:`x` (we're using notation compatible with :cite:`Hubert2013c`).
 
 Dropping the :math:`x` block is only legitimate if
 the :math:`y` block does not depend on it.
-Fortunately, :math:`x` does not.  Every auxiliary variable satisfies an equation of the form
+Fortunately, it does not.  Every auxiliary satisfies an equation of the form
 
 .. math::
     :nowrap:
@@ -27,16 +27,16 @@ Fortunately, :math:`x` does not.  Every auxiliary variable satisfies an equation
     \end{align}
 
 where :math:`H_j` involves the invariants and the independent variable but never the
-auxiliaries themselves.  The auxiliaries are therefore a *quadrature* along side the
-invariant.  A reduced system can be written without them.  
+auxiliaries themselves.  The auxiliaries are therefore a *quadrature* alongside the
+invariants.  A reduced system can be written without them.
 So, solving the :math:`y` equations without the :math:`x` loses nothing that
-cannot be recomputed. 
+cannot be recomputed.
 
 
 Example
 -----------------------------------------
 
-Check out Example 6.6 of :cite:`Hubert2013c` (starts very bottom of page 503).  The system is originally given as
+Check out Example 6.6 of :cite:`Hubert2013c` (starts at the very bottom of page 503).  The system is originally given as
 
 .. math::
     :nowrap:
@@ -56,7 +56,7 @@ But desr expects only the formal name of the derivative on the left hand side:
     \frac{dz_2}{dt} &= \frac{z_2}{t} \left( \frac{10}{3} - \frac{2}{3} z_1^5 z_2 + \frac{z_1^2 z_2}{t} \right)
     \end{align}
 
-Build the system in Python with desr.  I'll use the `from_equations` form, this time, which expects sympy-compatible strings.
+Build the system in Python with desr.  I'll use the ``from_equations`` form, this time, which expects sympy-compatible strings.
 
     >>> import numpy as np
     >>> from scipy.integrate import solve_ivp
@@ -65,11 +65,11 @@ Build the system in Python with desr.  I'll use the `from_equations` form, this 
     >>> eq2 = 'dz2/dt = z2/t * ( 10/3 - 2/3 *z1**5 *z2 + z1**2*z2/t )'
     >>> eqns = [eq1, eq2]
     >>> system = ODESystem.from_equations(eqns)
-    >>> system.reorder_variables(['t', 'z1', 'z2'])
+    >>> system.reorder_symbols(['t', 'z1', 'z2'])
 
 And nondimensionalise.
 
-    >>> translator = ODETranslator.from_ode_system(system)
+    >>> translator = ODETranslator(system)
     >>> translator.invariant_monomials()
     Matrix([[t*z1**3, z1**2*z2/t]])
     >>> translator.auxiliary_monomials()
@@ -82,9 +82,9 @@ and equally valid; :meth:`~desr.ode_translation.ODETranslator.multiplier_add_col
 one moves between such choices.
 
 Reducing the usual way keeps the auxiliary :math:`x_0` as a variable of the reduced system,
-and gives exactly the HL's equations (6.6) for :math:`x`, :math:`y_1` and :math:`y_2`:
+and gives exactly HL's equations (6.6) for :math:`x`, :math:`y_1` and :math:`y_2`:
 
-    >>> translator.translate_general(system)
+    >>> translator.translate_general()
     dt/dt = 1
     dx0/dt = x0*(2*y0*y1/3 - 1/3)/t
     dy0/dt = y0*(y0*y1 - 1)/t
@@ -93,18 +93,18 @@ and gives exactly the HL's equations (6.6) for :math:`x`, :math:`y_1` and :math:
 Notably for this page's teaching mission, :math:`x_0` appears nowhere but in its own equation -- it's an auxiliary.
 Asking for the invariants alone drops it, leaving one fewer equation to integrate:
 
-    >>> reduced_system = translator.translate_general(system, include_aux_vars=False)
+    >>> reduced_system = translator.translate_general(include_aux_vars=False)
     >>> reduced_system
     dt/dt = 1
     dy0/dt = y0*(y0*y1 - 1)/t
     dy1/dt = y1*(y1 + 1)/t
 
 
-Construct a `NumericTranslator`
-----------------------------------
+Construct a ``NumericTranslator``
+------------------------------------
 
 :class:`~desr.numerics.NumericTranslator` is happy to work with a reduction with its auxiliaries
-dropped.  We do need to pass the reduced system explicitly, since it was made with the option to drop auxiliaries.
+dropped.
 
     >>> numeric_translation = reduced_system.numeric_translator()
     >>> numeric_translation.scheme
@@ -157,7 +157,7 @@ direct confirmation that the two reductions are the same.
 
     >>> t, z1, z2 = system.symbols
     >>> y0, y1 = numeric_translation.invariant_names
-    >>> with_aux = translator.translate_general(system)
+    >>> with_aux = translator.translate_general()
     >>> x0 = with_aux.symbols[1]
     >>> c1, c2, c3 = sympy.symbols('c1 c2 c3')
     >>> L = sympy.log(c1 - t) - sympy.log(t) + c2
@@ -236,7 +236,7 @@ kinds of statement, and :meth:`~desr.numerics.NumericTranslator.reverse` says so
         ...
     ValueError: z1 is a function of time, but a series is being translated, and the series already says how z1 varies.  A single value for it mixes point translation with series translation.  To use a value of it at one point, compute the auxiliaries there with auxiliaries_from() and pass them as auxiliaries=.
 
-So reverse translation of a system like this is done in two steps.  
+So reverse translation of a system like this is done in two steps.
 
 First, at the one point where :math:`z_1 = 0.5` is known -- the start, whose reduced values are the
 scalars in ``initial_conditions`` -- determine the auxiliary:
@@ -253,9 +253,8 @@ invariants wherever it likes.)
     >>> recovered = numeric_translation.reverse(reduced_values, auxiliaries=at_start,
     ...                             invariants_at=solution.sol)
 
-Hubert-Labahn reverse-translates the exact solution, and desr's symbolic
-:meth:`~desr.ode_translation.ODETranslator.reverse_translate_general` does the same
-computation: it rebuilds :math:`z_1` and :math:`z_2` from :math:`x`, :math:`y_1` and
+Desr's symbolic
+:meth:`~desr.ode_translation.ODETranslator.reverse_translate_general` rebuilds :math:`z_1` and :math:`z_2` from :math:`x`, :math:`y_1` and
 :math:`y_2`, then rescales time by a constant that the arbitrary :math:`c_i` leave free --
 here :math:`c_3^3 / c_1^2`.  With the constants fixed by our starting point that factor is
 exactly :math:`1`.
@@ -276,17 +275,17 @@ since :math:`x_j = 0` is invariant, so it is read once from the starting value a
 magnitude is integrated.
 
 
-Visualization
+Visualisation
 -------------------------
 
 Plotting the numerical results:
 
 .. plot:: examples/scripts/quadrature_recovery.py
 
-The left depicts the numerical solution of the nondimensionalised system, sans auxiliary variables.  
-The middle panel depicts the auxiliary variable, obtained by quadrature.  This curve is what
+The left panel depicts the numerical solution of the nondimensionalised system, sans auxiliaries.
+The middle panel depicts the auxiliary, obtained by quadrature.  This curve is what
 :meth:`~desr.numerics.NumericTranslator.recover_auxiliaries` produces by integrating their
-equations along the invariants.  The circles are this example's exact values.  
+equations along the invariants.  The circles are this example's exact values.
 
 The right-hand panel is each original variable, obtained from reverse translation.
 
@@ -295,4 +294,4 @@ When is this necessary?
 ----------------------------------
 
 The quadrature above is needed only when the general reduction scheme was needed and auxiliaries were omitted when computing the reduced system.  Auxiliaries only appear when the
-scaling acts on the dependent variables.  
+scaling acts on the dependent variables.

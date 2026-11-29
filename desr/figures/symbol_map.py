@@ -17,7 +17,7 @@ What each stage is
 
 **original** -- what you wrote down, with its dimensions.
 
-**reduced** -- Hubert & Labahn's reduction, every column kept.  Its invariants are
+**reduced** -- the reduction, every column kept.  Its invariants are
 scale-invariant and so dimensionless already; what it also carries is the auxiliaries,
 which is where the dimensions went.  For a general-scheme system this stage reports
 parameters its own equations never use, which is the thing that made them worth
@@ -74,7 +74,7 @@ def auxiliary_split(system):
 
     An auxiliary built from the original parameters alone cannot vary, so it is a *unit*
     the normalisation can set to 1, after which it is gone.  One the scaling moves
-    carries dimension and has to be integrated, which is Hubert & Labahn's *quadrature*.
+    carries dimension and has to be integrated, which is a *quadrature*.
     Counting them together would say a reduction owes four integrals when it owes one.
 
     Returns:
@@ -199,13 +199,13 @@ def rescale_pairs(translator, system, reduced, normalised, final):
 
 def dimensions_shown(system, scaling_matrix):
     """
-    The dimensions to put on a figure: the physical ones where any were declared.
+    The dimensions to put on a figure: in the declared names where declarations reach,
+    in desr's own elsewhere.
 
-    The same rule :meth:`~desr.ode_translation.ODETranslator.unit_table` follows, so the
+    The same call :meth:`~desr.ode_translation.ODETranslator.unit_table` makes, so the
     two halves of the panel are never reading from different tables.
     """
-    return (system.physical_dimensions_of(scaling_matrix)
-            or system.dimensions_of(scaling_matrix))
+    return system.physical_dimensions_of(scaling_matrix)
 
 
 def draw_unit_table(ax, rows, font, heights, normalisations, title,
@@ -280,8 +280,7 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
                 fontsize=font, ha='right', va='center'))
             stated.append(ax.text(
                 0.0, y,
-                '$=\\;{}$'.format(display_tex(dimension_to_tex(dimension)))
-                if dimension is not None else '=  not declared',
+                '$=\\;{}$'.format(display_tex(dimension_to_tex(dimension))),
                 # The same size as the left side: `[t] = [t]` is one bracket twice.
                 fontsize=font, ha='left', va='center'))
         start = cursor
@@ -344,14 +343,12 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
         if unit:
             # "unit of concentration", not "*the* unit of concentration": the model has
             # three of them, and the article says there is one.
-            dimension = (dimension_to_tex(row['dimension'])
-                         if row['dimension'] is not None else None)
+            dimension = dimension_to_tex(row['dimension'])
             # A unit's own row states its dimension, in the brackets and the form the
             # left half uses: `[x_0] = [t]`.  That is what connects the two halves --
             # the dimensions on the left are the ones these symbols are the units of.
             bracketed_unit = '\\left[{}\\right]'.format(expr_to_tex(symbol))
-            meaning = ('${} = {}$'.format(bracketed_unit, display_tex(dimension))
-                       if dimension else '${}$ not declared'.format(bracketed_unit))
+            meaning = '${} = {}$'.format(bracketed_unit, display_tex(dimension))
             if after == row['denotes']:
                 # The one kind of unit nobody can adopt: the scaling moves it, so it is
                 # a quadrature rather than a number to set, and nothing sends it to 1.
@@ -680,15 +677,15 @@ def _draw_symbol_map(system, title, size, font, steps, notes):
     :rtype: matplotlib.figure.Figure
     """
     notes = dict(notes or {})
-    translator = ODETranslator.from_ode_system(system)
-    reduced = translator.translate_general(system, normalise_parameters=False,
+    translator = ODETranslator(system)
+    reduced = translator.translate_general(normalise_parameters=False,
                                            rescale_clock=False)
     # The step between: units chosen, the clock not yet rescaled.  Drawn so that the
     # two steps can be told apart.
-    normalised = translator.translate_general(system, rescale_clock=False)
-    final = translator.translate_general(system)
-    forward = symbol_graph(translator, system)
-    reverse = symbol_graph(translator, system, direction='reverse')
+    normalised = translator.translate_general(rescale_clock=False)
+    final = translator.translate_general()
+    forward = symbol_graph(translator)
+    reverse = symbol_graph(translator, direction='reverse')
 
     # One row per symbol, in the graphs and in the table alike, so the band they share
     # is what the height is made of.  Everything else is a fixed number of inches, and

@@ -66,8 +66,8 @@ class TestParametersAndDependents(TestCase):
 
     def test_a_dependent_variable_with_derivative_one_survives_reduction(self):
         system = ODESystem.from_equations(['dx/dt = 1'])
-        translator = ODETranslator.from_ode_system(system)
-        reduced = translator.translate(system)
+        translator = ODETranslator(system)
+        reduced = translator.translate()
         self.assertTrue(reduced.symbols)
 
     def test_the_retired_vocabulary_is_gone(self):
@@ -107,7 +107,7 @@ class TestDeclaringParameters(TestCase):
         made = with_conserved_w()
         made.make_parameter('w')
         self.assertEqual(made.symbols, (a, t, w, z))
-        made.default_order_variables()
+        made.default_order_symbols()
         self.assertEqual(made.symbols, declared.symbols)
 
     def test_parameters_accepts_symbols_as_well_as_strings(self):
@@ -115,10 +115,10 @@ class TestDeclaringParameters(TestCase):
         by_symbol = ODESystem.from_equations(['dz/dt = a*z', 'dw/dt = 0'], parameters=[w])
         self.assertEqual(by_name.parameters, by_symbol.parameters)
 
-    def test_parameters_through_the_raw_constructor(self):
+    def test_parameters_through_the_internal_builder(self):
         base = with_conserved_w()
-        system = ODESystem(base.symbols, base.derivatives, indep_var=base.indep_var,
-                           parameters=['w'])
+        system = ODESystem._from_variables(base.symbols, base.derivatives,
+                                           indep_var=base.indep_var, parameters=['w'])
         self.assertIn(w, system.parameters)
 
     def test_parameters_through_from_tex(self):
@@ -176,7 +176,10 @@ class TestClassificationIsCarriedAround(TestCase):
 
     def test_a_parsed_system_and_a_hand_built_one_agree(self):
         parsed = ODESystem.from_equations(['dz/dt = a*z'])
-        built = ODESystem([a, t, z], [None, sympy.sympify(1), a * z], indep_var=t)
+        # Built the internal way, in an order given by hand, so the comparison does not
+        # run the parser's own path twice.
+        built = ODESystem._from_variables([a, t, z], [None, sympy.sympify(1), a * z],
+                                          indep_var=t)
         self.assertEqual(parsed.symbols, built.symbols)
         self.assertEqual(parsed.derivatives, built.derivatives)
         self.assertEqual(parsed.parameters, built.parameters)
@@ -191,17 +194,17 @@ class TestClassificationIsCarriedAround(TestCase):
 
     def test_reordering_preserves_the_split(self):
         system = with_conserved_w()
-        system.reorder_variables(['t', 'w', 'a', 'z'])
+        system.reorder_symbols(['t', 'w', 'a', 'z'])
         self.assertEqual(set(system.parameters), {a})
         self.assertEqual(set(system.dependents), {z, w})
 
     def test_default_ordering_puts_parameters_first(self):
         # (parameters, independent, dependents) -- Hubert & Labahn's (c, t, z), which the
-        # Hermite normal form convention requires; see ODESystem.default_order_variables.
+        # Hermite normal form convention requires; see ODESystem.default_order_symbols.
         # A conserved variable is a dependent, so `w` sorts with `z` and not with `a`.
         system = with_conserved_w()
-        system.reorder_variables(['a', 'w', 't', 'z'])
-        system.default_order_variables()
+        system.reorder_symbols(['a', 'w', 't', 'z'])
+        system.default_order_symbols()
         self.assertEqual(system.symbols, (a, t, w, z))
 
 
@@ -224,14 +227,14 @@ class TestConservedVariablesAndReduction(TestCase):
         # conserved variable also satisfies -- so ordering one last made the system look
         # eligible for a scheme it does not satisfy.
         system = with_conserved_w()
-        system.reorder_variables(['t', 'z', 'a', 'w'])
-        translator = ODETranslator.from_ode_system(system)
+        system.reorder_symbols(['t', 'z', 'a', 'w'])
+        translator = ODETranslator(system)
         self.assertFalse(translator._is_translate_parameter_compatible(system))
 
     def test_a_conserved_variable_keeps_an_equation_in_the_reduced_system(self):
         conserved = with_conserved_w()
-        translator = ODETranslator.from_ode_system(conserved)
-        reduced = translator.translate(conserved)
+        translator = ODETranslator(conserved)
+        reduced = translator.translate()
         # Whatever the scheme chose, the reduction must not have silently dropped it.
         self.assertTrue(reduced.symbols)
 

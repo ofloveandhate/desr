@@ -3,10 +3,10 @@
 The three reduction schemes
 =============================
 
-`desr` implements three reductions from Hubert & Labahn, and
-:meth:`~desr.ode_translation.ODETranslator.translate` picks between them.  They are not
-three algorithms for the same job: each applies to a different shape of system, and
-they disagree about what the reduced system's clock *is*.  That last point is the one
+`desr` implements three reductions from Hubert & Labahn :cite:`Hubert2013c`, and
+:meth:`~desr.ode_translation.ODETranslator.translate` automatically picks between them.
+Each applies to a different shape of system, and
+they also disagree about what the reduced system's clock is.  That last point is the one
 worth reading carefully, because the same letter can mean two different quantities.
 
 ===================== ================ ============================================
@@ -27,16 +27,16 @@ that is, without running it.
 The parameter scheme
 ----------------------
 
-The best case, and the one that deserves the word *nondimensionalisation*.  Every
-auxiliary is constant, so every one can be normalised, and what is left has fewer
+The "parameter scheme" is used when every auxiliary is constant,
+so every one can be normalised.  The resulting system has fewer
 parameters and no auxiliaries at all:
 
     >>> mm = ODESystem.from_equations(
     ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
     ...      'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-    >>> ODETranslator.from_ode_system(mm).scheme()
+    >>> ODETranslator(mm).scheme()
     ReductionScheme.PARAMETER
-    >>> ODETranslator.from_ode_system(mm).translate(mm)
+    >>> ODETranslator(mm).translate()
     dtau/dtau = 1
     dnu0/dtau = -kappa0*nu0 - kappa1*nu0 - nu0*nu1 + nu1
     dnu1/dtau = kappa1*nu0 + nu0*nu1 - nu1
@@ -45,7 +45,7 @@ parameters and no auxiliaries at all:
 Four parameters became two.  The clock is called :math:`\tau` because it is not
 :math:`t`:
 
-    >>> reduced = ODETranslator.from_ode_system(mm).translate(mm)
+    >>> reduced = ODETranslator(mm).translate()
     >>> reduced.named_symbols[reduced.independent_variable]
     e_0*k_1*t
 
@@ -57,24 +57,25 @@ renamed it.
 The dependent-variable scheme
 -------------------------------
 
-This one applies when the scaling does not move the independent variable — when
+This scheme applies when the scaling does not move the independent variable — when
 :math:`A`'s column for it is zero.  The clock is then invariant exactly as it stands,
 so the reduction keeps it rather than coining a symbol for it.  Hubert & Labahn 6.4:
 
     >>> hl64 = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
     ...                                  'dz2/dt = z2*(1/t - z1*z2)'])
-    >>> translator = ODETranslator.from_ode_system(hl64)
+    >>> translator = ODETranslator(hl64)
     >>> translator.scheme()
     ReductionScheme.DEP_VAR
     >>> translator.scaling_matrix[:, hl64.independent_variable_index]
     Matrix([[0]])
-    >>> translator.translate(hl64)
+    >>> translator.translate()
     dt/dt = 1
     dx0/dt = x0*(-y0 - 1)
     dy0/dt = y0*(1 + 1/t)
 
-The zero column is the whole criterion, and the consequence is worth stating plainly:
-**this reduced system's** :math:`t` **is the original** :math:`t`.  Not a rescaled time
+The zero column corresponding to the independent variable is the criterion
+for this scheme to apply.
+**This reduced system's** :math:`t` **is the original** :math:`t`.  Not a rescaled time
 that happens to be spelled the same — the same quantity, whatever else the reduction
 normalises:
 
@@ -83,40 +84,38 @@ normalises:
 
 So a solution of the reduced system is already on the original clock, and a time series
 needs no conversion.  That is the thing the dependent-variable scheme is *for*, and it
-is easy to miss, because Hubert & Labahn do not set it beside the general scheme and
-say so.
+is easy to miss.
 
 
 The general scheme
 --------------------
 
-Always applicable, and the fallback.  It carries the auxiliaries as variables of their
+Always applicable, and the fallback.  It carries the auxiliaries it does not normalise as variables of their
 own — they are the quadratures you integrate afterwards to get back — and keeps the
-system's own independent variable to integrate against.
+original system's own independent variable to integrate against.
 
 Hubert & Labahn 6.6 is a general reduction that keeps :math:`t`:
 
     >>> hl66 = ODESystem.from_equations(
     ...     ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
     ...      'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-    >>> ODETranslator.from_ode_system(hl66).scheme()
+    >>> ODETranslator(hl66).scheme()
     ReductionScheme.GENERAL
-    >>> ODETranslator.from_ode_system(hl66).translate(hl66)
+    >>> ODETranslator(hl66).translate()
     dt/dt = 1
     dx0/dt = x0*(2*y0*y1/3 - 1/3)/t
     dy0/dt = y0*(y0*y1 - 1)/t
     dy1/dt = y1*(y1 + 1)/t
 
 Note the scheme is ``GENERAL``, not ``DEP_VAR``: the scaling *does* move :math:`t`
-here, since :math:`A`'s column for it is :math:`3`, not zero.  The clock survives as
-itself for a different reason, given below.
+here, since :math:`A`'s column for it is :math:`3`, not zero.
 
 
 The clock, and when it is still ``t``
 ---------------------------------------
 
 The general scheme runs two further steps by default, and both can be turned off.
-Turning both off reproduces Hubert & Labahn exactly.
+Turning both off reproduces :cite:`Hubert2013c` exactly.
 
 **Normalising** sets every constant auxiliary to 1, which is the choice of units
 described in :ref:`dimensions`.
@@ -131,8 +130,8 @@ does not appear.  It is a rescaled time and takes the name a rescaled time gets:
 
     >>> enzyme = ChemicalReactionNetwork.from_diagram(
     ...     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
-    >>> translator = ODETranslator.from_ode_system(enzyme)
-    >>> reduced = translator.translate(enzyme)
+    >>> translator = ODETranslator(enzyme)
+    >>> reduced = translator.translate()
     >>> reduced.independent_variable
     tau
     >>> reduced.named_symbols[reduced.independent_variable]
@@ -141,7 +140,7 @@ does not appear.  It is a rescaled time and takes the name a rescaled time gets:
 The change does not depend on the normalisation.  With nothing normalised the clock
 is the same invariant:
 
-    >>> untouched = translator.translate_general(enzyme, normalise_parameters=False)
+    >>> untouched = translator.translate_general(normalise_parameters=False)
     >>> untouched.independent_variable
     tau
     >>> untouched.named_symbols[untouched.independent_variable]
@@ -150,7 +149,7 @@ is the same invariant:
 Declining the step keeps the original clock, with :math:`k_{23} t` beside it as an
 invariant of its own, which is Hubert & Labahn's form:
 
-    >>> kept = translator.translate_general(enzyme, rescale_clock=False)
+    >>> kept = translator.translate_general(rescale_clock=False)
     >>> kept.independent_variable
     t
     >>> k_2_3, t = sympy.symbols('k_2_3 t')
@@ -167,10 +166,15 @@ systems like 6.6, whose invariants containing :math:`t` all involve a dependent
 variable as well — and for every reduction run with ``rescale_clock=False``.
 Under the parameter scheme it never holds.
 
-An invariant such as :math:`k t^2` or :math:`k/t` is not taken as the clock.  It is
-invariant, but it is not time in other units.
+An invariant such as :math:`k t^2` or :math:`k/t` is not taken as the clock.  It may well be
+invariant, but it is not readily interpreted as "time in other units".
 
-So if you are moving numbers between a reduced system and the original, the question to
+So if you are moving numbers between a reduced system and the original, a question to
 ask is not which scheme ran but what the clock denotes.
-:attr:`~desr.ode_system.ODESystem.named_symbols` answers it for every symbol including
-that one, and :mod:`desr.numerics` asks it rather than trusting the spelling.
+:attr:`~desr.ode_system.ODESystem.named_symbols` answers it for every symbol.
+
+Silviana notes that while implementing between versions 1 and 3 of desr, she spent a TON
+of time thinking about these things, and only late in the process was able to
+help these steps be clearly delineated in the code.  With this clarity she was able
+to provide additional functionality beyond what HL specify, and what was originally
+implemented in desr.

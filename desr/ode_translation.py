@@ -13,10 +13,10 @@ from desr.tex_tools import matrix_to_tex
 
 class ReductionScheme(str, enum.Enum):
     '''
-    Which of the three reductions of Hubert & Labahn a system was put through.
+    Which of the three reductions a system was put through.
 
-    The scheme decides how many variables the reduced system has, whether it carries
-    auxiliary variables, and therefore what has to be known to translate values back.  It
+    The scheme decides how many symbols the reduced system has, whether it carries
+    auxiliaries, and therefore what has to be known to translate values back.  It
     is recorded rather than inferred: inferring it is only correct when
     :meth:`~desr.ode_translation.ODETranslator.translate` did the choosing, and calling
     :meth:`~desr.ode_translation.ODETranslator.translate_general` on a system that
@@ -33,7 +33,7 @@ class ReductionScheme(str, enum.Enum):
     general
     '''
 
-    #: The parameter scheme: the reduced system has :math:`n - r` variables and no
+    #: The parameter scheme: the reduced system has :math:`n - r` symbols and no
     #: auxiliaries.  Every initial condition carries over to it.
     PARAMETER = 'parameter'
 
@@ -55,7 +55,7 @@ class ReductionScheme(str, enum.Enum):
         # in error messages, which is where this mostly appears.
         return '{}.{}'.format(type(self).__name__, self.name)
 
-#: The names a reduction may be asked to give the variables it creates.  A naming scheme is a
+#: The names a reduction may be asked to give the symbols it creates.  A naming scheme is a
 #: dict over these keys; every key is optional, and an absent one takes the default for
 #: whichever reduction scheme runs.  The categories are the ones the invariants fall into:
 #: an invariant that is a monomial in the parameters alone, the one that carries the clock,
@@ -106,7 +106,7 @@ def _normalise_naming_scheme(naming_scheme):
         dict: The scheme, copied, with only the keys the caller actually set.
 
     A tuple is refused.  Until 2.0 the scheme was a positional triple whose order followed
-    the variable order; the variable order changed, which would have silently re-pointed
+    the symbol order; the symbol order changed, which would have silently re-pointed
     every entry, so the positional form is gone rather than quietly re-read:
 
     >>> _normalise_naming_scheme(('tau', 'nu', 'kappa'))
@@ -232,7 +232,7 @@ def _names_for(pattern, count, start_at, what):
             'The naming scheme gives {} names for the {}, but this reduction has {} of '
             'them: {}.'.format(len(names), what, count, names))
     # sympy.Symbol rather than sympify: sympifying a name like 'S' or 'E' would resolve to a
-    # sympy singleton instead of a variable of that name.
+    # sympy singleton instead of a symbol of that name.
     return [name if isinstance(name, sympy.Symbol) else sympy.Symbol(str(name))
             for name in names]
 
@@ -347,7 +347,7 @@ def _rename_indep_var(system, new_name):
 
 def _rates_of_change(system):
     '''
-    The rate of change of every variable of a system, in variable order, with a parameter's
+    The rate of change of every symbol of a system, in symbol order, with a parameter's
     absent equation read as zero.
 
     The scaling formulas want one entry per column of the scaling matrix, and a parameter
@@ -361,22 +361,22 @@ def _rates_of_change(system):
         system (ODESystem): The system being reduced.
 
     Returns:
-        list: One expression per variable of ``system``.
+        list: One expression per symbol of ``system``.
     '''
     return [sympy.sympify(0) if deriv is None else deriv for deriv in system.derivatives]
 
 
 def _scaled_rates(variables, factors, divide_by=None):
     '''
-    Multiply each new variable by its rate factor, elementwise.
+    Multiply each new symbol by its rate factor, elementwise.
 
     Args:
-        variables (list of sympy.Symbol): The new variables, one per column of ``factors``.
+        variables (list of sympy.Symbol): The new symbols, one per column of ``factors``.
         factors (sympy.Matrix): A row of rate factors.
         divide_by: Optional expression to divide the result through by.
 
     Returns:
-        list: One derivative per variable, empty when there are no variables.
+        list: One derivative per symbol, empty when there are no symbols.
 
     A reduction can legitimately produce no invariants, or no auxiliaries.  ``dz/dt = z``
     is the smallest example: it reduces completely, leaving only the independent variable
@@ -409,23 +409,54 @@ def _int_inv(matrix_):
     sympy_inverse = sympy.Matrix(matrix_).inv()
     return sympy_inverse
 
+def _with_independent_column(scaling_matrix, hermite_multiplier, index):
+    '''
+    A scaling written without the independent variable, with its column put back.
+
+    A scaling that does not act on the independent variable has a zero column there, and
+    Hubert & Labahn write such a one over the other symbols only.  The column is
+    inserted, and the independent variable becomes an invariant in its own right: a unit
+    column of the multiplier, placed first among the invariants.  The other columns keep
+    their entries, with a zero in the new row, so the dependent-variable multiplier of
+    the result is the short scaling's own multiplier, and the two choose the same
+    auxiliaries and invariants.
+
+    Returns:
+        tuple: the full scaling matrix and the full multiplier.
+    '''
+    short = ODETranslator._from_matrix(scaling_matrix, hermite_multiplier=hermite_multiplier)
+    rows, columns = scaling_matrix.shape
+    full_matrix = scaling_matrix.col_insert(index, sympy.zeros(rows, 1))
+    multiplier = short.herm_mult.row_insert(index, sympy.zeros(1, columns))
+    unit_column = sympy.zeros(columns + 1, 1)
+    unit_column[index] = 1
+    return full_matrix, multiplier.col_insert(rows, unit_column)
+
+
 class ODETranslator(object):
     '''
-    An object used for translating between systems of ODEs according to a scaling matrix.
-    The key data are :attr:`~desr.ode_translation.ODETranslator.scaling_matrix` and
-    :attr:`~desr.ode_translation.ODETranslator.herm_mult`, which together contain all the information needed
-    (along with a variable order) to reduce an :class:`~desr.ode_system.ODESystem`.
+    The reduction of one system by its scaling symmetries.
+
+    Built from the system it reduces, of which it keeps a copy: change the system
+    afterwards and build a new translator.  The key data are
+    :attr:`~desr.ode_translation.ODETranslator.scaling_matrix` and
+    :attr:`~desr.ode_translation.ODETranslator.herm_mult`, which together with the
+    system's symbol order contain everything the reduction needs.  No method takes a
+    system: each one reports on, or reduces, the one this translator was built for.
 
     Args:
-        scaling_matrix (sympy.Matrix): Matrix that defines the torus action on the system.
-        symbols_domain (iter of sympy.Symbol, optional): An ordering of the variables we expect to act upon.
-            If this is not given, we will act on a system according to the position of the variables in
-            :attr:`~desr.ode_system.ODESystem.symbols`, as long as there is the correct number of variables.
+        system (ODESystem): The system to reduce.
+        scaling_matrix (sympy.Matrix, optional): The scaling to reduce by, one row per
+            scaling symmetry and one column per symbol of `system`, in its order.  Left
+            out, it is :meth:`~desr.ode_system.ODESystem.maximal_scaling_matrix`.  A
+            matrix one column short is taken to be written without the independent
+            variable, as Hubert & Labahn write a scaling that leaves it alone, and the
+            zero column is put back.
         hermite_multiplier (sympy.Matrix, optional): User-defined Hermite multiplier, that puts
             :attr:`~desr.ode_translation.ODETranslator.scaling_matrix` into
             column Hermite normal form.
             If not given, the normal Hermite multiplier will be calculated.
-        naming_scheme (dict): What to call the variables the reduction creates.  Every key is
+        naming_scheme (dict): What to call the symbols the reduction creates.  Every key is
             optional; one left out takes the default for whichever reduction scheme runs.
 
             - `'independent'`: the new name of the independent (time) variable.  The general
@@ -437,10 +468,10 @@ class ODETranslator(object):
               list of names.  A list must have exactly as many entries as the reduction
               produces, which is the number of dependent variables under the parameter
               scheme and the number of invariants under the general one.
-            - `'parameters'`: the pattern for the scaling-invariant constants the algorithm
+            - `'parameters'`: the pattern for the scaling-invariant parameters the algorithm
               computes.  How many there will be is not known until the reduction runs, so
               this must be a single string rather than a list.
-            - `'auxiliaries'`: the pattern for the auxiliary variables, likewise a single
+            - `'auxiliaries'`: the pattern for the auxiliaries, likewise a single
               string.  Only the general and dependent-variable schemes make any.
             - `'rename_unchanged_symbols'`: :const:`False` by default.  An invariant that is
               one of the original symbols -- a dimensionless parameter, a clock that is
@@ -454,26 +485,73 @@ class ODETranslator(object):
             scheme can be compared with Hubert & Labahn directly.  Anything set here is
             honoured by all of them.  A positional tuple is refused; see
             :func:`_normalise_naming_scheme`.
-        new_indices_start_at (int): Where the indices for the new variables should start at.  Default is 0.
-            Applies to independent variables if not using a user-supplied list, and always to the reduced constants.
+        new_indices_start_at (int): Where the indices for the new symbols should start at.  Default is 0.
+            Applies to every numbered name the reduction makes: the parameters, the
+            auxiliaries, and the dependents unless the naming scheme gives them as a list.
 
     A user-defined Hermite multiplier must be unimodular.  Then every invariant is a product
     of integer powers of its invariant columns, and the reduction and its reverse are
-    rational.  A multiplier that is not -- here with :math:`y_0^2` in place of :math:`y_0`,
-    so the determinant is :math:`-2` -- is refused at once, rather than failing later when
+    rational.  A multiplier that is not -- here with its third column doubled, so the
+    determinant is doubled too -- is refused at once, rather than failing later when
     its inverse is first needed:
 
-    >>> ODETranslator(sympy.Matrix([[1, 0, 1, 1, -1], [0, 1, 0, -1, 1]]),
-    ...                hermite_multiplier=sympy.Matrix([[0, 0, 2,  0, 0],
-    ...                                                 [0, 0, 0,  1, 0],
-    ...                                                 [1, 1, -2, -1, 0],
-    ...                                                 [0, 0, 0,  0, 1],
-    ...                                                 [0, 1, 0, -1, 1]]))
+    >>> system = ODESystem(equations=['dn/dt = r*n*(1 - n/K) - h'])
+    >>> multiplier = ODETranslator(system).herm_mult
+    >>> multiplier[:, 2] = 2 * multiplier[:, 2]
+    >>> ODETranslator(system, hermite_multiplier=multiplier)
     Traceback (most recent call last):
         ...
-    ValueError: The Hermite multiplier has determinant -2, so it is not unimodular.  Some invariants are then not products of integer powers of its invariant columns, and reversing the reduction would need roots of degree 2.  Choose invariants from which every invariant can be built with integer powers; see extend_from_invariants.
+    ValueError: The Hermite multiplier has determinant 2, so it is not unimodular.  Some invariants are then not products of integer powers of its invariant columns, and reversing the reduction would need roots of degree 2.  Choose invariants from which every invariant can be built with integer powers; see extend_from_invariants.
     '''
-    def __init__(self, scaling_matrix, symbols_domain=None, hermite_multiplier=None, naming_scheme=None, new_indices_start_at=0, system=None):
+    def __init__(self, system, scaling_matrix=None, hermite_multiplier=None,
+                 naming_scheme=None, new_indices_start_at=0):
+        if not isinstance(system, ODESystem):
+            raise TypeError(
+                'An ODETranslator is built from the system it reduces: '
+                'ODETranslator(system), or ODETranslator(system, scaling_matrix=A) for a '
+                'scaling of your own.  It was given {}.'.format(type(system).__name__))
+        symbols = tuple(system.symbols)
+        if scaling_matrix is None:
+            scaling_matrix = system.maximal_scaling_matrix()
+        else:
+            scaling_matrix = sympy.Matrix(scaling_matrix)
+        if scaling_matrix.cols == len(symbols) - 1 and hermite_multiplier is not None \
+                and sympy.Matrix(hermite_multiplier).shape != (scaling_matrix.cols,) * 2:
+            raise ValueError(
+                'The scaling matrix is written without the independent variable, with {} '
+                'columns, so its Hermite multiplier is {} by {} as well; this one is {} by '
+                '{}.'.format(scaling_matrix.cols, scaling_matrix.cols, scaling_matrix.cols,
+                             *sympy.Matrix(hermite_multiplier).shape))
+        if scaling_matrix.cols == len(symbols) - 1:
+            # A scaling written over the symbols other than the independent variable, as
+            # Hubert & Labahn write one that leaves the clock alone.  It is the same
+            # scaling as the one with a zero column there.
+            scaling_matrix, hermite_multiplier = _with_independent_column(
+                scaling_matrix, hermite_multiplier, system.independent_variable_index)
+        elif scaling_matrix.cols != len(symbols):
+            raise ValueError(
+                'The scaling matrix has {} columns and the system has {} symbols.  It '
+                'needs one column for each symbol, or one for each symbol other than the '
+                'independent variable.'.format(scaling_matrix.cols, len(symbols)))
+        self._setup(scaling_matrix, symbols, hermite_multiplier, naming_scheme,
+                    new_indices_start_at, system)
+
+    @classmethod
+    def _from_matrix(cls, scaling_matrix, symbols_domain=None, hermite_multiplier=None,
+                     naming_scheme=None, new_indices_start_at=0):
+        '''
+        A translator of a bare scaling matrix, holding no system.
+
+        For the library's own use: the dependent-variable scheme works with a deflated
+        scaling that has no system of its own.  Everything public is built from a system.
+        '''
+        translator = cls.__new__(cls)
+        translator._setup(scaling_matrix, symbols_domain, hermite_multiplier,
+                          naming_scheme, new_indices_start_at, None)
+        return translator
+
+    def _setup(self, scaling_matrix, symbols_domain, hermite_multiplier, naming_scheme,
+               new_indices_start_at, system):
         scaling_matrix = scaling_matrix.copy()
 
         self._scaling_matrix = scaling_matrix
@@ -487,7 +565,7 @@ class ODETranslator(object):
         self.set_naming_scheme(naming_scheme)
 
         if (symbols_domain is not None) and (self.n != len(self.symbols_domain)):
-            raise ValueError('{} variables given but we have {} variables (columns) in the scaling matrix'.format(len(self.symbols_domain), self.n))
+            raise ValueError('{} symbols given but we have {} symbols (columns) in the scaling matrix'.format(len(self.symbols_domain), self.n))
 
         # Hubert & Labahn assume a scaling matrix of full row rank from section 2.1 on:
         # it is what gives a unimodular multiplier with A*V = [H, 0] and H of full rank,
@@ -511,7 +589,7 @@ class ODETranslator(object):
                 'The scaling matrix has {rows} row{s} but rank {rank}, and it must have '
                 'full row rank: each row is taken as one scaling symmetry, and {extra} of '
                 'these {adds} no scaling the others do not already give.  {remedy}  '
-                'A translator built with from_ode_system computes a matrix of full row '
+                'A translator built without a scaling matrix computes one of full row '
                 'rank.'.format(
                     rows=scaling_matrix.rows, s='' if scaling_matrix.rows == 1 else 's',
                     rank=rank, extra=extra, adds='adds' if extra == 1 else 'add',
@@ -609,10 +687,7 @@ class ODETranslator(object):
         :rtype: sympy.Expr
         '''
         identified, clock_auxiliaries = set(identified), set(clock_auxiliaries)
-        # Against `system.symbols`, not the *_monomials() accessors: those fall back to
-        # placeholder names on a translator built from a bare matrix, and a monomial in
-        # placeholders never equals the system's clock, so the name would be decided by
-        # how the translator was made rather than by what the clock denotes.
+        # Against `system.symbols`, the symbols the clock is written in.
         if identified:
             return list(scale_action(system.symbols, self.herm_mult_n))[min(identified)]
         if clock_auxiliaries:
@@ -685,7 +760,7 @@ class ODETranslator(object):
 
         >>> system = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
         ...                                    'dz2/dt = z2*(1/t - z1*z2)'])
-        >>> print(ODETranslator.from_ode_system(system).to_tex())
+        >>> print(ODETranslator(system).to_tex())
         A=
         0 & -1 & 1 \\\\
         V=
@@ -737,7 +812,7 @@ class ODETranslator(object):
     def n(self):
         '''
         Returns:
-            int: The number of original variables that the scaling action is acting on: :math:`n`.  In particular, it is the number of columns of :attr:`~scaling_matrix`.
+            int: The number of original symbols that the scaling action is acting on: :math:`n`.  In particular, it is the number of columns of :attr:`~scaling_matrix`.
         '''
         return self._scaling_matrix.shape[1]
 
@@ -761,7 +836,7 @@ class ODETranslator(object):
     def herm_mult_i(self):
         '''
         Returns:
-            sympy.Matrix: :math:`V_{\\mathfrak{i}}`: the first :math:`r` columns of :math:`V`. The columns represent the auxiliary variables of the reduction.
+            sympy.Matrix: :math:`V_{\\mathfrak{i}}`: the first :math:`r` columns of :math:`V`. The columns represent the auxiliaries of the reduction.
         '''
         return self.herm_mult[:, :self.r]
 
@@ -820,7 +895,7 @@ class ODETranslator(object):
 
         >>> system = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
         ...                                    'dz2/dt = z2*(1/t - z1*z2)'])
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.herm_mult
         Matrix([
         [ 0, 1, 0],
@@ -852,7 +927,7 @@ class ODETranslator(object):
 
         >>> system = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
         ...                                    'dz2/dt = z2*(1/t - z1*z2)'])
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.inv_herm_mult
         Matrix([
         [0, -1, 1],
@@ -887,53 +962,9 @@ class ODETranslator(object):
             symbols_domain = list(symbols_domain)
             symbols_domain.pop(index)
 
-        return ODETranslator(scaling_matrix=scaling_matrix,
-                             symbols_domain=symbols_domain,
-                             hermite_multiplier=hermite_multiplier)
-
-    def _with_independent_variable(self, system):
-        '''
-        This translator with a column for the independent variable of `system`, for a
-        translator whose scaling matrix was written over the other symbols only.
-
-        A scaling written without the independent variable does not act on it, and in
-        the full matrix that is a zero column.  So the column is inserted, and the
-        independent variable becomes an invariant in its own right: a unit column of the
-        multiplier, placed first among the invariants.  The other columns keep their
-        entries, with a zero in the new row, so :meth:`dep_var_herm_mult` of the result
-        is this translator's multiplier, and the two choose the same auxiliaries and
-        invariants.
-
-        Hubert & Labahn's example 6.4, whose scaling they write as :math:`A = [1, -1]`
-        on :math:`(z_1, z_2)`:
-
-        >>> system = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
-        ...                                    'dz2/dt = z2*(1/t - z1*z2)'])
-        >>> short = ODETranslator(sympy.Matrix([[1, -1]]))
-        >>> full = short._with_independent_variable(system)
-        >>> full.scaling_matrix
-        Matrix([[0, 1, -1]])
-        >>> full.dep_var_herm_mult(system.independent_variable_index) == short.herm_mult
-        True
-        '''
-        index = system.independent_variable_index
-        scaling_matrix = self.scaling_matrix.col_insert(index, sympy.zeros(self.r, 1))
-
-        hermite_multiplier = self.herm_mult.row_insert(index, sympy.zeros(1, self.n))
-        unit_column = sympy.zeros(self.n + 1, 1)
-        unit_column[index] = 1
-        hermite_multiplier = hermite_multiplier.col_insert(self.r, unit_column)
-
-        symbols_domain = self.symbols_domain
-        if symbols_domain is not None:
-            symbols_domain = list(symbols_domain)
-            symbols_domain.insert(index, system.independent_variable)
-
-        return ODETranslator(scaling_matrix=scaling_matrix,
-                             symbols_domain=symbols_domain,
-                             hermite_multiplier=hermite_multiplier,
-                             naming_scheme=self.naming_scheme,
-                             new_indices_start_at=self._new_indices_start_at)
+        return ODETranslator._from_matrix(scaling_matrix,
+                                          symbols_domain=symbols_domain,
+                                          hermite_multiplier=hermite_multiplier)
 
     def dimensions_of(self):
         '''
@@ -951,12 +982,12 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.dimensions_of()[sympy.Symbol('k_2')]
         1/[t]
         '''
-        system = self._system_or(None)
-        return self._system_or(None).dimensions_of(self.scaling_matrix)
+        system = self._own_system()
+        return self._own_system().dimensions_of(self.scaling_matrix)
 
 
     def _measured_in(self, invariant, system):
@@ -1013,10 +1044,6 @@ class ODETranslator(object):
         :meth:`~desr.ode_system.ODESystem.set_dimension`, and the structural ones
         otherwise.
 
-        Args:
-            system (ODESystem, optional): Defaults to the system this translator was
-                built for.
-
         Returns:
             list of dict: in column order, with keys
 
@@ -1052,7 +1079,7 @@ class ODETranslator(object):
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
         >>> enzyme.set_dimensions({'t': 'time', 'e': 'concentration',
         ...                        'f': 'concentration', 'x': 'concentration'})
-        >>> table = ODETranslator.from_ode_system(enzyme).unit_table()
+        >>> table = ODETranslator(enzyme).unit_table()
         >>> for row in table[:2]:
         ...     print(row['symbol'], row['denotes'], row['dimension'], row['role'])
         x0 1/k_2_3 time unit
@@ -1089,10 +1116,8 @@ class ODETranslator(object):
         y0 = k_2_3*t = t / x0
         y1 = e*k_0_1/k_2_3 = e / x1
         """
-        system = self._system_or(None)
-        dimensions = (system.physical_dimensions_of(self.scaling_matrix)
-                      if system.physical_dimensions
-                      else system.dimensions_of())
+        system = self._own_system()
+        dimensions = system.physical_dimensions_of(self.scaling_matrix)
 
         names = self.column_names()
         monomials = self.forward_monomials()
@@ -1110,14 +1135,8 @@ class ODETranslator(object):
             powers = monomial.as_powers_dict()
             carried = [(dimensions[s], powers[s]) for s in system.symbols
                        if powers.get(s, 0)]
-            if any(dimension is None for dimension, _ in carried):
-                # A symbol in this monomial has a dimension the declarations do not
-                # determine, so neither is this one determined.  A 1 here would read as
-                # "dimensionless", which is a claim nobody made.
-                dimension = None
-            else:
-                dimension = sympy.simplify(sympy.prod(
-                    [dimension ** power for dimension, power in carried]))
+            dimension = sympy.simplify(sympy.prod(
+                [dimension ** power for dimension, power in carried]))
             if index < self.r:
                 rows.append({'symbol': name, 'denotes': monomial,
                              'dimension': dimension, 'role': 'unit',
@@ -1149,15 +1168,12 @@ class ODETranslator(object):
 
         :meth:`unit_table` has the units themselves, one row each; this counts them.
 
-        Args:
-            system (ODESystem, optional): Defaults to the system this translator was
-                built for.
-
         Returns:
             dict: ``units``, the number of auxiliaries, and ``dimensions``, how many
             independent physical dimensions those units measure.  ``dimensions`` is
-            :const:`None` until the declarations determine every symbol, since a count
-            drawn from a partial declaration would claim more than anyone said.
+            :const:`None` until the declarations reach every direction, since a count
+            drawn from a partial declaration would claim more than anyone said: two
+            directions nobody named might be the same dimension.
 
         The translator holds the system as it was when it was built, so declare the
         dimensions first.  Undeclared, there is nothing to count:
@@ -1165,7 +1181,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> ODETranslator.from_ode_system(system).num_units_and_dimensions()
+        >>> ODETranslator(system).num_units_and_dimensions()
         {'units': 2, 'dimensions': None}
 
         Michaelis-Menten coins one unit per dimension, so every scaling it admits is a
@@ -1173,7 +1189,7 @@ class ODETranslator(object):
 
         >>> declared = ODESystem.from_equations(equations)
         >>> declared.set_dimensions({'t': 'time', 'e_0': 'concentration'})
-        >>> ODETranslator.from_ode_system(declared).num_units_and_dimensions()
+        >>> ODETranslator(declared).num_units_and_dimensions()
         {'units': 2, 'dimensions': 2}
 
         The enzyme chain coins two more units than it has dimensions:
@@ -1183,13 +1199,14 @@ class ODETranslator(object):
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
         >>> enzyme.set_dimensions({'t': 'time', 'e': 'concentration',
         ...                        'f': 'concentration', 'x': 'concentration'})
-        >>> ODETranslator.from_ode_system(enzyme).num_units_and_dimensions()
+        >>> ODETranslator(enzyme).num_units_and_dimensions()
         {'units': 4, 'dimensions': 2}
         """
-        system = self._system_or(None)
-        physical = system.physical_dimensions_of(self.scaling_matrix)
-        if not physical or any(each is None for each in physical.values()):
+        system = self._own_system()
+        declared = system.physical_dimensions
+        if not declared or system._declared_weights(self.scaling_matrix).rank() < self.r:
             return {'units': self.r, 'dimensions': None}
+        physical = system.physical_dimensions_of(self.scaling_matrix)
 
         names = sorted({base for each in physical.values()
                         for base in each.free_symbols}, key=str)
@@ -1201,7 +1218,7 @@ class ODETranslator(object):
     def _dropped_columns(self, system, scheme, include_aux_vars=True,
                          normalise_parameters=True, rescale_clock=True):
         '''
-        Which multiplier columns a reduction does not keep as variables of its own.
+        Which multiplier columns a reduction does not keep as symbols of its own.
 
         Returns:
             tuple: ``(normalised auxiliary columns, identified invariant columns,
@@ -1224,7 +1241,7 @@ class ODETranslator(object):
 
         The parameter scheme reports none of them.  It normalises every auxiliary and
         turns its clock invariant into the new independent variable, but it does that in
-        :meth:`translate_parameter_substitutions` and :meth:`variable_map`, and its names
+        :meth:`translate_parameter` and :meth:`variable_map`, and its names
         already describe the result; saying it twice would double-count.
 
         The dependent-variable scheme never identifies anything, in either block, because
@@ -1268,8 +1285,7 @@ class ODETranslator(object):
     @property
     def system(self):
         '''
-        The system this translator was built for, or :const:`None` for one built from a
-        bare matrix.
+        The system this translator was built for.
 
         A **copy**, taken when the translator was built, and that is the rule the whole
         class works by: a translator is for a system in the state it was in.  The
@@ -1282,70 +1298,30 @@ class ODETranslator(object):
         cheap, and a translator that quietly answered about a system it had not
         measured would not be.
 
-        The methods that report on a system take no argument and use this.  The
-        methods that reduce one still take it, since a translator built from a bare
-        matrix has a scaling to apply and no system of its own to apply it to.
+        No method takes a system: every one of them uses this.
 
-        :rtype: ODESystem or None
+        :rtype: ODESystem
         '''
         return self._system
 
-    def _for(self, system):
+    def _own_system(self):
         '''
-        This translator, bound to `system` if it has none of its own.
+        The system this translator was built for.
 
-        A translator built from a bare matrix is handed the system to reduce, and the
-        reporting methods it reaches for on the way have no argument to take it by.
-        Binding a copy here rather than threading the system through every one of them
-        keeps the public rule simple: a method that reports uses the system the
-        translator holds.
-
-        The caller's translator is left alone, since asking it to reduce something is
-        not the same as telling it what it was built for.
+        Only the library's internal translators, from :meth:`_from_matrix`, have none,
+        and nothing that needs a system is asked of them.
         '''
-        if system is None or self._system is not None:
-            return self
-        bound = copy.copy(self)
-        bound._system = system.copy()
-        return bound
-
-    def _system_or(self, system):
-        '''
-        `system`, or the one this translator was built for when it is left out.
-
-        A translator built from a bare matrix has none to fall back to, and says so
-        rather than failing later on a shape mismatch.
-        '''
-        if system is not None:
-            return system
         if self._system is None:
-            raise ValueError(
-                'This translator was built from a scaling matrix rather than from a '
-                'system, so it has no system of its own to use.  Pass the system to '
-                'reduce, or build the translator with from_ode_system.')
+            raise ValueError('This translator holds no system.')
         return self._system
 
     @property
     def symbols_domain(self):
         '''
         Returns:
-            tuple, None: The variables that the scaling action acts on.
+            tuple: The system's symbols, which the scaling action acts on.
         '''
         return self._symbols_domain
-
-    @classmethod
-    def from_ode_system(cls, ode_system, naming_scheme=None, new_indices_start_at = 0):
-        '''
-        Create a :class:`ODETranslator` given an :class:`ode_system.ODESystem` instance, by taking the maximal scaling matrix.
-
-        Args:
-            ode_system (ODESystem)
-
-        :rtype: ODETranslator
-        '''
-        return cls(scaling_matrix=ode_system.maximal_scaling_matrix(),
-                   symbols_domain=ode_system.symbols, naming_scheme=naming_scheme,
-                   new_indices_start_at=new_indices_start_at, system=ode_system)
 
     def forward_monomials(self):
         '''
@@ -1363,7 +1339,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.forward_monomials()
         (1/(e_0*k_1), e_0, k_2/(e_0*k_1), k_m1/(e_0*k_1), e_0*k_1*t, c/e_0, s/e_0)
         '''
@@ -1386,7 +1362,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> system.symbols
         (e_0, k_1, k_2, k_m1, t, c, s)
         >>> translator.reverse_monomials()
@@ -1423,7 +1399,7 @@ class ODETranslator(object):
 
         >>> dep_var = ODESystem.from_equations(
         ...     ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
-        >>> translator = ODETranslator.from_ode_system(dep_var)
+        >>> translator = ODETranslator(dep_var)
         >>> translator.scheme()
         ReductionScheme.DEP_VAR
         >>> translator.column_names()
@@ -1441,11 +1417,11 @@ class ODETranslator(object):
 
         >>> general = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> transl = ODETranslator.from_ode_system(general)
+        >>> transl = ODETranslator(general)
         >>> transl.names_per_column() == transl.column_names()
         True
         '''
-        system = self._system_or(None)
+        system = self._own_system()
         names = list(self.column_names())
         columns = self.herm_mult.shape[1]
         if len(names) == columns:
@@ -1473,7 +1449,7 @@ class ODETranslator(object):
         the clock is not among them; one more column than names means the scaling
         leaves the clock alone and the reduction kept it.
         '''
-        system = self._system_or(None)
+        system = self._own_system()
         if len(self.column_names()) == self.herm_mult.shape[1]:
             return None
         clock_row = list(self.herm_mult[system.independent_variable_index, :])
@@ -1493,7 +1469,7 @@ class ODETranslator(object):
 
         >>> dep_var = ODESystem.from_equations(
         ...     ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
-        >>> translator = ODETranslator.from_ode_system(dep_var)
+        >>> translator = ODETranslator(dep_var)
         >>> translator.names_per_column()
         (x0, t, y0)
         >>> translator.kinds_per_column()
@@ -1521,8 +1497,10 @@ class ODETranslator(object):
         :meth:`names_per_column`, and a column the reduction did not keep names nothing
         there.
 
-        :meth:`translate_parameter_substitutions` answers the same question and refuses
-        any system the parameter scheme does not fit; this one holds for every scheme.
+        It holds for every scheme.  Under the parameter scheme these are the substitutions
+        :meth:`translate_parameter` makes.  They come back in the system's own symbol
+        order -- parameters, then the independent variable, then the dependents -- so they
+        can be read straight down against :attr:`~desr.ode_system.ODESystem.symbols`.
 
         Returns:
             dict: ``{original symbol: image}``, one entry per symbol.
@@ -1530,15 +1508,22 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.substitutions()
         {e_0: 1, k_1: 1, k_2: kappa0, k_m1: kappa1, t: tau, c: nu0, s: nu1}
+
+        The naming scheme and the first index decide the names:
+
+        >>> translator = ODETranslator(system, new_indices_start_at=1,
+        ...     naming_scheme={'parameters': 'c', 'independent': 't', 'dependents': ['c', 's']})
+        >>> translator.substitutions()
+        {e_0: 1, k_1: 1, k_2: c1, k_m1: c2, t: t, c: c, s: s}
 
         A reduction that normalises nothing leaves every monomial standing:
 
         >>> hl = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> transl = ODETranslator.from_ode_system(hl)
+        >>> transl = ODETranslator(hl)
         >>> transl.substitutions()[sympy.Symbol('z1')]
         y0/x0
 
@@ -1547,22 +1532,22 @@ class ODETranslator(object):
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
-        >>> ODETranslator.from_ode_system(enzyme).substitutions()[
+        >>> ODETranslator(enzyme).substitutions()[
         ...     sympy.Symbol('y')]
         x3*y3
 
         Its clock invariant is identified with the clock, so `t`'s image is the reduced
         system's own independent variable and not the column that invariant occupies:
 
-        >>> enzyme_translator = ODETranslator.from_ode_system(enzyme)
+        >>> enzyme_translator = ODETranslator(enzyme)
         >>> enzyme_translator.substitutions()[sympy.Symbol('t')]
         tau
         >>> enzyme_translator.names_per_column()
         (x0, x1, x2, x3, y0, y1, y2, y3, y4)
-        >>> enzyme_translator.translate(enzyme).symbols
+        >>> enzyme_translator.translate().symbols
         (tau, x3, y1, y2, y3, y4)
         '''
-        system = self._system_or(None)
+        system = self._own_system()
         scheme = self.scheme()
         names = self.names_per_column()
         # The normalised auxiliaries are matched by monomial rather than by the column
@@ -1606,7 +1591,6 @@ class ODETranslator(object):
         fewer symbols than the multiplier has columns.
 
         Args:
-            system (ODESystem): The system being reduced.
             scheme (desr.ode_translation.ReductionScheme, optional): As for
                 :meth:`named_symbols`.
 
@@ -1616,7 +1600,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.column_names()
         (x0, x1, kappa0, kappa1, tau, nu0, nu1)
         '''
@@ -1626,7 +1610,7 @@ class ODETranslator(object):
         auxiliaries = _new_symbols(naming['auxiliaries'], self.herm_mult_i.shape[1],
                                    self._new_indices_start_at)
         return tuple(auxiliaries) + self._invariant_names_for(
-            self._system_or(None), scheme, normalise_parameters=False,
+            self._own_system(), scheme, normalise_parameters=False,
             rescale_clock=False)
 
     def column_kinds(self, scheme=None):
@@ -1645,7 +1629,6 @@ class ODETranslator(object):
         orthogonal question, answered by whether its monomial moves.
 
         Args:
-            system (ODESystem): The system being reduced.
             scheme (desr.ode_translation.ReductionScheme, optional): As for
                 :meth:`named_symbols`.
 
@@ -1655,14 +1638,14 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.column_names()
         (x0, x1, kappa0, kappa1, tau, nu0, nu1)
         >>> translator.column_kinds()
         ('auxiliary', 'auxiliary', 'parameter', 'parameter', 'independent', 'dependent', 'dependent')
         '''
         names = self.column_names(scheme=scheme)
-        roles = self._symbol_kinds_for(self._system_or(None), scheme,
+        roles = self._symbol_kinds_for(self._own_system(), scheme,
                                        include_aux_vars=True,
                                        normalise_parameters=False,
                                        rescale_clock=False)
@@ -1692,7 +1675,6 @@ class ODETranslator(object):
             monomial_or_name: A monomial in the original symbols -- `'e_0/s_0'`, or the
                 expression itself -- or the name a column's invariant gets, such as `tau`.
                 A string is parsed with the library's own convention.
-            system (ODESystem): Needed only when looking up by name.
             scheme (desr.ode_translation.ReductionScheme, optional): Likewise.
 
         Returns:
@@ -1707,7 +1689,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.column_of('e_0*k_1*t')
         4
         >>> translator.column_of('c/e_0')
@@ -1749,17 +1731,7 @@ class ODETranslator(object):
             if monomial == monomial_or_name:
                 return column
 
-        # A name lookup needs a system, to know which scheme's names to generate.  A
-        # monomial lookup never does, so a translator built from a bare matrix can do
-        # the second and is told plainly that it cannot do the first.
         if monomial_or_name.is_Symbol:
-            if self.system is None:
-                raise ValueError(
-                    '{} is not one of this multiplier\'s monomials, and a name cannot '
-                    'be looked up here: naming depends on the system being reduced, '
-                    'and this translator was built from a scaling matrix.  Build it '
-                    'with from_ode_system, or ask by monomial.'.format(
-                        monomial_or_name))
             for column, name in enumerate(self.column_names(scheme=scheme)):
                 if name == monomial_or_name:
                     return column
@@ -1812,46 +1784,45 @@ class ODETranslator(object):
                 index.  See :meth:`multiplier_add_columns`.
             j: The second column, likewise.
 
-        >>> translator = ODETranslator(sympy.Matrix([[1, 0, 1, 1, -1],
-        ...                                            [0, 1, 0, -1, 1]]))
+        >>> translator = ODETranslator(ODESystem(equations=['dn/dt = r*n*(1 - n/K) - h']))
         >>> translator.herm_form
         Matrix([
         [1, 0, 0, 0, 0],
         [0, 1, 0, 0, 0]])
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1, -1,  1],
-        [0, 1,  0,  1, -1],
-        [0, 0,  1,  0,  0],
-        [0, 0,  0,  1,  0],
-        [0, 0,  0,  0,  1]])
+        [ 1, 1,  1, -1, -1],
+        [-1, 0, -1,  1,  0],
+        [ 0, 0,  1,  0,  0],
+        [ 0, 0,  0,  1,  0],
+        [ 0, 0,  0,  0,  1]])
         >>> translator.inv_herm_mult
         Matrix([
-        [1, 0, 1,  1, -1],
-        [0, 1, 0, -1,  1],
-        [0, 0, 1,  0,  0],
-        [0, 0, 0,  1,  0],
-        [0, 0, 0,  0,  1]])
+        [0, -1, -1, 1, 0],
+        [1,  1,  0, 0, 1],
+        [0,  0,  1, 0, 0],
+        [0,  0,  0, 1, 0],
+        [0,  0,  0, 0, 1]])
 
         >>> translator.multiplier_swap_columns(2, 3)
 
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1, -1,  1],
-        [0, 1,  1,  0, -1],
-        [0, 0,  0,  1,  0],
-        [0, 0,  1,  0,  0],
-        [0, 0,  0,  0,  1]])
+        [ 1, 1, -1,  1, -1],
+        [-1, 0,  1, -1,  0],
+        [ 0, 0,  0,  1,  0],
+        [ 0, 0,  1,  0,  0],
+        [ 0, 0,  0,  0,  1]])
 
         Check we have recalculated the inverse after a column operation.
 
         >>> translator.inv_herm_mult
         Matrix([
-        [1, 0, 1,  1, -1],
-        [0, 1, 0, -1,  1],
-        [0, 0, 0,  1,  0],
-        [0, 0, 1,  0,  0],
-        [0, 0, 0,  0,  1]])
+        [0, -1, -1, 1, 0],
+        [1,  1,  0, 0, 1],
+        [0,  0,  0, 1, 0],
+        [0,  0,  1, 0, 0],
+        [0,  0,  0, 0, 1]])
 
         >>> translator.multiplier_swap_columns(1, 3)
         Traceback (most recent call last):
@@ -1865,20 +1836,20 @@ class ODETranslator(object):
 
         Sympy's natural column accessing is unhappy with negative indices, so make sure we don't pick up any bad habits
 
-        >>> translator = ODETranslator(sympy.Matrix([[1, 0, 1, 0], [0, 1, 0, 1]]))
+        >>> translator = ODETranslator(ODESystem(equations=['dx/dt = -k*x + c']))
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1,  0],
-        [0, 1,  0, -1],
-        [0, 0,  1,  0],
-        [0, 0,  0,  1]])
+        [ 0,  1, 0, -1],
+        [-1, -1, 1,  1],
+        [ 0,  0, 1,  0],
+        [ 0,  0, 0,  1]])
         >>> translator.multiplier_swap_columns(2, -1)
         >>> translator.herm_mult
         Matrix([
-        [1, 0,  0, -1],
-        [0, 1, -1,  0],
-        [0, 0,  0,  1],
-        [0, 0,  1,  0]])
+        [ 0,  1, -1, 0],
+        [-1, -1,  1, 1],
+        [ 0,  0,  0, 1],
+        [ 0,  0,  1, 0]])
         '''
         i, j = self._column(i), self._column(j)
         if i == j:
@@ -1937,52 +1908,51 @@ class ODETranslator(object):
             power (int): How many times to add it, which is the power of invariant *j*
                 that invariant *i* is multiplied by.  Defaults to 1.
 
-        >>> translator = ODETranslator(sympy.Matrix([[1, 0, 1, 1, -1],
-        ...                                            [0, 1, 0, -1, 1]]))
+        >>> translator = ODETranslator(ODESystem(equations=['dn/dt = r*n*(1 - n/K) - h']))
         >>> translator.herm_form
         Matrix([
         [1, 0, 0, 0, 0],
         [0, 1, 0, 0, 0]])
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1, -1,  1],
-        [0, 1,  0,  1, -1],
-        [0, 0,  1,  0,  0],
-        [0, 0,  0,  1,  0],
-        [0, 0,  0,  0,  1]])
+        [ 1, 1,  1, -1, -1],
+        [-1, 0, -1,  1,  0],
+        [ 0, 0,  1,  0,  0],
+        [ 0, 0,  0,  1,  0],
+        [ 0, 0,  0,  0,  1]])
         >>> translator.inv_herm_mult
         Matrix([
-        [1, 0, 1,  1, -1],
-        [0, 1, 0, -1,  1],
-        [0, 0, 1,  0,  0],
-        [0, 0, 0,  1,  0],
-        [0, 0, 0,  0,  1]])
+        [0, -1, -1, 1, 0],
+        [1,  1,  0, 0, 1],
+        [0,  0,  1, 0, 0],
+        [0,  0,  0, 1, 0],
+        [0,  0,  0, 0, 1]])
         >>> translator.multiplier_add_columns(2, 3)
 
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -2, -1,  1],
-        [0, 1,  1,  1, -1],
-        [0, 0,  1,  0,  0],
-        [0, 0,  1,  1,  0],
-        [0, 0,  0,  0,  1]])
+        [ 1, 1, 0, -1, -1],
+        [-1, 0, 0,  1,  0],
+        [ 0, 0, 1,  0,  0],
+        [ 0, 0, 1,  1,  0],
+        [ 0, 0, 0,  0,  1]])
 
         Check we have recalculated the inverse after a column operation.
 
         >>> translator.inv_herm_mult
         Matrix([
-        [1, 0,  1,  1, -1],
-        [0, 1,  0, -1,  1],
-        [0, 0,  1,  0,  0],
-        [0, 0, -1,  1,  0],
-        [0, 0,  0,  0,  1]])
+        [0, -1, -1, 1, 0],
+        [1,  1,  0, 0, 1],
+        [0,  0,  1, 0, 0],
+        [0,  0, -1, 1, 0],
+        [0,  0,  0, 0, 1]])
 
         An invariant column may be added to an auxiliary column too; that changes which
         auxiliary is used, and leaves :math:`AV` alone.
 
         >>> translator.multiplier_add_columns(1, 3)
         >>> translator.herm_mult.col(1).T
-        Matrix([[-1, 2, 0, 1, 0]])
+        Matrix([[0, 1, 0, 1, 0]])
         >>> translator.scaling_matrix * translator.herm_mult == translator.herm_form
         True
 
@@ -2007,8 +1977,8 @@ class ODETranslator(object):
         >>> equations = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...              'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
         >>> system = ODESystem.from_equations(equations)
-        >>> system.reorder_variables(['t', 'z1', 'z2'])
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> system.reorder_symbols(['t', 'z1', 'z2'])
+        >>> translator = ODETranslator(system)
         >>> translator.auxiliary_monomials(), translator.invariant_monomials()
         (Matrix([[t*z1**2]]), Matrix([[t*z1**3, z1**2*z2/t]]))
         >>> translator.multiplier_add_columns(2, 1, power=-1)
@@ -2020,7 +1990,7 @@ class ODETranslator(object):
         where they sit.  Each column is named by the monomial it holds at that moment, so
         the second step refers to the result of the first:
 
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> t, z1, z2 = system.symbols
         >>> translator.multiplier_add_columns(z1**2*z2/t, t*z1**3, power=-1)
         >>> translator.multiplier_add_columns(t*z1**2, z2/(t**2*z1), power=-1)
@@ -2029,7 +1999,7 @@ class ODETranslator(object):
 
         The monomials need not be typed.  They are what the translator reports:
 
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> first, second = translator.invariant_monomials()
         >>> translator.multiplier_add_columns(second, first, power=-1)
         >>> translator.invariant_monomials()
@@ -2038,7 +2008,7 @@ class ODETranslator(object):
         **By index, when chaining.**  Looked up once, the position goes on meaning the
         same column however its monomial changes:
 
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> column = translator.column_of(z1**2*z2/t)
         >>> translator.multiplier_add_columns(column, t*z1**3, power=-1)
         >>> translator.multiplier_negate_column(column)
@@ -2047,20 +2017,20 @@ class ODETranslator(object):
 
         Sympy's natural column accessing is unhappy with negative indices, so make sure we don't pick up any bad habits
 
-        >>> translator = ODETranslator(sympy.Matrix([[1, 0, 1, 0], [0, 1, 0, 1]]))
+        >>> translator = ODETranslator(ODESystem(equations=['dx/dt = -k*x + c']))
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1,  0],
-        [0, 1,  0, -1],
-        [0, 0,  1,  0],
-        [0, 0,  0,  1]])
+        [ 0,  1, 0, -1],
+        [-1, -1, 1,  1],
+        [ 0,  0, 1,  0],
+        [ 0,  0, 0,  1]])
         >>> translator.multiplier_add_columns(2, -1)
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1,  0],
-        [0, 1, -1, -1],
-        [0, 0,  1,  0],
-        [0, 0,  1,  1]])
+        [ 0,  1, -1, -1],
+        [-1, -1,  2,  1],
+        [ 0,  0,  1,  0],
+        [ 0,  0,  1,  1]])
         '''
         i, j = self._column(i), self._column(j)
         if i == j:
@@ -2074,7 +2044,7 @@ class ODETranslator(object):
         self._inv_herm_mult = None
         self._dep_var_inv_herm_mult_cache = {}
 
-    def isolate_clock(self, system=None):
+    def isolate_clock(self):
         '''
         Rearrange the invariants so that the independent variable is in only one of
         them.  Changes this translator, as the ``multiplier_*`` operations do.
@@ -2108,13 +2078,9 @@ class ODETranslator(object):
         It does not search for an invariant :math:`k t` that is a product of the listed
         ones without being one of them.
 
-        Args:
-            system (ODESystem, optional): The system, for a translator built from a
-                bare matrix.
-
         It is a change to the multiplier, so everything the translator reports
         afterwards -- its invariants, its names, a reduction, a figure -- is in the new
-        basis.  To keep the original as well, build a second translator.
+        basis.  To keep the original as well, take a :meth:`copy` first.
 
         Hubert & Labahn's example 6.6.  They list the invariants :math:`t z_1^3` and
         :math:`z_1^2 z_2 / t`; the product of the two has no :math:`t`:
@@ -2122,32 +2088,32 @@ class ODETranslator(object):
         >>> system = ODESystem.from_equations(
         ...     ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...      'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.invariant_monomials()
         Matrix([[t*z1**3, z1**2*z2/t]])
         >>> translator.isolate_clock()
         >>> translator.invariant_monomials()
         Matrix([[t*z1**3, z1**5*z2]])
 
-        An autonomous system.  With its variables in this order the normal multiplier
+        An autonomous system.  With its symbols in this order the normal multiplier
         puts :math:`t` in both invariants:
 
         >>> system = ODESystem.from_equations(['du/dt = 2*b**2*u + 1/a**2'])
-        >>> system.reorder_variables(['t', 'u', 'a', 'b'])
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> system.reorder_symbols(['t', 'u', 'a', 'b'])
+        >>> translator = ODETranslator(system)
         >>> translator.invariant_monomials()
         Matrix([[a**2*u/t, b**2*t]])
-        >>> translator.translate(system)
+        >>> translator.translate()
         dtau/dtau = 1
         dy0/dtau = 2*y0 - y0/tau + 1/tau
         >>> translator.isolate_clock()
         >>> translator.invariant_monomials()
         Matrix([[a**2*b**2*u, b**2*t]])
-        >>> translator.translate(system)
+        >>> translator.translate()
         dtau/dtau = 1
         dy0/dtau = 2*y0 + 1
         '''
-        system = self._system_or(system)
+        system = self._own_system()
         r = self.r
         clock = system.independent_variable_index
         dependent_rows = [index for index, symbol in enumerate(system.symbols)
@@ -2198,45 +2164,44 @@ class ODETranslator(object):
             i: The column: its monomial as a sympy expression or a string, or its index.
                 See :meth:`multiplier_add_columns`.
 
-        >>> translator = ODETranslator(sympy.Matrix([[1, 0, 1, 1, -1],
-        ...                                            [0, 1, 0, -1, 1]]))
+        >>> translator = ODETranslator(ODESystem(equations=['dn/dt = r*n*(1 - n/K) - h']))
         >>> translator.herm_form
         Matrix([
         [1, 0, 0, 0, 0],
         [0, 1, 0, 0, 0]])
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1, -1,  1],
-        [0, 1,  0,  1, -1],
-        [0, 0,  1,  0,  0],
-        [0, 0,  0,  1,  0],
-        [0, 0,  0,  0,  1]])
+        [ 1, 1,  1, -1, -1],
+        [-1, 0, -1,  1,  0],
+        [ 0, 0,  1,  0,  0],
+        [ 0, 0,  0,  1,  0],
+        [ 0, 0,  0,  0,  1]])
         >>> translator.inv_herm_mult
         Matrix([
-        [1, 0, 1,  1, -1],
-        [0, 1, 0, -1,  1],
-        [0, 0, 1,  0,  0],
-        [0, 0, 0,  1,  0],
-        [0, 0, 0,  0,  1]])
+        [0, -1, -1, 1, 0],
+        [1,  1,  0, 0, 1],
+        [0,  0,  1, 0, 0],
+        [0,  0,  0, 1, 0],
+        [0,  0,  0, 0, 1]])
         >>> translator.multiplier_negate_column(3)
 
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1,  1,  1],
-        [0, 1,  0, -1, -1],
-        [0, 0,  1,  0,  0],
-        [0, 0,  0, -1,  0],
-        [0, 0,  0,  0,  1]])
+        [ 1, 1,  1,  1, -1],
+        [-1, 0, -1, -1,  0],
+        [ 0, 0,  1,  0,  0],
+        [ 0, 0,  0, -1,  0],
+        [ 0, 0,  0,  0,  1]])
 
         Check we have recalculated the inverse after a column operation.
 
         >>> translator.inv_herm_mult
         Matrix([
-        [1, 0, 1,  1, -1],
-        [0, 1, 0, -1,  1],
-        [0, 0, 1,  0,  0],
-        [0, 0, 0, -1,  0],
-        [0, 0, 0,  0,  1]])
+        [0, -1, -1,  1, 0],
+        [1,  1,  0,  0, 1],
+        [0,  0,  1,  0, 0],
+        [0,  0,  0, -1, 0],
+        [0,  0,  0,  0, 1]])
 
         >>> translator.multiplier_negate_column(1)
         Traceback (most recent call last):
@@ -2245,18 +2210,18 @@ class ODETranslator(object):
 
         Sympy's natural column accessing is unhappy with negative indices, so make sure we don't pick up any bad habits
 
-        >>> translator = ODETranslator(sympy.Matrix([[1, 0, 1], [0, 1, 0]]))
+        >>> translator = ODETranslator(ODESystem(equations=['dx/dt = -k*x']))
         >>> translator.herm_mult
         Matrix([
-        [1, 0, -1],
-        [0, 1,  0],
-        [0, 0,  1]])
+        [-1, 0, 1],
+        [ 0, 0, 1],
+        [ 0, 1, 0]])
         >>> translator.multiplier_negate_column(-1)
         >>> translator.herm_mult
         Matrix([
-        [1, 0,  1],
-        [0, 1,  0],
-        [0, 0, -1]])
+        [-1, 0, -1],
+        [ 0, 0, -1],
+        [ 0, 1,  0]])
         '''
         i = self._column(i)
         if not self.herm_form.col(i).is_zero_matrix:
@@ -2266,10 +2231,10 @@ class ODETranslator(object):
         self._inv_herm_mult = None
         self._dep_var_inv_herm_mult_cache = {}
 
-    def translate(self, system=None, include_aux_vars=True,
+    def translate(self, *, include_aux_vars=True,
                   normalise_parameters=True, rescale_clock=True):
         '''
-        Translate an :class:`ode_system.ODESystem` into a reduced system.
+        The reduced system of the system this translator was built for.
 
         First, try the simplest parameter reduction method, then the dependent variable translation (where the scaling action ignores the independent variable) and finally the general reduction scheme.
 
@@ -2280,8 +2245,10 @@ class ODETranslator(object):
         second one's.  A translator is a machine whose settings are chosen before it is
         run, not along with each run.
 
+        The options are keyword-only.  The first of them was once the system to reduce,
+        and a system passed in its place is then refused instead of read as a flag.
+
         Args:
-            system (ODESystem): System to reduce.
             include_aux_vars (bool): Whether to keep the auxiliaries.  General scheme only.
             normalise_parameters (bool): Whether to set the parameter auxiliaries to 1.
                 General scheme only -- the parameter scheme normalises all of its
@@ -2293,51 +2260,35 @@ class ODETranslator(object):
 
         :rtype: ODESystem
         '''
-        # A translator built from a bare matrix is handed the system to
-        # reduce; bind it, so the reporting methods below have one.
-        self = self._for(system)
-        system = self._system_or(system)
         scheme = self.scheme()
 
         if scheme == ReductionScheme.PARAMETER:
-            return self.translate_parameter(system=system)
+            return self.translate_parameter()
 
         if scheme == ReductionScheme.DEP_VAR:
             return self.translate_dep_var(
-                system=system,
                 normalise_parameters=normalise_parameters,
                 rescale_clock=rescale_clock)
 
-        return self.translate_general(system=system, include_aux_vars=include_aux_vars,
+        return self.translate_general(include_aux_vars=include_aux_vars,
                                       normalise_parameters=normalise_parameters,
                                       rescale_clock=rescale_clock)
 
     def scheme(self):
         '''
-        Which reduction :meth:`translate` would use for `system`.
+        Which reduction :meth:`translate` uses for this translator's system.
 
         The three are tried in order of how much they leave intact: the parameter scheme
         first, then the dependent-variable scheme, then the general one, which always
         applies.  :meth:`translate` asks this and dispatches on the answer, so there is one
         copy of the decision rather than two that can disagree.
 
-        Args:
-            system (ODESystem): The system to be reduced.
-
         Returns:
             ReductionScheme
 
-        Raises:
-            ValueError: if `system` is not the system this translator was built for, or if
-                its variables do not match the scaling matrix at all, in which case no
-                scheme applies.  The columns are indexed by position, so a system with the
-                same symbols in a different order is refused as well -- and a translator
-                built from a bare matrix cannot be checked this way at all, having no
-                :attr:`symbols_domain` to compare against.
-
         >>> equations = 'dn/dt = n*( r*(1 - n/K) - k*p/(n+d) );dp/dt = s*p*(1 - h*p / n)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.scheme()
         ReductionScheme.PARAMETER
 
@@ -2346,35 +2297,29 @@ class ODETranslator(object):
 
         >>> hl66 = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...                                  'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> ODETranslator.from_ode_system(hl66).scheme()
+        >>> ODETranslator(hl66).scheme()
         ReductionScheme.GENERAL
         '''
-        system = self._system_or(None)
-        self._refuse_unfamiliar_system(self._system_or(None))
-
-        if self._is_translate_parameter_compatible(system=self._system_or(None)):
+        system = self._own_system()
+        if self._is_translate_parameter_compatible(system=system):
             return ReductionScheme.PARAMETER
-
-        if ((len(system.symbols) == self.scaling_matrix.shape[1] + 1)
-                or (self.scaling_matrix[:, system.independent_variable_index].is_zero_matrix)):
+        # The constructor puts back a column a scaling was written without, so every
+        # scaling matrix here has one column per symbol.
+        if self.scaling_matrix[:, system.independent_variable_index].is_zero_matrix:
             return ReductionScheme.DEP_VAR
+        return ReductionScheme.GENERAL
 
-        if len(system.symbols) == self.scaling_matrix.shape[1]:
-            return ReductionScheme.GENERAL
-
-        raise ValueError("System doesn't have the right number of variables for translation")
-
-    def expected_variable_count(self, system, scheme=None, include_aux_vars=True,
+    def expected_symbol_count(self, scheme=None, include_aux_vars=True,
                                 normalise_parameters=True, rescale_clock=True):
         '''
-        How many variables the reduction of `system` will have.
+        How many symbols the reduction of this translator's system will have.
 
-        The count is scheme-dependent, with :math:`n` the number of variables of `system`
+        The count is scheme-dependent, with :math:`n` the number of symbols of the system
         -- the independent variable included -- and :math:`r` the number of scaling
         symmetries:
 
         =========================================  ===========================
-        scheme                                     variables
+        scheme                                     symbols
         =========================================  ===========================
         parameter                                  :math:`n - r`
         dependent-variable                         :math:`n - r'`
@@ -2411,11 +2356,10 @@ class ODETranslator(object):
         original one -- prey-predator keeps :math:`t` and also carries :math:`k t / h` as a
         variable with an equation.  It need not: in Hubert & Labahn 6.6 both invariants
         involve a dependent variable, so there is no second clock, and the :math:`+1` is
-        the retained :math:`t` all the same.  :meth:`indep_var_invariant` is what tells the
+        the retained :math:`t` all the same.  :meth:`indep_var_invariants` is what tells the
         two situations apart.
 
         Args:
-            system (ODESystem): The system to be reduced.
             scheme (desr.ode_translation.ReductionScheme, optional): The scheme that will be used.  **Pass this
                 whenever you choose the scheme yourself.**  Left out, it is inferred by
                 :meth:`scheme`, which is only the right answer when :meth:`translate` does
@@ -2439,40 +2383,38 @@ class ODETranslator(object):
 
         >>> equations = 'dn/dt = n*( r*(1 - n/K) - k*p/(n+d) );dp/dt = s*p*(1 - h*p / n)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> len(system.symbols), translator.r
         (9, 3)
-        >>> translator.expected_variable_count(system)
+        >>> translator.expected_symbol_count()
         6
-        >>> len(translator.translate(system).symbols)
+        >>> len(translator.translate().symbols)
         6
 
         The general scheme has to be said rather than inferred.  Here all three auxiliaries
         are monomials in the parameters alone and the clock invariant is then identified
         with `t`, so it arrives at the same count as the parameter scheme:
 
-        >>> translator.expected_variable_count(system, scheme=ReductionScheme.GENERAL)
+        >>> translator.expected_symbol_count(scheme=ReductionScheme.GENERAL)
         6
-        >>> len(translator.translate_general(system).symbols)
+        >>> len(translator.translate_general().symbols)
         6
 
         Turning both steps off gives Hubert & Labahn's count:
 
-        >>> translator.expected_variable_count(system, scheme='general',
+        >>> translator.expected_symbol_count(scheme='general',
         ...                                    normalise_parameters=False,
         ...                                    rescale_clock=False)
         10
-        >>> len(translator.translate_general(system, normalise_parameters=False,
+        >>> len(translator.translate_general(normalise_parameters=False,
         ...                                  rescale_clock=False).symbols)
         10
-        >>> translator.expected_variable_count(system, scheme='general', include_aux_vars=False)
+        >>> translator.expected_symbol_count(scheme='general', include_aux_vars=False)
         6
-        >>> len(translator.translate_general(system, include_aux_vars=False).symbols)
+        >>> len(translator.translate_general(include_aux_vars=False).symbols)
         6
         '''
-        # A translator built from a bare matrix is handed the system to
-        # reduce; bind it, so the reporting methods below have one.
-        self = self._for(system)
+        system = self._own_system()
         if scheme is None:
             scheme = self.scheme()
         else:
@@ -2499,17 +2441,32 @@ class ODETranslator(object):
 
 
 
-    def translate_parameter(self, system=None):
+    def _refuse_parameter_incompatible(self, system):
+        '''
+        Refuse a system the parameter scheme does not fit.
+
+        Raises:
+            ValueError: If the multiplier does not have the parameter scheme's block form
+                for this system's symbol order.
+        '''
+        if self._is_translate_parameter_compatible(system):
+            return
+        p = system.num_parameters
+        err_str = ['System is not compatible for parameter translation.']
+        err_str.append('System may not be ordered properly. Must be parameters, independent, dependent. Order is: {}'.format(system.symbols))
+        err_str.append('Transformation may not be appropriate. Should be 0, 0, I. Transformation is:')
+        err_str.append(repr(self.herm_mult_i[p:, :]))
+        err_str.append(repr(self.herm_mult_n[p:, :p - self.r]))
+        err_str.append(repr(self.herm_mult_n[p:, p - self.r:]))
+        raise ValueError('\n'.join(err_str))
+
+    def translate_parameter(self):
         ''' Translate according to parameter scheme '''
-        # A translator built from a bare matrix is handed the system to
-        # reduce; bind it, so the reporting methods below have one.
-        self = self._for(system)
-        system = self._system_or(system)
-        self._refuse_unfamiliar_system(system)
+        system = self._own_system()
         self._refuse_zero_scales(system)
 
-        # make the substitutions
-        to_sub = self.translate_parameter_substitutions(system=system)
+        self._refuse_parameter_incompatible(system)
+        to_sub = self.substitutions()
 
         variable_map = self.variable_map()
         new_indep = variable_map[system.independent_variable]
@@ -2524,12 +2481,12 @@ class ODETranslator(object):
 
             new_deriv_dict[Var] = (deriv.subs(to_sub) / derivative_factor).expand()
 
-        # Build the reduced system from the variables the reduction is known to produce,
+        # Build the reduced system from the symbols the reduction is known to produce,
         # rather than from the symbols that happen to survive into the right-hand sides.
-        # An invariant constant that cancels out of every equation is still a variable of
+        # An invariant parameter that cancels out of every equation is still a symbol of
         # the reduced system -- it is one of the n - r coordinates, and the substitutions
-        # returned by translate_parameter_substitutions refer to it -- but inferring the
-        # variables from the expressions, as ODESystem.from_dict does, would lose it.
+        # returned by substitutions() refer to it -- but inferring the
+        # symbols from the expressions, as ODESystem.from_dict does, would lose it.
         dependents = [variable_map[var] for var in system.dependents]
         new_constants = self._new_constants(system)
         new_variables = [new_indep] + dependents + new_constants
@@ -2543,7 +2500,7 @@ class ODETranslator(object):
         # reports is which *original* symbols the choice pins, and those exist either way.
         forward_monomials = (list(scale_action(system.symbols, self.herm_mult_i))
                             + list(scale_action(system.symbols, self.herm_mult_n)))
-        reduced_system = ODESystem(new_variables, new_derivatives, indep_var=new_indep,
+        reduced_system = ODESystem._from_variables(new_variables, new_derivatives, indep_var=new_indep,
                                    is_reduced=True,
                                    scheme=ReductionScheme.PARAMETER,
                                    num_scaling_symmetries=self.r,
@@ -2554,7 +2511,7 @@ class ODETranslator(object):
                                        system, ReductionScheme.PARAMETER),
                                    original_system=system.copy(),
                                    forward_monomials=forward_monomials)
-        reduced_system.default_order_variables()
+        reduced_system.default_order_symbols()
 
         # By the one rule every scheme uses: a reduced symbol starts where its monomial
         # does.  Here every reduced dependent is one dependent times parameters, so none
@@ -2637,14 +2594,13 @@ class ODETranslator(object):
 
 
 
-    def translate_dep_var(self, system=None, normalise_parameters=True,
+    def translate_dep_var(self, *, normalise_parameters=True,
                           rescale_clock=True):
         '''
         Given a system of ODEs, translate the system into a simplified version. Assume we are only working on
-        dependent variables, not the independent variable.
+        symbols other than the independent variable.
 
         Args:
-            system (ODESystem): System to reduce.
             normalise_parameters (bool): Whether to set the parameter auxiliaries to 1, as
                 :meth:`translate_general` describes.
             rescale_clock (bool): Accepted so that :meth:`translate` can pass it on,
@@ -2656,7 +2612,7 @@ class ODETranslator(object):
 
         >>> equations = 'dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.translate_dep_var()
         dt/dt = 1
         dx0/dt = x0*(-y0 - 1)
@@ -2668,27 +2624,12 @@ class ODETranslator(object):
         same; the auxiliary here is :math:`z_1` where the one above is :math:`1/z_1`,
         because each translator's multiplier is the normal one for its own matrix:
 
-        >>> ODETranslator(sympy.Matrix([[1, -1]])).translate_dep_var(system)
+        >>> ODETranslator(system, scaling_matrix=sympy.Matrix([[1, -1]])).translate_dep_var()
         dt/dt = 1
         dx0/dt = x0*(y0 + 1)
         dy0/dt = y0*(1 + 1/t)
         '''
-        system = self._system_or(system)
-        if self.n == len(system.symbols) - 1:
-            # A scaling written over the symbols other than the independent variable.
-            # It is the same scaling as the one with a zero column there.
-            return self._with_independent_variable(system).translate_dep_var(
-                system, normalise_parameters=normalise_parameters,
-                rescale_clock=rescale_clock)
-        if self.n != len(system.symbols):
-            raise ValueError(
-                'The scaling matrix has {} columns and the system has {} symbols.  It '
-                'needs one column for each symbol, or one for each symbol other than '
-                'the independent variable.'.format(self.n, len(system.symbols)))
-        # A translator built from a bare matrix is handed the system to
-        # reduce; bind it, so the reporting methods below have one.
-        self = self._for(system)
-        self._refuse_unfamiliar_system(system)
+        system = self._own_system()
         self._refuse_zero_scales(system)
         # This scheme is for a scaling that does not act on the independent variable.
         if not self.scaling_matrix[:, system.independent_variable_index].is_zero_matrix:
@@ -2758,7 +2699,7 @@ class ODETranslator(object):
             named, monomials, list(dxdt_kept) + list(dydt), dynamic)
         new_derivatives = [sympy.sympify(1)] + rates
 
-        reduced = ODESystem(new_variables, new_derivatives,
+        reduced = ODESystem._from_variables(new_variables, new_derivatives,
                             indep_var=system.independent_variable, is_reduced=True,
                             scheme=ReductionScheme.DEP_VAR,
                             num_scaling_symmetries=self.r,
@@ -2786,21 +2727,22 @@ class ODETranslator(object):
         self._refuse_name_clashes(system, reduced)
         return reduced
 
-    def translate_general(self, system=None, include_aux_vars=True,
+    def translate_general(self, *, include_aux_vars=True,
                           normalise_parameters=True, rescale_clock=True):
         '''
         The most general reduction scheme.
-        If there are :math:`n` variables (including the independent variable) then there will be a system of
-        :math:`n-r+1` invariants and :math:`r` auxiliary variables.
+        If there are :math:`n` symbols (the independent variable included), the reduced
+        system has the :math:`n - r` invariants, the :math:`r` auxiliaries and the original
+        independent variable: :math:`n + 1` symbols before either step below.
 
         Two further steps run by default, each of which can be turned off.  Both are
-        departures from Hubert & Labahn, who treat normalisation as all-or-nothing, so
+        departures from :cite:`Hubert2013c`, who treat normalisation as all-or-nothing, so
         turning both off reproduces their reduction exactly.
 
         **Normalising the parameter auxiliaries** (`normalise_parameters`).  An auxiliary
         that is a monomial in the original parameters alone is constant, so it can be set
         to 1 -- a choice of units, which :meth:`normalisations` records in the caller's own
-        symbols.  It appears in no equation, by Hubert & Labahn (16)-(17), so this cannot
+        symbols.  It appears in no equation, :cite:`Hubert2013c` (16)-(17), so this cannot
         change the dynamics; what it changes is that those symbols stop being reported as
         parameters of a system whose equations never mention them.
 
@@ -2831,13 +2773,12 @@ class ODETranslator(object):
         is a dependent variable used as a unit; an invariant that involves one dependent
         variable with an initial condition and another without; and an invariant that
         divides by a dependent variable whose initial value is 0.  Which invariants a
-        reduction has depends on the variable order and on
+        reduction has depends on the symbol order and on
         :meth:`multiplier_add_columns`, so another choice may carry over where one does
         not.
 
         Args:
-            system (ODESystem): System to reduce.
-            include_aux_vars (bool): Whether to keep the auxiliary variables.  With
+            include_aux_vars (bool): Whether to keep the auxiliaries.  With
                 :const:`False` the reduction drops every auxiliary without claiming a
                 value for any, so the two steps below have nothing to spend and do not
                 run, and the count is :math:`n - r + 1` -- discussed in remark 3.2 of the
@@ -2854,7 +2795,7 @@ class ODETranslator(object):
 
         >>> equations = 'dn/dt = n*( r*(1 - n/K) - k*p/(n+d) );dp/dt = s*p*(1 - h*p / n)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
 
         All three auxiliaries are monomials in the original parameters, so all three are
         normalised.  The invariant `k*t/h` is the clock times parameters, so it is taken
@@ -2862,7 +2803,7 @@ class ODETranslator(object):
         What is left is autonomous, its equations use every parameter it reports, and it
         is integrated against `tau`, which is what `k*t/h` is now called:
 
-        >>> translator.translate_general(system=system)
+        >>> translator.translate_general()
         dtau/dtau = 1
         dy4/dtau = -kappa1*y4**2 + kappa1*y4 - y4*y5/(kappa0 + y4)
         dy5/dtau = kappa2*y5 - kappa2*y5**2/y4
@@ -2870,14 +2811,14 @@ class ODETranslator(object):
 
         The units that were chosen are recorded, in the caller's own symbols:
 
-        >>> translator.translate_general(system=system).normalisations
+        >>> translator.translate_general().normalisations
         {K: 1, h: 1, k: 1}
 
         That is the parameter scheme's reduction wearing the general scheme's names, which
         is what it means for a system to be parameter-compatible.  The clock is the one
         name the two schemes share, because the two reductions rescale time the same way:
 
-        >>> translator.translate_parameter(system=system)
+        >>> translator.translate_parameter()
         dtau/dtau = 1
         dnu0/dtau = -kappa1*nu0**2 + kappa1*nu0 - nu0*nu1/(kappa0 + nu0)
         dnu1/dtau = kappa2*nu1 - kappa2*nu1**2/nu0
@@ -2886,7 +2827,7 @@ class ODETranslator(object):
         With both steps off it is Hubert & Labahn's reduction, where the auxiliaries are
         carried and reported among the reduced system's parameters:
 
-        >>> translator.translate_general(system=system, normalise_parameters=False,
+        >>> translator.translate_general(normalise_parameters=False,
         ...                              rescale_clock=False)
         dt/dt = 1
         dy3/dt = y3/t
@@ -2894,7 +2835,7 @@ class ODETranslator(object):
         dy5/dt = y5*(kappa2*y3 - kappa2*y3*y5/y4)/t
         parameters: x0, x1, x2, kappa0, kappa1, kappa2
 
-        >>> translator.translate_general(system=system, include_aux_vars=False)
+        >>> translator.translate_general(include_aux_vars=False)
         dtau/dtau = 1
         dy4/dtau = -kappa1*y4**2 + kappa1*y4 - y4*y5/(kappa0 + y4)
         dy5/dtau = kappa2*y5 - kappa2*y5**2/y4
@@ -2902,8 +2843,7 @@ class ODETranslator(object):
 
         The auxiliaries a reduction keeps are recorded whatever kind they turn out to be:
 
-        >>> reduced = translator.translate_general(system=system,
-        ...                                        normalise_parameters=False)
+        >>> reduced = translator.translate_general(normalise_parameters=False)
         >>> reduced.auxiliary_names
         (x0, x1, x2)
         >>> reduced.scheme, reduced.num_scaling_symmetries
@@ -2914,16 +2854,12 @@ class ODETranslator(object):
 
         >>> decay = ODESystem.from_equations(['dz/dt = -k*z'])
         >>> decay.update_initial_conditions({'z': 'z_0'})
-        >>> ODETranslator.from_ode_system(decay).translate_general(decay)
+        >>> ODETranslator(decay).translate_general()
         dtau/dtau = 1
         dy1/dtau = -y1
         y1(0) = 1
         '''
-        # A translator built from a bare matrix is handed the system to
-        # reduce; bind it, so the reporting methods below have one.
-        self = self._for(system)
-        system = self._system_or(system)
-        self._refuse_unfamiliar_system(system)
+        system = self._own_system()
         self._refuse_zero_scales(system)
         # y = sympy.Matrix(scale_action(system.symbols, self.herm_mult_n))
         #print 'y = ', sympy.Matrix(scale_action(system.symbols, self.herm_mult_n))
@@ -3002,10 +2938,7 @@ class ODETranslator(object):
                 return rate.subs(new_clock, system.independent_variable).expand()
             return rate.subs(to_indep).expand() if to_indep else rate
 
-        # scale_action against system.symbols, not the *_monomials() accessors:
-        # those go through _validate_variables and fall back to placeholder x_i and y_i
-        # names when symbols_domain is unset, which would pair each name with somebody
-        # else's monomial.
+        # scale_action against system.symbols, the symbols the reduction is written in.
         aux_monomials = list(scale_action(system.symbols, self.herm_mult_i))
         inv_monomials = list(scale_action(system.symbols, self.herm_mult_n))
 
@@ -3042,15 +2975,15 @@ class ODETranslator(object):
             system, named, monomials, kept_auxiliaries, to_sub)
 
         new_variables = [system.independent_variable] + named
-        assert len(new_variables) == len(rates) + 1 == self.expected_variable_count(
-            system, ReductionScheme.GENERAL, include_aux_vars,
+        assert len(new_variables) == len(rates) + 1 == self.expected_symbol_count(
+            ReductionScheme.GENERAL, include_aux_vars,
             normalise_parameters=normalise_parameters,
             rescale_clock=rescale_clock)
 
         new_derivatives = ([sympy.sympify(1)]
                            + _classify_reduced_derivatives(named, monomials, rates, dynamic))
 
-        reduced = ODESystem(new_variables, new_derivatives,
+        reduced = ODESystem._from_variables(new_variables, new_derivatives,
                             indep_var=system.independent_variable, is_reduced=True,
                             scheme=ReductionScheme.GENERAL,
                             num_scaling_symmetries=self.r,
@@ -3140,7 +3073,7 @@ class ODETranslator(object):
                     raise ValueError(
                         'The initial condition for {} does not carry over: the '
                         'auxiliary {} = {} uses {} as a unit.  Put {} ahead of it in '
-                        'the variable order (`reorder_variables`), so that the initial '
+                        'the symbol order (`reorder_symbols`), so that the initial '
                         'value is the unit.'.format(
                             listed(started), name, monomial, listed(started),
                             initial_values_of(started)))
@@ -3151,8 +3084,8 @@ class ODETranslator(object):
                         'The initial condition for {} does not carry over: the '
                         'invariant {} = {} involves {} as well, so its value at {} = 0 '
                         'does not depend on the initial condition.  Call '
-                        '`isolate_clock()`, or put {} ahead of {} in the variable '
-                        'order (`reorder_variables`).'.format(
+                        '`isolate_clock()`, or put {} ahead of {} in the symbol '
+                        'order (`reorder_symbols`).'.format(
                             listed(started), name, monomial, clock, clock,
                             initial_values_of(started), clock))
                 if not moving:
@@ -3200,7 +3133,7 @@ class ODETranslator(object):
 
         The scheme needs each of the independent variable and the dependent variables to
         contribute exactly one invariant of its own, and the surplus parameters to become
-        the reduced constants.  That is what the block form below says, reading
+        the reduced parameters.  That is what the block form below says, reading
         :math:`V = [V_i, V_n]` with :math:`p` parameters and :math:`m = 1 + q` the rest::
 
                        r aux        p - r          m
@@ -3214,24 +3147,24 @@ class ODETranslator(object):
         independent and dependent variables unrescaled; the identity says each of them
         appears in exactly one invariant, with exponent one and in no other.
 
-        Those rows are the **last** :math:`m`, which is why the variables must be ordered
+        Those rows are the **last** :math:`m`, which is why the symbols must be ordered
         :math:`(c, t, z)` -- see
-        :meth:`~desr.ode_system.ODESystem.default_order_variables`.  The order is not a
+        :meth:`~desr.ode_system.ODESystem.default_order_symbols`.  The order is not a
         free choice beside the Hermite normal form convention but the other half of it:
         under the mirrored convention the same blocks sit at the top and the order is
         :math:`(t, z, c)`.  Ordering the parameters last *here* would satisfy every block
         condition while putting the identity on parameters, so each parameter would get its
         own invariant and the independent variable would be smeared across several.  The
-        test therefore pins which variables occupy those rows, not merely the shape.
+        test therefore pins which symbols occupy those rows, not merely the shape.
         '''
         p = system.num_parameters
         m = len(system.symbols) - p
 
-        # First check our system's variables are in the required order:
+        # First check our system's symbols are in the required order:
         # parameters, then the independent variable, then the dependents.
         if system.independent_variable_index != p:
             return False
-        # Ask which variables are the parameters, rather than which derivatives are zero: a
+        # Ask which symbols are the parameters, rather than which derivatives are zero: a
         # conserved variable's derivative is also zero, so testing the derivative would call
         # a system eligible as soon as one was ordered among the parameters.
         if p and set(system.symbols[:p]) != set(system.parameters):
@@ -3259,7 +3192,7 @@ class ODETranslator(object):
 
         todo: use sympify so that erroneous naming schemes can be detected, but this requires using the _clash1 namespace or something.
         """
-        system = self._system_or(None)
+        system = self._own_system()
         scheme = self._resolved_naming_scheme(PARAMETER_SCHEME_NAMES)
         num_variables_wo_time = len(system.symbols) - system.num_parameters - 1  # Excluding indep
 
@@ -3297,12 +3230,12 @@ class ODETranslator(object):
 
     def _new_constants(self, system):
         '''
-        The invariant constants of the reduced system, named by the naming scheme.
+        The invariant parameters of the reduced system, named by the naming scheme.
 
-        There are :math:`k - r` of them, where :math:`k` is the number of constants of the
+        There are :math:`p - r` of them, where :math:`p` is the number of parameters of the
         original system: the reduction normalises :math:`r` of them away.  This is the one
         place the list is built, so that :meth:`translate_parameter` and
-        :meth:`translate_parameter_substitutions` cannot disagree about what exists.
+        :meth:`substitutions` cannot disagree about what exists.
 
         Args:
             system (ODESystem): The system being reduced.
@@ -3319,87 +3252,6 @@ class ODETranslator(object):
         monomials = list(scale_action(system.symbols, self.herm_mult_n))[:count]
         return _keeping_unchanged(names, monomials, system.symbols)
 
-    def translate_parameter_substitutions(self, system):
-        '''
-        Given a system, determine the substitutions made in the parameter reduction.
-
-        Args:
-            system (ODESystem):
-                The system in question.
-
-        The substitutions come back in the system's own variable order -- parameters, then
-        the independent variable, then the dependents -- so they can be read straight down
-        against :attr:`~desr.ode_system.ODESystem.symbols`.
-
-        :rtype: dict
-
-        >>> equations = 'dn/dt = n*( r*(1 - n/K) - k*p/(n+d) );dp/dt = s*p*(1 - h*p / n)'.split(';')
-        >>> system = ODESystem.from_equations(equations)
-        >>> system.symbols
-        (K, d, h, k, r, s, t, n, p)
-        >>> translator = ODETranslator.from_ode_system(system)
-        >>> translator.translate_parameter_substitutions(system=system)
-        {K: 1, d: kappa0, h: 1, k: 1, r: kappa1, s: kappa2, t: tau, n: nu0, p: nu1}
-
-        >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system, naming_scheme={'parameters': 'c', 'independent': 't', 'dependents': ['n','p']})
-        >>> translator.translate_parameter_substitutions(system=system)
-        {K: 1, d: c0, h: 1, k: 1, r: c1, s: c2, t: t, n: n, p: p}
-
-        >>> translator = ODETranslator.from_ode_system(system, new_indices_start_at=1)
-        >>> translator.translate_parameter_substitutions(system=system)
-        {K: 1, d: kappa1, h: 1, k: 1, r: kappa2, s: kappa3, t: tau, n: nu1, p: nu2}
-        '''
-        # A translator built from a bare matrix is handed the system to
-        # reduce; bind it, so the reporting methods below have one.
-        self = self._for(system)
-
-        p = system.num_parameters
-        m = len(system.symbols) - p  # The independent variable and the dependents
-
-        if not self._is_translate_parameter_compatible(system):
-            err_str = ['System is not compatible for parameter translation.']
-            err_str.append('System may not be ordered properly. Must be parameters, independent, dependent. Order is: {}'.format(system.symbols))
-            err_str.append('Transformation may not be appropriate. Should be 0, 0, I. Transformation is:')
-            err_str.append(repr(self.herm_mult_i[p:, :]))
-            err_str.append(repr(self.herm_mult_n[p:, :p - self.r]))
-            err_str.append(repr(self.herm_mult_n[p:, p - self.r:]))
-            raise ValueError('\n'.join(err_str))
-
-        # Extract the right bits of W.  The rows of W_d that belong to the reduced constants
-        # are the first p - r of them, since those invariants are the leading columns of
-        # V_n under this ordering; the columns follow the variable order (c, t, z).
-        inv_herm_mult_d = self.inv_herm_mult_d[:p - self.r, :]
-        W_c = inv_herm_mult_d[:, :p]
-        W_t = inv_herm_mult_d[:, p:p + 1]
-        W_v = inv_herm_mult_d[:, p + 1:]
-
-        variable_map = self.variable_map()
-        # Form new constants
-        new_consts = self._new_constants(system)
-
-        # Built in the system's own variable order -- parameters, independent, dependents --
-        # so that reading the substitutions against system.symbols needs no reshuffling.
-        to_sub = {}
-
-        # Scale parameters
-        scale = scale_action(new_consts, W_c)
-        assert len(system.parameters) == len(scale.T)
-        for const, _const_scale in zip(system.parameters, scale.T):
-            to_sub[const] = _const_scale
-
-        # Scale t
-        to_sub[system.independent_variable] = scale_action(new_consts, W_t)[0] * variable_map[system.independent_variable]
-
-        # Scale dependents
-        scale = scale_action(new_consts, W_v)
-        assert len(system.dependents) == len(scale.T)
-        for dep_var, _const_scale in zip(system.dependents, scale.T):
-            to_sub[dep_var] = _const_scale * variable_map[dep_var]
-
-        return to_sub
-
-
     def reverse_translate(self, variables, indep_var_index=0):
         """
         Given the solutions of a reduced system, reverse translate them into solutions of the original system.
@@ -3409,14 +3261,14 @@ class ODETranslator(object):
 
             It *only* guesses between :meth:`~desr.ode_translation.ODETranslator.reverse_translate_general`
             and :meth:`~desr.ode_translation.ODETranslator.reverse_translate_dep_var`,
-            by the number of variables given: :math:`n + 1` of them, the independent variable
+            by the number of values given: :math:`n + 1` of them, the independent variable
             first, means the general scheme; :math:`n` or :math:`n - 1` means the dependent
             variable scheme.
 
         Args:
-            variables (iter of sympy.Expression): The solution auxiliary variables :math:`x(t)` and solution invariants
+            variables (iter of sympy.Expression): The solution auxiliaries :math:`x(t)` and solution invariants
                 :math:`y(t)` of the reduced system.
-                Variables should be ordered auxiliary variables followed by invariants.
+                Ordered as auxiliaries followed by invariants.
             indep_var_index (int): The location of the independent variable.
 
         :rtype: tuple
@@ -3425,11 +3277,11 @@ class ODETranslator(object):
 
         >>> equations = 'dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> system.reorder_variables(['t', 'z1', 'z2'])
-        >>> translator = ODETranslator(scaling_matrix=sympy.Matrix([[0, 1, -1]]),
-        ...                              hermite_multiplier=sympy.Matrix([[0, 1, 0],
-        ...                                                               [1, 0, 1],
-        ...                                                               [0, 0, 1]]))
+        >>> system.reorder_symbols(['t', 'z1', 'z2'])
+        >>> translator = ODETranslator(system, scaling_matrix=sympy.Matrix([[0, 1, -1]]),
+        ...                            hermite_multiplier=sympy.Matrix([[0, 1, 0],
+        ...                                                             [1, 0, 1],
+        ...                                                             [0, 0, 1]]))
         >>> x0, y0 = sympy.var('x0 y0')
         >>> translator.reverse_translate((x0, y0), system.independent_variable_index)
         (x0, y0/x0)
@@ -3439,10 +3291,13 @@ class ODETranslator(object):
         checks that the reconstructed independent variable is a constant multiple of the
         reduced one; the paper's exact solution serves.
 
-        >>> translator = ODETranslator(scaling_matrix=sympy.Matrix([[3, -1, 5]]),
-        ...                              hermite_multiplier=sympy.Matrix([[1, 1, -1],
-        ...                                                               [2, 3, 2],
-        ...                                                               [0, 0, 1]]))
+        >>> hl_6_6 = ODESystem(equations=['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
+        ...     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+        >>> hl_6_6.reorder_symbols(['t', 'z1', 'z2'])
+        >>> translator = ODETranslator(hl_6_6, scaling_matrix=sympy.Matrix([[3, -1, 5]]),
+        ...                            hermite_multiplier=sympy.Matrix([[1, 1, -1],
+        ...                                                             [2, 3, 2],
+        ...                                                             [0, 0, 1]]))
         >>> exact = (sympy.var('t'),
         ...          sympy.sympify('c3/(t**(1/3)*(ln(t-c1)-ln(t)+c2)**(2/3))'),
         ...          sympy.sympify('c1/(t*(ln(t-c1)-ln(t)+c2))'),
@@ -3457,7 +3312,7 @@ class ODETranslator(object):
         elif len(variables) == self.scaling_matrix.shape[1] + 1:
             return self.reverse_translate_general(variables=variables, system_indep_var_index=indep_var_index)
         else:
-            raise ValueError('Incorrect number of variables for reverse translation')
+            raise ValueError('Incorrect number of values for reverse translation')
 
     def reverse_translate_parameter(self, variables):
         '''
@@ -3465,7 +3320,9 @@ class ODETranslator(object):
 
         Args:
             variables (iter of sympy.Expression):
-                :math:`r` constants (auxiliary variables) followed by the independent, dependent and invariant constants.
+                Values of the reduced symbols in the multiplier's column order: the
+                :math:`r` auxiliaries, then the parameter invariants, the clock, and the
+                dependents' invariants -- the order of :meth:`forward_monomials`.
 
         Section 7.5 (Predator-Prey Model) of :cite:`Hubert2013c`.  There is no numbered
         Example 7.5 in that paper; the model is the one its section 7.5 works through,
@@ -3477,7 +3334,7 @@ class ODETranslator(object):
             \\frac{dp}{dt} = s p \\left(1 - \\frac{h p}{n} \\right)
 
         The paper normalises :math:`K`, :math:`h` and :math:`r` away and keeps :math:`d`,
-        :math:`k` and :math:`s` as the reduced constants.  Ordering those three first is all
+        :math:`k` and :math:`s` as the reduced parameters.  Ordering those three first is all
         it takes to reach that choice, since the leading parameters are the ones normalised;
         this example used to hand-craft a nine by nine Hermite multiplier instead, because
         desr reported the mirror of the paper's normal form and no ordering could get there.
@@ -3486,19 +3343,24 @@ class ODETranslator(object):
         >>> system = ODESystem.from_equations(equations)
         >>> system.symbols
         (K, d, h, k, r, s, t, n, p)
-        >>> system.reorder_variables(['K', 'h', 'r', 'd', 'k', 's', 't', 'n', 'p'])
-        >>> translator = ODETranslator.from_ode_system(system,
+        >>> system.reorder_symbols(['K', 'h', 'r', 'd', 'k', 's', 't', 'n', 'p'])
+        >>> translator = ODETranslator(system,
         ...                                            naming_scheme={'parameters': 'c', 'independent': 't', 'dependents': ['n','p']})
-        >>> translator.translate_parameter(system)
+        >>> translator.translate_parameter()
         dt/dt = 1
         dn/dt = -c1*n*p/(c0 + n) - n**2 + n
         dp/dt = c2*p - c2*p**2/n
         parameters: c0, c1, c2
-        >>> translator.translate_parameter_substitutions(system)
+        >>> translator.substitutions()
         {K: 1, h: 1, r: 1, d: c0, k: c1, s: c2, t: t, n: n, p: p}
-        >>> soln_reduced = sympy.var('x1, x2, x3, t, n, p, c0, c1, c2')
+
+        The reduced values go in the multiplier's column order -- auxiliaries, then the
+        parameter invariants, then the clock and the dependents -- and with every auxiliary
+        1 the result is :meth:`substitutions`:
+
+        >>> soln_reduced = sympy.var('x1, x2, x3, c0, c1, c2, t, n, p')
         >>> translator.reverse_translate_parameter(soln_reduced)
-        Matrix([[x2, x2/x3, 1/x1, t*x2, n*x2/(x1*x3), p/x1, c0*x1, c1*x2, c2*x3]])
+        Matrix([[x2, x2/x3, 1/x1, c0*x2, c1*x2/(x1*x3), c2/x1, t*x1, n*x2, p*x3]])
         '''
         return scale_action(variables, self.inv_herm_mult)
 
@@ -3507,9 +3369,9 @@ class ODETranslator(object):
         Given the solutions of a (dep_var) reduced system, reverse translate them into solutions of the original system.
 
         Args:
-            variables (iter of sympy.Expression): The solution auxiliary variables :math:`x(t)` and solution invariants
+            variables (iter of sympy.Expression): The solution auxiliaries :math:`x(t)` and solution invariants
                 :math:`y(t)` of the reduced system.
-                Variables should be ordered auxiliary variables followed by invariants.
+                Ordered as auxiliaries followed by invariants.
             indep_var_index (int): The location of the independent variable.
 
         :rtype: tuple
@@ -3526,14 +3388,14 @@ class ODETranslator(object):
         >>> equations = 'dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'.split(';')
         >>> system = ODESystem.from_equations(equations)
         >>> var_order = ['t', 'z1', 'z2']
-        >>> system.reorder_variables(var_order)
+        >>> system.reorder_symbols(var_order)
         >>> scaling_matrix = sympy.Matrix([[0, 1, -1]])
         >>> hermite_multiplier = sympy.Matrix([[0, 1, 0],
         ...                                    [1, 0, 1],
         ...                                    [0, 0, 1]])
-        >>> translator = ODETranslator(scaling_matrix=scaling_matrix,
-        ...                              hermite_multiplier=hermite_multiplier)
-        >>> reduced = translator.translate_dep_var(system)
+        >>> translator = ODETranslator(system, scaling_matrix=scaling_matrix,
+        ...                            hermite_multiplier=hermite_multiplier)
+        >>> reduced = translator.translate_dep_var()
         >>> # Check reduction
         >>> answer = ODESystem.from_equations('dx0/dt = x0*(y0 + 1);dy0/dt = y0*(1 + 1/t)'.split(';'))
         >>> reduced == answer
@@ -3559,18 +3421,18 @@ class ODETranslator(object):
         (t, x0, y0/x0)
         '''
         if len(variables) == self.scaling_matrix.shape[1]:
-            # All n reduced variables, the independent variable's invariant among them: the
+            # All n reduced symbols, the independent variable's invariant among them: the
             # full inverse multiplier rebuilds all n originals, independent variable included.
             return type(variables)(scale_action(variables, self.inv_herm_mult))
         elif len(variables) == self.scaling_matrix.shape[1] - 1:
             return type(variables)(scale_action(variables, self.dep_var_inv_herm_mult(indep_var_index=indep_var_index)))
         else:
-            raise ValueError('Incorrect number of variables for reverse translation')
+            raise ValueError('Incorrect number of values for reverse translation')
 
 
     def reverse_translate_general(self, variables, system_indep_var_index=0):
         '''
-        Given an iterable of variables, or exprs, reverse translate into the original variables.
+        Given an iterable of symbols, or exprs, reverse translate into the original symbols.
         Here we expect t as the first variable, since we need to divide by it and substitute
 
 
@@ -3578,9 +3440,9 @@ class ODETranslator(object):
 
         Args:
             variables (iter of sympy.Expression): The independent variable :math:`t`,
-                the solution auxiliary variables :math:`x(t)` and
+                the solution auxiliaries :math:`x(t)` and
                 the solution invariants :math:`y(t)` of the reduced system.
-                Variables should be ordered: independent variable, auxiliary variables then invariants.
+                Ordered as: independent variable, auxiliaries, then invariants.
             indep_var_index (int): The location of the independent variable.
 
         :rtype: tuple
@@ -3598,14 +3460,14 @@ class ODETranslator(object):
         ...              'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
         >>> system = ODESystem.from_equations(equations)
         >>> var_order = ['t', 'z1', 'z2']
-        >>> system.reorder_variables(var_order)
+        >>> system.reorder_symbols(var_order)
         >>> scaling_matrix = sympy.Matrix([[3, -1, 5]])
         >>> hermite_multiplier = sympy.Matrix([[1, 1, -1],
         ...                                    [2, 3, 2],
         ...                                    [0, 0, 1]])
-        >>> translator = ODETranslator(scaling_matrix=scaling_matrix,
-        ...                              hermite_multiplier=hermite_multiplier)
-        >>> reduced = translator.translate_general(system)
+        >>> translator = ODETranslator(system, scaling_matrix=scaling_matrix,
+        ...                            hermite_multiplier=hermite_multiplier)
+        >>> reduced = translator.translate_general()
         >>> # Quickly check the reduction
         >>> answer = ODESystem.from_equations(['dx0/dt = x0*(2*y0*y1/3 - 1/3)/t',
         ...                                    'dy0/dt = y0*(y0*y1 - 1)/t',
@@ -3638,7 +3500,7 @@ class ODETranslator(object):
         c3**5*(c1**2*t/c3**3)**(10/3)*(c2 - log(c1**2*t/c3**3) + log(c1**2*t/c3**3 - c1))**(2/3)/(c1**4*(-c1**2*t/c3**3 + c1))
         '''
         if len(variables) != self.scaling_matrix.shape[1] + 1:
-            raise ValueError('Incorrect number of variables for reverse translation')
+            raise ValueError('Incorrect number of values for reverse translation')
 
         indep_var, variables = variables[0], variables[1:]  # Indep var is always first in reverse translation only
         raw_solutions = scale_action(variables, self.inv_herm_mult)
@@ -3649,7 +3511,7 @@ class ODETranslator(object):
         indep_const_atoms = indep_const.atoms(sympy.Symbol)
         if indep_var in indep_const_atoms:
             raise ValueError('{} is not independent of the independent variable'.format(indep_const))
-        # And if we can, the original variables
+        # And if we can, the original symbols
         if (self.symbols_domain is not None) and len(set(self.symbols_domain).intersection(indep_const_atoms)):
             raise ValueError('{} is not independent of {}'.format(indep_const,
                                                                   set(self.symbols_domain).intersection(indep_const_atoms)))
@@ -3661,8 +3523,8 @@ class ODETranslator(object):
 
     def _validate_variables(self, variables, num_var, stem, use_domain_var):
         '''
-        Make sure we have the right number of variables if given, else make them up.
-        If use_domain_var is True, then use the domain variables before making up new ones.
+        Make sure we have the right number of symbols if given, else make them up.
+        If use_domain_var is True, then use the domain symbols before making up new ones.
         '''
         if variables is None:
             if use_domain_var and (self.symbols_domain is not None):
@@ -3671,7 +3533,7 @@ class ODETranslator(object):
                 variables = tuple(to_symbol('{}{}'.format(stem, i)) for i in range(num_var))
 
         if len(variables) != num_var:
-            raise ValueError('Expecting {} variables not {}'.format(num_var, variables))
+            raise ValueError('Expecting {} symbols not {}'.format(num_var, variables))
         return variables
 
     def forward_symbols_that_must_not_be_zero(self):
@@ -3705,13 +3567,8 @@ class ODETranslator(object):
           zero initial condition survives a reduction.
 
         So a symbol is listed when it meets either of the first two.  Whether it does is
-        decided by the variable order, which is the caller's to set: the front of the order
+        decided by the symbol order, which is the caller's to set: the front of the order
         is the end that gets scaled by.
-
-        Args:
-            system (ODESystem, optional): The system being reduced, for its symbols.  Not
-                needed when the translator was built by
-                :meth:`from_ode_system`, which records them.
 
         Returns:
             tuple of sympy.Symbol: In the order the symbols are in, so the result reads
@@ -3724,7 +3581,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.auxiliary_monomials()
         Matrix([[1/(e_0*k_1), e_0]])
         >>> translator.forward_symbols_that_must_not_be_zero()
@@ -3737,7 +3594,7 @@ class ODETranslator(object):
         assuming: one move is not guaranteed to be enough, and the report says so.
 
         >>> system.reorder_parameters(['k_2', 'k_m1', 'k_1', 'e_0'])
-        >>> moved = ODETranslator.from_ode_system(system)
+        >>> moved = ODETranslator(system)
         >>> moved.auxiliary_monomials()
         Matrix([[1/k_2, k_2/k_1]])
         >>> moved.forward_symbols_that_must_not_be_zero()
@@ -3745,8 +3602,7 @@ class ODETranslator(object):
         >>> moved.invariant_monomials()
         Matrix([[k_m1/k_2, e_0*k_1/k_2, k_2*t, c*k_1/k_2, k_1*s/k_2]])
         '''
-        symbols = self._validate_variables(
-            None if self.system is None else tuple(self.system.symbols), self.n, 'y', True)
+        symbols = tuple(self._own_system().symbols)
 
         herm_mult_i, herm_mult_n = self.herm_mult_i, self.herm_mult_n
         must_not_be_zero = []
@@ -3796,7 +3652,6 @@ class ODETranslator(object):
         none but positive exponents merely makes the original it feeds equal to zero.
 
         Args:
-            system (ODESystem, optional): The system being reduced, for its symbols.
             scheme (desr.ode_translation.ReductionScheme, optional): As for
                 :meth:`column_names`, which supplies the names.
 
@@ -3810,7 +3665,7 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.reverse_translate_parameter(translator.column_names())
         Matrix([[x1, 1/(x0*x1), kappa0/x0, kappa1/x0, tau*x0, nu0*x1, nu1*x1]])
         >>> translator.reverse_symbols_that_must_not_be_zero()
@@ -3859,7 +3714,6 @@ class ODETranslator(object):
         what a column operation is chosen by looking at.
 
         Args:
-            system (ODESystem): The system being reduced.
             direction (str): ``'forward'`` for the multiplier, original to reduced, or
                 ``'reverse'`` for its inverse.
 
@@ -3871,13 +3725,13 @@ class ODETranslator(object):
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> graph = translator.symbol_graph()
         >>> graph.nodes[('reduced', sympy.Symbol('kappa0'))]['monomial']
         k_2/(e_0*k_1)
         '''
         from desr.symbol_graph import symbol_graph
-        return symbol_graph(self, self._system_or(None), direction=direction)
+        return symbol_graph(self, direction=direction)
 
     def draw_symbol_graph(self, direction='forward', **kwargs):
         '''
@@ -3888,7 +3742,6 @@ class ODETranslator(object):
         :func:`desr.symbol_graph.draw_symbol_graph`, and `kwargs` goes straight to it.
 
         Args:
-            system (ODESystem): The system being reduced.
             direction (str): As for :meth:`symbol_graph`.
             **kwargs: Passed to :func:`desr.symbol_graph.draw_symbol_graph`.
 
@@ -4018,65 +3871,12 @@ class ODETranslator(object):
         named = ', '.join(map(str, zero_valued))
         raise ValueError(
             'This reduction divides by {}, which {} known to be zero, so the reduced '
-            'system would be undefined.  The variable order decides what gets scaled by, '
+            'system would be undefined.  The symbol order decides what gets scaled by, '
             'and the front of the order is that end: move {} towards the back with '
             'reorder_parameters, and {} will appear in numerators instead, where a value '
             'of zero is harmless.  forward_symbols_that_must_not_be_zero() reports the whole '
             'set.'.format(named, 'is' if len(zero_valued) == 1 else 'are', named,
                           'it' if len(zero_valued) == 1 else 'they'))
-
-    def _refuse_unfamiliar_system(self, system):
-        '''
-        Refuse to work on a system that is not the one this translator was built for.
-
-        The scaling matrix and the multiplier are indexed by position: column `i` is the
-        `i`-th symbol of the system the translator was built from, in that system's
-        variable order.  A different system makes every column mean something else, and
-        there was nothing to notice it -- the only gate was a *count*, so any system with
-        the right number of symbols was accepted and reduced into a confidently wrong
-        answer.  Being off by a symbol is not the likely mistake, either: calling
-        :meth:`~desr.ode_system.ODESystem.reorder_variables` after building the translator
-        keeps the count and the symbols and invalidates every column.
-
-        **This cannot be checked for a translator built from a bare matrix**, where
-        :attr:`symbols_domain` is :const:`None` and there is nothing to compare a system
-        against.  Such a translator keeps only the count check, and the caller is on their
-        own about which system the columns belong to.  Building with
-        :meth:`from_ode_system` is what makes the question answerable.
-
-        Raises:
-            ValueError: naming what differs, and distinguishing a reordering from a
-                genuinely different system, since the remedy is not the same.
-        '''
-        if self.symbols_domain is None:
-            return
-
-        expected = tuple(self.symbols_domain)
-        given = tuple(system.symbols)
-        if given == expected:
-            return
-
-        if set(given) == set(expected):
-            raise ValueError(
-                'This translator was built for the variable order {}, and this system is '
-                'in the order {}.  The scaling matrix and the multiplier are indexed by '
-                'position, so every column would mean a different symbol.  Build a new '
-                'translator with from_ode_system now that the order has '
-                'changed.'.format(', '.join(map(str, expected)), ', '.join(map(str, given))))
-
-        missing = sorted(set(expected) - set(given), key=str)
-        unexpected = sorted(set(given) - set(expected), key=str)
-        differences = []
-        if missing:
-            differences.append('does not have {}'.format(', '.join(map(str, missing))))
-        if unexpected:
-            differences.append('has {} instead'.format(', '.join(map(str, unexpected))))
-        raise ValueError(
-            'This translator was built for the symbols {}, and this system {}.  The '
-            'scaling matrix describes the system it was built from and says nothing about '
-            'this one, so reducing it would give an answer that is wrong rather than '
-            'refused.  Build a translator for this system with '
-            'from_ode_system.'.format(', '.join(map(str, expected)), ' and '.join(differences)))
 
     def invariant_monomials(self, variables=None):
         '''
@@ -4098,8 +3898,7 @@ class ODETranslator(object):
 
         Args:
             variables (iter of sympy.Symbol, optional): The symbols to write the monomials
-                in.  Defaults to :attr:`~desr.ode_translation.ODETranslator.symbols_domain`,
-                and failing that to placeholder :math:`y_i`.
+                in.  Defaults to the system's own symbols.
 
         Returns:
             sympy.Matrix: A :math:`1 \\times (n - r)` row of monomials, in the column order
@@ -4107,7 +3906,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.invariant_monomials()
         Matrix([[d/K, h*r/k, h*s/k, k*t/h, n/K, h*p/K]])
         '''
@@ -4123,13 +3922,13 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.invariant_names()
         (kappa0, kappa1, kappa2, tau, nu0, nu1)
         >>> translator.invariant_names(scheme='general')
         (kappa0, kappa1, kappa2, y4, y5)
         '''
-        return self._invariant_names_for(self._system_or(None), scheme)
+        return self._invariant_names_for(self._own_system(), scheme)
 
     def _invariant_names_for(self, system=None, scheme=None, normalise_parameters=True,
                              rescale_clock=True, include_aux_vars=True):
@@ -4158,7 +3957,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator._invariant_names_for(system)
         (kappa0, kappa1, kappa2, tau, nu0, nu1)
         >>> translator.invariant_monomials()
@@ -4258,8 +4057,7 @@ class ODETranslator(object):
 
         Args:
             variables (iter of sympy.Symbol, optional): The symbols to write the monomials
-                in.  Defaults to :attr:`~desr.ode_translation.ODETranslator.symbols_domain`,
-                and failing that to placeholder :math:`x_i`.
+                in.  Defaults to the system's own symbols.
 
         Returns:
             sympy.Matrix: A :math:`1 \\times r` row of monomials, in the column order of
@@ -4267,7 +4065,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.auxiliary_monomials()
         Matrix([[h/k, K, K/h]])
         '''
@@ -4288,14 +4086,14 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.auxiliary_names(scheme='general')
         ()
         >>> translator.translate_general(
-        ...     system, normalise_parameters=False).auxiliary_names
+        ... normalise_parameters=False).auxiliary_names
         (x0, x1, x2)
         '''
-        return self._auxiliary_names_for(self._system_or(None), scheme)
+        return self._auxiliary_names_for(self._own_system(), scheme)
 
     def _auxiliary_names_for(self, system=None, scheme=None, normalise_parameters=True,
                              rescale_clock=True):
@@ -4321,7 +4119,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
 
         All three of prey-predator's auxiliaries are monomials in the parameters, so a
         general reduction of it keeps none:
@@ -4339,7 +4137,7 @@ class ODETranslator(object):
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
-        >>> ODETranslator.from_ode_system(enzyme)._auxiliary_names_for(enzyme)
+        >>> ODETranslator(enzyme)._auxiliary_names_for(enzyme)
         (x3,)
         '''
         if scheme is None:
@@ -4439,17 +4237,17 @@ class ODETranslator(object):
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
         >>> system.update_parameter_values({'k_2': 0})
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.propagated_parameter_values()
         {kappa0: 0}
 
         Nothing known forces nothing:
 
         >>> plain = ODESystem.from_equations(equations)
-        >>> ODETranslator.from_ode_system(plain).propagated_parameter_values()
+        >>> ODETranslator(plain).propagated_parameter_values()
         {}
         '''
-        values = dict(self._system_or(None).parameter_values)
+        values = dict(self._own_system().parameter_values)
         if not values:
             return {}
 
@@ -4486,7 +4284,6 @@ class ODETranslator(object):
         a species and moves.
 
         Args:
-            system (ODESystem): The system being reduced.
             variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
@@ -4496,7 +4293,7 @@ class ODETranslator(object):
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
-        >>> translator = ODETranslator.from_ode_system(enzyme)
+        >>> translator = ODETranslator(enzyme)
         >>> translator.auxiliary_monomials()
         Matrix([[1/k_2_3, k_2_3/k_0_1, k_2_3/k_4_5, x]])
         >>> translator.auxiliary_kinds()
@@ -4522,7 +4319,6 @@ class ODETranslator(object):
         rate zero as well, and the point of the distinction is to keep those apart.
 
         Args:
-            system (ODESystem): The system being reduced.
             variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
@@ -4534,7 +4330,7 @@ class ODETranslator(object):
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
-        >>> translator = ODETranslator.from_ode_system(enzyme)
+        >>> translator = ODETranslator(enzyme)
         >>> translator.auxiliary_monomials()
         Matrix([[1/k_2_3, k_2_3/k_0_1, k_2_3/k_4_5, x]])
         >>> translator.parameter_auxiliaries()
@@ -4544,12 +4340,12 @@ class ODETranslator(object):
 
         >>> hl66 = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...                                  'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> ODETranslator.from_ode_system(hl66).parameter_auxiliaries()
+        >>> ODETranslator(hl66).parameter_auxiliaries()
         ()
         '''
         auxiliaries = self.auxiliary_monomials(variables)
         return tuple(auxiliaries[column] for column in
-                     self._parameter_auxiliary_columns(self._system_or(None)))
+                     self._parameter_auxiliary_columns(self._own_system()))
 
     def normalisations(self, variables=None):
         '''
@@ -4566,7 +4362,6 @@ class ODETranslator(object):
         zero, and an empty monomial is 1, so every value here is 1.
 
         Args:
-            system (ODESystem): The system being reduced.
             variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
@@ -4577,7 +4372,7 @@ class ODETranslator(object):
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
-        >>> ODETranslator.from_ode_system(enzyme).normalisations()
+        >>> ODETranslator(enzyme).normalisations()
         {k_0_1: 1, k_2_3: 1, k_4_5: 1}
 
         Michaelis-Menten gives the substitution the textbooks make, rather than
@@ -4587,17 +4382,17 @@ class ODETranslator(object):
         >>> mm = ODESystem.from_equations(
         ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...      'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        >>> ODETranslator.from_ode_system(mm).normalisations()
+        >>> ODETranslator(mm).normalisations()
         {e_0: 1, k_1: 1}
 
         Nothing is pinned when there is no parameter auxiliary to spend:
 
         >>> hl66 = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...                                  'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> ODETranslator.from_ode_system(hl66).normalisations()
+        >>> ODETranslator(hl66).normalisations()
         {}
         '''
-        system = self._system_or(None)
+        system = self._own_system()
         normalised = self._parameter_auxiliary_columns(system)
         if not normalised:
             return {}
@@ -4606,7 +4401,7 @@ class ODETranslator(object):
 
     def symbol_kinds(self, scheme=None, include_aux_vars=True):
         '''
-        What kind of symbol each variable of the reduction :meth:`translate` performs is.
+        The kind of each symbol of the reduction :meth:`translate` performs.
 
         Takes no normalisation options, for the reason :meth:`named_symbols` gives.  A
         reduction run with other options is asked directly:
@@ -4614,21 +4409,21 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.symbol_kinds(scheme='general')
         {tau: 'independent', kappa0: 'parameter', kappa1: 'parameter', kappa2: 'parameter', y4: 'dependent', y5: 'dependent'}
         >>> translator.translate_general(
-        ...     system, normalise_parameters=False).symbol_kinds
+        ... normalise_parameters=False).symbol_kinds
         {tau: 'independent', x0: 'auxiliary', x1: 'auxiliary', x2: 'auxiliary', kappa0: 'parameter', kappa1: 'parameter', kappa2: 'parameter', y4: 'dependent', y5: 'dependent'}
         '''
-        return self._symbol_kinds_for(self._system_or(None), scheme, include_aux_vars)
+        return self._symbol_kinds_for(self._own_system(), scheme, include_aux_vars)
 
     def _symbol_kinds_for(self, system, scheme=None, include_aux_vars=True,
                           normalise_parameters=True, rescale_clock=True):
         '''
-        What kind of symbol each variable of the reduced system is.
+        The kind of each symbol of the reduced system.
 
-        A dict over **every** variable the reduction produces, mapping it to one of four
+        A dict over **every** symbol the reduction produces, mapping it to one of four
         kinds.  The keys are the same as :meth:`named_symbols`', so the two join: one
         says what a symbol *means*, the other says what it *is*.
 
@@ -4648,11 +4443,11 @@ class ODETranslator(object):
         The distinction the kinds exist for is between the first three: a parameter and a
         conserved dependent both have rate zero, and only the structure tells them apart.
 
-        A kind is the variable's **role in the reduced system**, which is not quite the same
+        A kind is the symbol's **role in the reduced system**, which is not quite the same
         as the structure of its monomial.  Under the general scheme an invariant can be a
         rescaled clock -- :math:`k t / h` -- and still be a ``'dependent'`` here, because
         it has an equation and evolves while :math:`t` is what the system is integrated
-        against.  :meth:`indep_var_invariant` answers the other question, whether any
+        against.  :meth:`indep_var_invariants` answers the other question, whether any
         invariant is a rescaled clock and nothing else, and returns :const:`None` when none
         is.
 
@@ -4664,11 +4459,11 @@ class ODETranslator(object):
             include_aux_vars (bool): Whether the auxiliaries will be kept.
 
         Returns:
-            dict: Reduced variable to its kind, in the reduced system's variable order.
+            dict: Reduced symbol to its kind, in the reduced system's symbol order.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator._symbol_kinds_for(system)
         {kappa0: 'parameter', kappa1: 'parameter', kappa2: 'parameter', tau: 'independent', nu0: 'dependent', nu1: 'dependent'}
 
@@ -4690,7 +4485,7 @@ class ODETranslator(object):
 
         Which is what the reduced system turns out to have:
 
-        >>> translator.translate_general(system).symbols
+        >>> translator.translate_general().symbols
         (tau, kappa0, kappa1, kappa2, y4, y5)
 
         Hubert & Labahn 6.6 has no invariant that is a rescaled clock alone -- both involve
@@ -4698,7 +4493,7 @@ class ODETranslator(object):
 
         >>> hl66 = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...                                  'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> hl = ODETranslator.from_ode_system(hl66)
+        >>> hl = ODETranslator(hl66)
         >>> hl.symbol_kinds()
         {t: 'independent', x0: 'auxiliary', y0: 'dependent', y1: 'dependent'}
         >>> hl.indep_var_invariants()
@@ -4712,7 +4507,7 @@ class ODETranslator(object):
     def _kind_by_variable(self, system, scheme=None, include_aux_vars=True,
                           normalise_parameters=True, rescale_clock=True):
         '''
-        The kind of each variable of the reduced system, in its variable order.
+        The kind of each symbol of the reduced system, in its symbol order.
         '''
         if scheme is None:
             scheme = self.scheme()
@@ -4799,7 +4594,6 @@ class ODETranslator(object):
         has no parameters to begin with.
 
         Args:
-            system (ODESystem): The system being reduced.
             variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
@@ -4807,11 +4601,11 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.parameter_invariants()
         (d/K, h*r/k, h*s/k)
         '''
-        return self._invariants_classified_as('parameter', self._system_or(None), variables)
+        return self._invariants_classified_as('parameter', self._own_system(), variables)
 
     def dependent_invariants(self, variables=None):
         '''
@@ -4819,11 +4613,10 @@ class ODETranslator(object):
 
         These become the reduced system's dependent variables.  There are :math:`q` of
         them, one per dependent variable of the original system -- the clock is reported
-        separately by :meth:`indep_var_invariant`, and the constants by
+        separately by :meth:`indep_var_invariants`, and the parameters by
         :meth:`parameter_invariants`.
 
         Args:
-            system (ODESystem): The system being reduced.
             variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
@@ -4831,7 +4624,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.dependent_invariants()
         (n/K, h*p/K)
 
@@ -4841,7 +4634,7 @@ class ODETranslator(object):
         >>> len(translator.dependent_invariants()) == system.num_dependents
         True
         '''
-        return self._invariants_classified_as('dependent', self._system_or(None), variables)
+        return self._invariants_classified_as('dependent', self._own_system(), variables)
 
     def _indep_var_invariant_columns(self, system):
         '''
@@ -4875,7 +4668,6 @@ class ODETranslator(object):
         *not* the system's clock while hiding the one that is.
 
         Args:
-            system (ODESystem): The system being reduced.
             variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
@@ -4883,7 +4675,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.indep_var_invariants()
         (k*t/h,)
 
@@ -4895,11 +4687,11 @@ class ODETranslator(object):
         >>> translator.indep_var_invariants()
         (d*k*t/(K*h), k*t/h)
 
-        Hubert & Labahn 6.6 has no separable clock:
+        Hubert & Labahn 6.6 has no separate clock:
 
         >>> hl66 = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
         ...                                  'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> translator = ODETranslator.from_ode_system(hl66)
+        >>> translator = ODETranslator(hl66)
         >>> translator.invariant_monomials()
         Matrix([[t*z1**3, z1**2*z2/t]])
         >>> translator.indep_var_invariants()
@@ -4907,7 +4699,7 @@ class ODETranslator(object):
         '''
         invariants = self.invariant_monomials(variables)
         return tuple(invariants[column]
-                     for column in self._indep_var_invariant_columns(self._system_or(None)))
+                     for column in self._indep_var_invariant_columns(self._own_system()))
 
     def _rescaled_clock_columns(self, system, normalisations):
         '''
@@ -5007,7 +4799,7 @@ class ODETranslator(object):
 
     def named_symbols(self, scheme=None, include_aux_vars=True):
         '''
-        What each variable of the reduction :meth:`translate` performs stands for.
+        What each symbol of the reduction :meth:`translate` performs stands for.
 
         Takes no normalisation options: those belong to a reduction, and a report that
         restates them is a second place for them to be said and so a second place for
@@ -5017,20 +4809,20 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.named_symbols()
         {kappa0: d/K, kappa1: h*r/k, kappa2: h*s/k, tau: k*t/h, nu0: n/K, nu1: h*p/K}
-        >>> translator.translate(system).named_symbols
+        >>> translator.translate().named_symbols
         {kappa0: d/K, kappa1: h*r/k, kappa2: h*s/k, tau: k*t/h, nu0: n/K, nu1: h*p/K}
         '''
-        return self._named_symbols_for(self._system_or(None), scheme, include_aux_vars)
+        return self._named_symbols_for(self._own_system(), scheme, include_aux_vars)
 
     def _named_symbols_for(self, system, scheme=None, include_aux_vars=True,
                            normalise_parameters=True, rescale_clock=True):
         '''
-        What each variable of the reduced system stands for.
+        What each symbol of the reduced system stands for.
 
-        A dict from the reduced system's variable to the monomial in the original variables
+        A dict from the reduced system's symbol to the monomial in the original symbols
         that it denotes -- ``{kappa0: d/K, ..., tau: k*t/h, nu0: n/K, ...}``.  The keys are
         plain symbols, so this is the map to reach for when you have a reduced system in
         hand and want to know what one of its symbols means: an invariant is both a new
@@ -5043,25 +4835,25 @@ class ODETranslator(object):
             scheme (desr.ode_translation.ReductionScheme, optional): The scheme that will be
                 used, since the names depend on it -- the parameter scheme gives `kappa`,
                 `tau` and `nu` while the general scheme gives `x` and `y`.  Inferred by :meth:`scheme`
-                when left out, with the caveat in :meth:`expected_variable_count`.
+                when left out, with the caveat in :meth:`expected_symbol_count`.
             include_aux_vars (bool): Whether the auxiliaries will be kept.
 
         Returns:
-            dict: Reduced variable to the monomial it denotes, in the reduced system's
-                variable order.  Under the general and dependent-variable schemes the
+            dict: Reduced symbol to the monomial it denotes, in the reduced system's
+                symbol order.  Under the general and dependent-variable schemes the
                 original independent variable is kept, and maps to itself, unless an
                 invariant has been identified with it -- then the clock is
                 :data:`RESCALED_CLOCK_NAME` and maps to that invariant.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator._named_symbols_for(system)
         {kappa0: d/K, kappa1: h*r/k, kappa2: h*s/k, tau: k*t/h, nu0: n/K, nu1: h*p/K}
 
         So reading a reduced system needs no reconstruction of monomials:
 
-        >>> reduced = translator.translate(system)
+        >>> reduced = translator.translate()
         >>> reduced.parameters
         (kappa0, kappa1, kappa2)
         >>> translator._named_symbols_for(system)[reduced.parameters[0]]
@@ -5146,21 +4938,21 @@ class ODETranslator(object):
 
     def rewrite_rules(self, variables=None):
         '''
-        Given a set of variables, print the rewrite rules.
+        Given a set of symbols, print the rewrite rules.
         These are the rules that allow you to write any rational invariant in terms of the
         :attr:`~desr.ode_translation.ODETranslator.invariants`.
 
         Args:
             variables (iter of sympy.Symbol):
-                The names of the variables appearing in the rational invariant.
+                The names of the symbols appearing in the rational invariant.
 
         Returns:
             dict:
-                A :code:`dict` whose keys are the given variables and whose values are the values to be substituted.
+                A :code:`dict` whose keys are the given symbols and whose values are the values to be substituted.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.rewrite_rules()
         {K: 1, d: d/K, h: 1, k: 1, r: h*r/k, s: h*s/k, t: k*t/h, n: n/K, p: h*p/K}
 
@@ -5192,7 +4984,7 @@ class ODETranslator(object):
 
         >>> equations = 'dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> moving_frame = translator.moving_frame()
         >>> moving_frame
         (z1,)
@@ -5212,7 +5004,7 @@ class ODETranslator(object):
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> moving_frame = translator.moving_frame()
         >>> moving_frame
         (k/h, 1/K, h/K)
@@ -5243,7 +5035,7 @@ class ODETranslator(object):
 
         Args:
             variables (iter of sympy.Symbol, optional):
-                Variables of the system.
+                Symbols of the system.
 
         Returns:
             sympy.Matrix:
@@ -5251,14 +5043,14 @@ class ODETranslator(object):
 
         >>> equations = 'dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'.split(';')
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.rational_section()
         Matrix([[1 - 1/z1]])
 
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> translator.rational_section()
         Matrix([[h - 1/k, K - 1, K - 1/h]])
 
@@ -5279,73 +5071,124 @@ class ODETranslator(object):
         return scale_action(variables, vip) - scale_action(variables, vin)
 
     ## Choosing invariants
-    def extend_from_invariants(self, invariant_choice, variables=None):
+    def extend_from_invariants(self, invariant_choice):
         '''
-        Find a Hermite multiplier that rewrites the system in terms of the invariants you
-        asked for, extending them to a full set.
+        Make the invariants you name part of this translator's invariants, completing them
+        to a full set.  Changes this translator, as the ``multiplier_*`` operations do;
+        take a :meth:`copy` first to keep the original.
 
         Say which invariants you want by **writing them down**.  The exponent matrix is
         still accepted, but it is the wrong thing to type: its rows are positions in the
-        variable order, so `reorder_parameters` silently changes what the same matrix
+        symbol order, so reordering the symbols silently changes what the same matrix
         means, and nothing in the matrix says which invariant it was meant to be.
 
-        Parameters
-        ----------
-        invariant_choice : iterable, str, sympy.Expr, sympy.Matrix
-            The invariants to keep.  Each is a monomial in the original symbols, written as
-            an expression or a string -- `'r*t'`, `h*p/d` -- and one on its own need not be
-            wrapped in a list.  Alternatively the :math:`n \\times k` matrix of exponents,
-            one invariant per column, in the variable order.
-        variables : iter of sympy.Symbol, optional
-            The variable order the monomials are read against.  Taken from
-            :attr:`symbols_domain` when left out, which is what
-            :meth:`from_ode_system` records.
+        **What it does.**  Let :math:`P` be the :math:`n \\times k` matrix of exponents of
+        the chosen monomials, one column each.
 
-        Returns
-        -------
-        ODETranslator
-            An ODETranslator representing the rewrite rules in terms of the given invariants.
+        1. Each must be invariant: :math:`A P = 0`.  One that is not is refused, by name.
+        2. Written in the current invariants, they are :math:`W_d P`, an
+           :math:`(n - r) \\times k` integer matrix: column :math:`j` says which product of
+           powers of the current invariants the :math:`j`-th chosen one is.
+        3. :math:`W_d P` is completed to a unimodular :math:`(n - r) \\times (n - r)`
+           matrix :math:`U` whose first :math:`k` columns are :math:`W_d P`, and the
+           invariant block of the multiplier becomes :math:`V_n U`.  The auxiliary block
+           :math:`V_i` is not touched, so the auxiliaries are the same, :math:`A V` is
+           still :math:`[H, 0]`, and :math:`V` is still unimodular.
+        4. The invariant columns are put in the order the reduction schemes read them, by
+           :meth:`order_invariant_columns`.
 
+        So every chosen monomial is one of the invariants afterwards, and
+        :meth:`column_of` finds it.  The other :math:`n - r - k` are a completion, and
+        **which completion is not a choice anybody made**: it is the one an elimination on
+        :math:`W_d P` produces, the last columns of the inverse of the normal row Hermite
+        multiplier of :math:`W_d P`.  Any other completion differs from it by products of
+        powers of the chosen invariants and of each other.  To choose those too, name them,
+        or move them afterwards with :meth:`multiplier_add_columns`.
 
-        >>> variables = sympy.symbols(' '.join(['y{}'.format(i) for i in range(6)]))
-        >>> ode_translator = ODETranslator(sympy.Matrix([[1, 0, 3, 0, 2, 2],
-        ...                                                [0, 2, 0, 1, 0, 1],
-        ...                                                [2, 0, 0, 3, 0, 0]]),
-        ...                                symbols_domain=variables)
-        >>> ode_translator.invariant_monomials()
-        Matrix([[y2*y3**2/(y0**3*y1), y4**3/y2**2, y4*y5**2/(y1*y2**2)]])
+        **When there is none.**  :math:`U` exists exactly when the chosen invariants can
+        be part of an integer basis of the invariants: when no monomial that is not a
+        product of integer powers of them has a power that is.  The square of an
+        invariant cannot be part of a basis, since the invariant itself is not a product
+        of integer powers of its square; nor can a set in which one is a product of powers
+        of the others.  Either is refused.
 
-        Two new invariants we think are more interesting -- the product of the first two
-        above, and the product of the last two -- said by writing them:
+        Args:
+            invariant_choice (iterable, str, sympy.Expr or sympy.Matrix): The invariants
+                to keep.  Each is a monomial in the original symbols, written as an
+                expression or a string -- ``'r*t'``, ``h*p/d`` -- and one on its own need
+                not be wrapped in a list.  Alternatively the :math:`n \\times k` matrix of
+                exponents, one invariant per column, in the symbol order.
 
-        >>> new_translator = ode_translator.extend_from_invariants(
-        ...     ['y0**3*y1*y2/(y3**2*y4**3)', 'y1*y2**2/(y4*y5**2)'])
-        >>> new_translator.invariant_monomials()
-        Matrix([[y0**3*y1*y2/(y3**2*y4**3), y1*y2**2/(y4*y5**2), y4**3/y2**2]])
+        >>> translator = ODETranslator(ODESystem(equations=[
+        ...     'ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...     'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']))
+        >>> translator.invariant_monomials()
+        Matrix([[k_2/(e_0*k_1), k_m1/(e_0*k_1), e_0*k_1*t, c/e_0, s/e_0]])
 
-        The exponent matrix says the same thing, and is what the monomials are turned into:
+        Two new invariants we think are more interesting -- the quotient of the first two
+        above, and of the last two -- said by writing them:
 
-        >>> new_inv = sympy.Matrix([[3, 1, 1, -2, -3, 0],
-        ...                         [0, 1, 2, 0, -1, -2]]).T
-        >>> ode_translator.extend_from_invariants(new_inv).invariant_monomials()
-        Matrix([[y0**3*y1*y2/(y3**2*y4**3), y1*y2**2/(y4*y5**2), y4**3/y2**2]])
+        >>> extended = translator.copy()
+        >>> extended.extend_from_invariants(['k_m1/k_2', 'c/s'])
+        >>> extended.invariant_monomials()
+        Matrix([[k_m1/k_2, k_m1/(e_0*k_1), e_0*k_1*t, c/s, s/e_0]])
+
+        The columns are in the schemes' order -- parameter invariants, the clock, the
+        dependents.  The order is necessary for the parameter scheme and not sufficient:
+        it also needs every dependent invariant to be one dependent variable times
+        parameters, and :math:`c/s` is two dependents, so the general scheme applies:
+
+        >>> extended.scheme()
+        ReductionScheme.GENERAL
+
+        Choosing only the parameter invariant leaves the dependent invariants alone, and
+        with the columns in order the parameter scheme still applies:
+
+        >>> ratio = translator.copy()
+        >>> ratio.extend_from_invariants('k_m1/k_2')
+        >>> ratio.invariant_monomials()
+        Matrix([[k_m1/k_2, k_m1/(e_0*k_1), e_0*k_1*t, c/e_0, s/e_0]])
+        >>> ratio.scheme()
+        ReductionScheme.PARAMETER
+
+        The copy kept the original as it was:
+
+        >>> translator.invariant_monomials()
+        Matrix([[k_2/(e_0*k_1), k_m1/(e_0*k_1), e_0*k_1*t, c/e_0, s/e_0]])
+
+        The exponent matrix says the same thing, and is what the monomials are turned into.
+        It has one column per invariant and one row per symbol, in the order e_0, k_1, k_2,
+        k_m1, t, c, s:
+
+        >>> by_matrix = translator.copy()
+        >>> by_matrix.extend_from_invariants(sympy.Matrix([[0, 0, -1, 1, 0, 0, 0],
+        ...                                                [0, 0, 0, 0, 0, 1, -1]]).T)
+        >>> by_matrix.invariant_monomials() == extended.invariant_monomials()
+        True
 
         Something that is not invariant is refused, and named:
 
-        >>> ode_translator.extend_from_invariants('y0*y1')
+        >>> translator.extend_from_invariants('c*s')
         Traceback (most recent call last):
             ...
-        ValueError: y0*y1 is not an invariant of the scaling action, so the system cannot be rewritten in terms of it.
+        ValueError: c*s is not an invariant of the scaling action, so the system cannot be rewritten in terms of it.
+
+        And so is a choice no basis can contain:
+
+        >>> translator.extend_from_invariants('c**2/e_0**2')
+        Traceback (most recent call last):
+            ...
+        ValueError: c**2/e_0**2 cannot be part of an integer basis of the invariants: some invariant that is not a product of integer powers of it has a power that is, as an invariant does with its square.  Choose invariants from which every invariant can be built with integer powers.
+
+        A refused extension changes nothing.
         '''
-        variables = self._validate_variables(variables, self.n, 'y', True)
+        variables = self._own_system().symbols
         invariant_choice = self._as_exponent_matrix(invariant_choice, variables)
+        monomials = list(scale_action(variables, invariant_choice))
 
         ## Step 1: Check we have invariants
         choice_actions = self.scaling_matrix * invariant_choice
         if not choice_actions.is_zero_matrix:
-            # Named as monomials whichever way they arrived, because a column index is not
-            # something a caller can act on.
-            monomials = list(scale_action(variables, invariant_choice))
             offenders = [monomials[column] for column in range(invariant_choice.shape[1])
                          if not choice_actions[:, column].is_zero_matrix]
             named = ', '.join(map(str, offenders))
@@ -5357,17 +5200,80 @@ class ODETranslator(object):
                     'an invariant' if len(offenders) == 1 else 'invariants',
                     'it' if len(offenders) == 1 else 'them'))
 
-        ## Step 2: Try and extend the choices by a basis of invariants
-        ## Step 2a: Extend (W_d . invariant_choice) to a unimodular matrix
-        column_operations = extend_rectangular_matrix(self.inv_herm_mult_d * invariant_choice)
+        ## Step 2: complete W_d P to a unimodular matrix, in the chosen monomials' words
+        try:
+            column_operations = extend_rectangular_matrix(self.inv_herm_mult_d * invariant_choice)
+        except ValueError:
+            raise ValueError(
+                '{} cannot be part of an integer basis of the invariants: some invariant '
+                'that is not a product of integer powers of {} has a power that is, as an '
+                'invariant does with its square.  Choose invariants from which every '
+                'invariant can be built with integer powers.'.format(
+                    ', '.join(map(str, monomials)),
+                    'it' if len(monomials) == 1 else 'them'))
 
-        # Step 2b: Apply these column operations to the current Hermite multiplier
-        hermite_multiplier = self.herm_mult.copy()
-        hermite_multiplier[:, self.r:] = self.herm_mult_n * column_operations
-        max_scal = ODETranslator(scaling_matrix=self.scaling_matrix, symbols_domain=self.symbols_domain,
-                                  hermite_multiplier=hermite_multiplier)
+        ## Step 3: the invariant block becomes V_n U; V_i stays
+        self._herm_mult[:, self.r:] = self.herm_mult_n * column_operations
+        self._inv_herm_mult = None
+        self._dep_var_inv_herm_mult_cache = {}
 
-        return max_scal
+        ## Step 4: in the order the schemes read
+        self.order_invariant_columns()
+
+    def order_invariant_columns(self):
+        '''
+        Put the invariant columns in the order the reduction schemes read them: those in
+        the parameters alone, then those with the independent variable, then those with a
+        dependent variable and not the independent one.  Within each kind the columns keep
+        their order.  Changes this translator, as the ``multiplier_*`` operations do.
+
+        It is a permutation of the invariant columns, so the invariants, the auxiliaries and
+        :math:`A V` are unchanged; what changes is which column each invariant is in.  The
+        parameter scheme applies only when the parameter invariants come first, then the
+        clock, then the dependents, so this is what lets it apply after operations that
+        move the columns -- :meth:`extend_from_invariants` calls it, and
+        :meth:`multiplier_add_columns` and the other column operations leave the order to
+        the caller.
+
+        >>> translator = ODETranslator(ODESystem(equations=[
+        ...     'ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...     'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']))
+        >>> translator.multiplier_swap_columns(2, 6)
+        >>> translator.invariant_monomials()
+        Matrix([[s/e_0, k_m1/(e_0*k_1), e_0*k_1*t, c/e_0, k_2/(e_0*k_1)]])
+        >>> translator.order_invariant_columns()
+        >>> translator.invariant_monomials()
+        Matrix([[k_m1/(e_0*k_1), k_2/(e_0*k_1), e_0*k_1*t, s/e_0, c/e_0]])
+        '''
+        system = self._own_system()
+        dependents = set(system.dependents)
+        clock = system.independent_variable
+
+        def kind(monomial):
+            if clock in monomial.free_symbols:
+                return 1
+            return 2 if monomial.free_symbols & dependents else 0
+
+        monomials = list(scale_action(system.symbols, self.herm_mult_n))
+        order = sorted(range(len(monomials)), key=lambda column: (kind(monomials[column]), column))
+        if order == list(range(len(monomials))):
+            return
+        self._herm_mult[:, self.r:] = self.herm_mult_n[:, order]
+        self._inv_herm_mult = None
+        self._dep_var_inv_herm_mult_cache = {}
+
+    def copy(self):
+        '''
+        An independent copy of this translator: the same system, scaling, multiplier and
+        naming, none of them shared.  The ``multiplier_*`` operations,
+        :meth:`isolate_clock` and :meth:`extend_from_invariants` change the translator they
+        are called on, so this is how to keep the original.
+
+        :rtype: ODETranslator
+        '''
+        return copy.deepcopy(self)
+
+    __copy__ = copy
 
     def _as_exponent_matrix(self, invariant_choice, variables):
         '''
@@ -5378,7 +5284,7 @@ class ODETranslator(object):
         in a list.
 
         Every symbol of a monomial must be one of `variables`.  `monomial_to_powers` looks
-        up only the variables it is given, so a symbol that is not among them contributes
+        up only the symbols it is given, so a symbol that is not among them contributes
         nothing and is silently dropped -- which would turn a typo into a different
         invariant rather than an error.
 
@@ -5408,12 +5314,12 @@ class ODETranslator(object):
                     'symbols.  A sum of invariants is invariant, but it is written in '
                     'terms of these rather than chosen among them.'.format(monomial))
 
-            # Every base must be one of the variables and every exponent a whole number,
+            # Every base must be one of the symbols and every exponent a whole number,
             # which is what makes the choice a Laurent monomial and so a column of
-            # exponents.  Checked on the powers dict rather than per variable, because a
+            # exponents.  Checked on the powers dict rather than per symbol, because a
             # fractional power of a product keeps the product as one base -- `sqrt(h*p/d)`
             # is `(h*p/d)**(1/2)` -- and `monomial_to_powers`, looking up only the
-            # variables it is given, would find none of them and return all zeros.
+            # symbols it is given, would find none of them and return all zeros.
             for base, exponent in monomial.as_powers_dict().items():
                 if base.is_number and not base.is_Rational:
                     # A named constant: `E`, `I`, `pi`.  Almost always `sympy.sympify`
@@ -5456,7 +5362,7 @@ class ODETranslator(object):
 
         return sympy.Matrix(columns).T
 
-    def is_invariant_expr(self, expr, variable_order=None):
+    def is_invariant_expr(self, expr):
         '''
         Whether an expression is left unchanged by the scaling action.
 
@@ -5469,21 +5375,18 @@ class ODETranslator(object):
         Args:
             expr (sympy.Expr or str): The expression to test.  A string is parsed with
                 the library's own convention.
-            variable_order (iter of sympy.Symbol, optional): The symbols the columns of
-                the scaling matrix stand for.  Defaults to :attr:`symbols_domain`.
 
         Returns:
             bool
 
         Raises:
             ValueError: If the expression mentions a symbol the scaling does not act on,
-                since there is then no weight to give it; if `variable_order` has the
-                wrong length; or if there is no order to read the columns against.
+                since there is then no weight to give it.
 
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
         >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
 
         The invariants the reduction finds are invariant, and a bare symbol the scaling
         moves is not:
@@ -5508,18 +5411,7 @@ class ODETranslator(object):
             ...
         ValueError: The scaling does not act on q, so whether s/q is invariant is not something it can say.  It acts on e_0, k_1, k_2, k_m1, t, c, s.
         '''
-        if variable_order is not None:
-            variable_order = tuple(variable_order)
-            if len(variable_order) != self.n:
-                raise ValueError(
-                    '{} variables given but the scaling matrix has {} columns'.format(
-                        len(variable_order), self.n))
-        else:
-            if self.symbols_domain is None:
-                raise ValueError(
-                    'This translator was built from a bare matrix, so there is no order '
-                    'to read its columns against.  Pass variable_order.')
-            variable_order = tuple(self.symbols_domain)
+        variable_order = tuple(self._own_system().symbols)
 
         if isinstance(expr, str):
             expr = sympify_expression(expr)

@@ -19,6 +19,8 @@ import os
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 sys.path.insert(0, os.path.abspath('../..'))
+# The documentation's own extensions.
+sys.path.insert(0, os.path.abspath('_ext'))
 
 # -- General configuration ------------------------------------------------
 
@@ -38,6 +40,7 @@ extensions = [
     'matplotlib.sphinxext.plot_directive',
     'sphinx.ext.viewcode',
     'sphinxcontrib.bibtex',
+    'math_from_doctest',  # _ext/: typesets TeX a page's doctests compute
 ]
 
 
@@ -51,7 +54,9 @@ bibtex_bibfiles = ['desr.bib']
 import matplotlib
 matplotlib.use('Agg')
 
-plot_formats = [('png', 110)]
+# 150 dpi, because the figures of desr.figures are set in 6.5 pt type to fit a page and
+# are unreadable at screen resolution.  A browser scales an image down to the column.
+plot_formats = [('png', 150)]
 plot_html_show_formats = False
 
 # Sphinx re-reads a page only when the page's own source changes, and the plot directive
@@ -88,7 +93,7 @@ master_doc = 'index'
 
 # General information about the project.
 project = u'desr'
-copyright = u'2017, Richard Tanburn, 2025 Silviana Amethyst'
+copyright = u'2017 Richard Tanburn, 2025- Silviana Amethyst'
 author = u'Richard Tanburn, Silviana Amethyst'
 
 # The version info for the project you're documenting, acts as replacement for

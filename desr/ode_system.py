@@ -132,7 +132,7 @@ class ConflictingParameterValues(ValueError):
     :class:`desr.numerics.ConflictingKnownValues` for the neighbouring case: values of
     the original symbols *at a point* on a solution that do not agree with each other.
     Two exceptions, because `parameter_values` and `known_values` are two different
-    things -- the first holds constants of the model, true everywhere, and the second
+    things -- the first holds the values of the parameters, true everywhere, and the second
     holds measurements at one time.
     '''
     pass
@@ -178,11 +178,10 @@ class ODESystem(object):
     '''
     A system of differential equations.
 
-    **The vocabulary**, since it is the thing that most often trips people up -- and did trip
-    up this library, which inherited the muddle from Hubert & Labahn:
+    **The vocabulary**, since it is a thing that trips people up:
 
-    - :attr:`~desr.ode_system.ODESystem.symbols` is the collective: every name the system
-      declares.  It is what :math:`n` counts.
+    - :attr:`~desr.ode_system.ODESystem.symbols` is every name the system declares.  It
+      is what :math:`n` counts.
     - :attr:`~desr.ode_system.ODESystem.parameters` are the :math:`p` symbols with no
       equation of their own.
     - the *variables* are the rest -- the ones that actually vary -- namely
@@ -190,10 +189,7 @@ class ODESystem(object):
       :attr:`~desr.ode_system.ODESystem.dependents`.
 
     So :math:`\\textrm{symbols} = \\textrm{parameters} + \\textrm{variables}` and
-    :math:`n = p + 1 + q`.  Hubert & Labahn have no word for the collective, which is how
-    "variable" came to do that job in their paper and lose its own meaning along the way:
-    at the top of their section 7 they separate "state variables" from "constant
-    parameters", and a page later call :math:`\\alpha = k_3/(k_1 a)` a variable.
+    :math:`n = p + 1 + q`.
 
     :attr:`~desr.ode_system.ODESystem.derivatives` is an ordered tuple the same length as
     `symbols`, holding each derivative with respect to the independent variable.  The
@@ -207,63 +203,135 @@ class ODESystem(object):
     classification tells them apart -- see
     :meth:`~desr.ode_translation.ODETranslator.symbol_kinds`.
 
+    Build one from a form that says which derivative belongs to which symbol:
+
+    >>> x, y, k = sympy.symbols('x y k')
+    >>> ODESystem({x: -k*x + y, y: x})
+    dt/dt = 1
+    dx/dt = -k*x + y
+    dy/dt = x
+    parameters: k
+    >>> ODESystem(equations=['dx/dt = -k*x + y', 'dy/dt = x']) == ODESystem({x: -k*x + y, y: x})
+    True
+
     Args:
-        variables (tuple of sympy.Symbol): Ordered tuple of symbols.  The argument keeps its
-            old name for now; it is the `symbols` of the constructed system.
-        derivatives (tuple of sympy.Expression): Ordered tuple of derivatives, :const:`None` for a parameter.
-        indep_var (sympy.Symbol, optional): Independent variable we are differentiating with respect to.
-        initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
-        same_units (dict of sympy.Symbol : sympy.Expression): lists of things that must have the same units.
-        parameters (iter of str or sympy.Symbol, optional): Variables to treat as parameters,
-            discarding the zero equations they were given.
-        scheme (desr.ode_translation.ReductionScheme, optional): For a reduced system, which reduction produced
-            it.  **Stored, not inferred**: a reduced system handed on by itself cannot work
-            out where it came from, and inferring is only right when
-            :meth:`~desr.ode_translation.ODETranslator.translate` did the choosing.
-        num_scaling_symmetries (int, optional): For a reduced system, the :math:`r` scaling
-            symmetries that were reduced away.
-        auxiliary_names (iter of sympy.Symbol, optional): For a reduced system, which of
-            its symbols are auxiliaries -- normalised directions, free to be set to
-            anything.  Also stored rather than inferred: auxiliary-ness is a fact about
-            which block of the Hermite multiplier a symbol came from, and nothing in the
-            reduced system's own equations records it.
-        physical_dimensions (dict, optional): Declared physical dimensions, as
-            :meth:`set_dimension` records them.
-        original_system (ODESystem, optional): For a reduced system, the system it was
-            reduced from.  `named_symbols`' monomials are written in *that* system's
-            symbols, so without it the record names symbols belonging to nobody, and two
-            different originals using the same letters are indistinguishable.  It is also
-            what tells a reduction this library produced from one assembled by hand.
-        forward_monomials (iter of sympy.Expr, optional): For a reduced system, what every
-            column of the Hermite multiplier stands for, as a monomial in the original
-            symbols, in column order -- the `r` auxiliaries and then the invariants.
-            This is `named_symbols` completed: that one is keyed by the symbols the
-            reduction kept, so a column it normalised away or identified with the clock
-            has no entry there, and the change of variables is one column short of
-            square.  With this it is square, and a reduced system is enough on its own
-            to carry numbers across the reduction in either direction.
-        symbol_kinds (dict, optional): For a reduced system, what kind of thing each of
-            its symbols is.  Recorded for the same reason as `named_symbols`, and keyed
-            alike so the two join.
-        named_symbols (dict, optional): For a reduced system, what each of its symbols
-            stands for: a map to the Laurent monomial in the *original* system's symbols
-            that it denotes.  Stored rather than asked of a translator afterwards, because
-            a translator is a machine whose multiplier and naming scheme can be changed
-            after it has produced a system -- and then its answers describe a different
-            reduction than the one in hand.  Together with `normalisations` this is the
-            whole change of variables: the exponent vectors of these monomials are the
-            multiplier columns that produced them, so a reduced system carrying both can
-            be read, and reversed, without reference to the machine that made it.
-        normalisations (dict, optional): For a reduced system, the original symbols that
-            the reduction set to 1, and the 1 it set them to.  Stored because it is a
-            statement about the *original* system's symbols, which the reduced system no
-            longer mentions: nothing in a reduced system records which of the original
-            parameters were normalised to obtain it.  See
-            :meth:`~desr.ode_translation.ODETranslator.normalisations`.
+        derivative_dict (dict, optional): ``{symbol: its derivative}``, as
+            :meth:`from_dict` takes it.  Symbols and expressions may be given as strings.
+        equations (str or list of str, optional): Equations of the form ``dx/dt = ...``,
+            as :meth:`from_equations` takes them.
+        tex (str, optional): LaTeX, as :meth:`from_tex` takes it.
+        **options: Passed to whichever of those methods builds the system, such as
+            ``indep_var``, ``initial_conditions`` and ``parameters``.
+
+    Exactly one of the three forms is given.  A string is not taken without its keyword,
+    since equations and LaTeX read some text differently, and parallel lists of symbols
+    and derivatives are not taken at all: they do not say which derivative is whose.
+
     '''
 
-    def __init__(self, variables, derivatives, indep_var=None, initial_conditions=None, same_units=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
-                 forward_monomials=None, physical_dimensions=None):
+    def __init__(self, derivative_dict=None, *refused, equations=None, tex=None, **options):
+        given = [form for form, value in (('a dict of derivatives', derivative_dict),
+                                          ('equations=', equations), ('tex=', tex))
+                 if value is not None]
+        if (isinstance(derivative_dict, (list, tuple)) and not refused
+                and derivative_dict and all(isinstance(each, str) for each in derivative_dict)):
+            raise TypeError(
+                'A list of strings is read as equations when it is named so: '
+                'ODESystem(equations=[...]).')
+        if refused or isinstance(derivative_dict, (list, tuple)):
+            raise TypeError(
+                'An ODESystem is not built from parallel lists of symbols and '
+                'derivatives, which do not say which derivative belongs to which '
+                'symbol.  Pass a dict, ODESystem({x: rate_of_x, ...}), or the '
+                'equations themselves, ODESystem(equations=[\'dx/dt = ...\']) or '
+                'ODESystem(tex=r\'\\frac{dx}{dt} = ...\').')
+        if isinstance(derivative_dict, str):
+            raise TypeError(
+                'A string can be equations or LaTeX, and the two read some text '
+                'differently, so say which: ODESystem(equations=...) or '
+                'ODESystem(tex=...).')
+        if len(given) != 1:
+            raise TypeError(
+                'An ODESystem is built from exactly one of a dict of derivatives, '
+                'equations= or tex=; {}.'.format(
+                    'none was given' if not given else ' and '.join(given) + ' were given'))
+        if tex is not None:
+            built = ODESystem.from_tex(tex, **options)
+        elif equations is not None:
+            built = ODESystem.from_equations(equations, **options)
+        else:
+            built = ODESystem.from_dict(derivative_dict, **options)
+        self.__dict__.update(built.__dict__)
+
+    @classmethod
+    def _from_variables(cls, variables, derivatives, **options):
+        '''
+        A system from parallel tuples of its symbols and their derivatives.
+
+        For the library's own use, which builds systems -- reduced ones above all -- from
+        exactly these tuples, with the record a reduction carries.  The public
+        constructor takes only forms that say which derivative belongs to which symbol.
+
+        Args:
+            variables (tuple of sympy.Symbol): Ordered tuple of symbols.  The argument keeps its
+                old name for now; it is the `symbols` of the constructed system.
+            derivatives (tuple of sympy.Expression): Ordered tuple of derivatives, :const:`None` for a parameter.
+            indep_var (sympy.Symbol, optional): Independent variable we are differentiating with respect to.
+            initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
+            same_units (dict of sympy.Symbol : sympy.Expression): lists of things that must have the same units.
+            parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
+                discarding the zero equations they were given.
+            scheme (desr.ode_translation.ReductionScheme, optional): For a reduced system, which reduction produced
+                it.  **Stored, not inferred**: a reduced system handed on by itself cannot work
+                out where it came from, and inferring is only right when
+                :meth:`~desr.ode_translation.ODETranslator.translate` did the choosing.
+            num_scaling_symmetries (int, optional): For a reduced system, the :math:`r` scaling
+                symmetries that were reduced away.
+            auxiliary_names (iter of sympy.Symbol, optional): For a reduced system, which of
+                its symbols are auxiliaries -- normalised directions, free to be set to
+                anything.  Also stored rather than inferred: auxiliary-ness is a fact about
+                which block of the Hermite multiplier a symbol came from, and nothing in the
+                reduced system's own equations records it.
+            physical_dimensions (dict, optional): Declared physical dimensions, as
+                :meth:`set_dimension` records them.
+            original_system (ODESystem, optional): For a reduced system, the system it was
+                reduced from.  `named_symbols`' monomials are written in *that* system's
+                symbols, so without it the record names symbols belonging to nobody, and two
+                different originals using the same letters are indistinguishable.  It is also
+                what tells a reduction this library produced from one assembled by hand.
+            forward_monomials (iter of sympy.Expr, optional): For a reduced system, what every
+                column of the Hermite multiplier stands for, as a monomial in the original
+                symbols, in column order -- the `r` auxiliaries and then the invariants.
+                This is `named_symbols` completed: that one is keyed by the symbols the
+                reduction kept, so a column it normalised away or identified with the clock
+                has no entry there, and the change of variables is one column short of
+                square.  With this it is square, and a reduced system is enough on its own
+                to carry numbers across the reduction in either direction.
+            symbol_kinds (dict, optional): For a reduced system, what kind of thing each of
+                its symbols is.  Recorded for the same reason as `named_symbols`, and keyed
+                alike so the two join.
+            named_symbols (dict, optional): For a reduced system, what each of its symbols
+                stands for: a map to the Laurent monomial in the *original* system's symbols
+                that it denotes.  Stored rather than asked of a translator afterwards, because
+                a translator is a machine whose multiplier and naming scheme can be changed
+                after it has produced a system -- and then its answers describe a different
+                reduction than the one in hand.  Together with `normalisations` this is the
+                whole change of variables: the exponent vectors of these monomials are the
+                multiplier columns that produced them, so a reduced system carrying both can
+                be read, and reversed, without reference to the machine that made it.
+            normalisations (dict, optional): For a reduced system, the original symbols that
+                the reduction set to 1, and the 1 it set them to.  Stored because it is a
+                statement about the *original* system's symbols, which the reduced system no
+                longer mentions: nothing in a reduced system records which of the original
+                parameters were normalised to obtain it.  See
+                :meth:`~desr.ode_translation.ODETranslator.normalisations`.
+        '''
+        system = cls.__new__(cls)
+        system._setup(variables, derivatives, **options)
+        return system
+
+    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_units=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
+               forward_monomials=None, physical_dimensions=None):
         self._variables = tuple(variables)
         self._derivatives = tuple(derivatives)
 
@@ -309,7 +377,7 @@ class ODESystem(object):
             if type(constraints) is not list:
                 raise TypeError(f'constraints must be a list of sympy equalities')
 
-            for c in constraints: 
+            for c in constraints:
                 if not isinstance(c,sympy.core.relational.Equality):
                     raise TypeError(f'{c} is not a sympy equality.  Constraints must be sympy equalities.')
             self._constraints = constraints
@@ -326,7 +394,7 @@ class ODESystem(object):
         if type(self) is not type(other):
             return False
 
-        # Compare variables
+        # Compare symbols
         self_var = sorted(self.symbols, key=str)
         other_var = sorted(other.symbols, key=str)
         if self_var != other_var:
@@ -356,7 +424,7 @@ class ODESystem(object):
         Returns:
             ODESystem: A copy of the system.
         '''
-        system = ODESystem(self._variables, self._derivatives, indep_var=self._indep_var,
+        system = ODESystem._from_variables(self._variables, self._derivatives, indep_var=self._indep_var,
                            is_reduced=self.is_reduced, same_units=self._requires_same_unit,
                            scheme=self._scheme,
                            num_scaling_symmetries=self._num_scaling_symmetries,
@@ -375,7 +443,7 @@ class ODESystem(object):
         # the original was never valid.
         system.update_parameter_values(self.parameter_values)
 
-        
+
         return system
 
     @property
@@ -409,7 +477,7 @@ class ODESystem(object):
             expressions_to_variables
 
         to_sub = {self._indep_var:new_indep}
-        
+
         self._derivatives = tuple(d.subs(to_sub) if d else d for d in self._derivatives)
         self._constraints = [c.subs(to_sub) for c in self.constraints]
         self._initial_conditions = {k:v.subs(to_sub) for k,v in self._initial_conditions.items()}
@@ -482,13 +550,6 @@ class ODESystem(object):
             \\textrm{symbols} = \\textrm{parameters} + \\textrm{variables},
             \\qquad n = p + 1 + q.
 
-        Hubert & Labahn have no term for the collective, which is why "variable" drifted
-        into the job in their paper and in earlier versions of this library: at the top of
-        their section 7 they distinguish "state variables" from "constant parameters", and a
-        page later call :math:`\\alpha = k_3/(k_1 a)` -- an expression in the parameters
-        alone -- a variable.  Naming the collective is what keeps "variable" meaning
-        something.
-
         Returns:
             tuple: Ordered tuple of every symbol in the system.
         '''
@@ -527,9 +588,8 @@ class ODESystem(object):
         The dependents: the symbols with an equation of their own, excluding the independent
         variable.
 
-        Hubert & Labahn's "state variables", and the right name for them in prose -- the
-        state is what a solver integrates.  The accessor is the short form so that it pairs
-        with :attr:`~parameters` without either needing a noun bolted on.
+        ``dependents`` is short for the dependent variables, so that it pairs with
+        :attr:`~parameters` without either needing a noun bolted on.
 
         A conserved symbol, whose equation says zero, is a dependent.
 
@@ -600,10 +660,9 @@ class ODESystem(object):
 
         *Conserved* is the right word only for a dependent: a quantity that does not change
         along the trajectory.  A parameter does not change either, but it is not conserved
-        *along* anything -- it has no equation at all.  The umbrella word for both is
-        "constant", which is useful in prose and deliberately has no accessor: it would be
-        implied for every parameter, impossible for the independent variable, and
-        informative only here, where it is this.
+        *along* anything -- it has no equation at all, and is fixed by the model.  A
+        conserved dependent is constant along each solution, with a value that can differ
+        from one solution to the next.
 
         A conserved dependent and a parameter both print as `0` or are absent from the
         equations, so nothing in the printed system tells them apart.  What does is the
@@ -706,12 +765,12 @@ class ODESystem(object):
 
     def translator(self, **options):
         '''
-        A translator for this system: ``ODETranslator.from_ode_system(self, **options)``,
+        A translator for this system: ``ODETranslator(self, **options)``,
         and nothing else.
 
         Args:
-            **options: As :meth:`~desr.ode_translation.ODETranslator.from_ode_system`
-                takes them, such as ``naming_scheme``.
+            **options: As :class:`~desr.ode_translation.ODETranslator` takes them, such
+                as ``naming_scheme`` or ``scaling_matrix``.
 
         Returns:
             desr.ode_translation.ODETranslator
@@ -721,12 +780,12 @@ class ODESystem(object):
         Matrix([[r*t, n/K]])
         '''
         from .ode_translation import ODETranslator
-        return ODETranslator.from_ode_system(self, **options)
+        return ODETranslator(self, **options)
 
     def reduce_scaling_symmetries(self, **options):
         '''
         This system with its scaling symmetries removed:
-        ``self.translator().translate(self, **options)``, and nothing else.
+        ``self.translator().translate(**options)``, and nothing else.
 
         The short way, for when the defaults are what is wanted.  For anything that is
         set on the translator -- a naming scheme, a choice of invariants,
@@ -750,7 +809,7 @@ class ODESystem(object):
         >>> reduced.named_symbols
         {tau: r*t, nu0: n/K}
         '''
-        return self.translator().translate(self, **options)
+        return self.translator().translate(**options)
 
     def numeric_translator(self):
         '''
@@ -825,7 +884,7 @@ class ODESystem(object):
         with which column the result is a plausible wrong answer rather than an error.
 
         Returns:
-            dict or None: ``{symbol: kind}``, in this system's variable order.
+            dict or None: ``{symbol: kind}``, in this system's symbol order.
         '''
         return None if self._symbol_kinds is None else dict(self._symbol_kinds)
 
@@ -897,9 +956,8 @@ class ODESystem(object):
         units is recorded as well.  That it keeps none of the auxiliaries afterwards is a
         separate fact, and the reason :attr:`auxiliary_names` is empty there; the symbols
         recorded here are the *original* ones the choice pins, which exist either way.
-        :meth:`~desr.ode_translation.ODETranslator.translate_parameter_substitutions` is
-        the fuller table for that scheme, giving an image for every original symbol rather
-        than only the pinned ones.
+        :meth:`~desr.ode_translation.ODETranslator.substitutions` is the fuller table,
+        giving an image for every original symbol rather than only the pinned ones.
 
         Returns:
             dict: ``{original symbol: 1}``.
@@ -921,7 +979,7 @@ class ODESystem(object):
     @property
     def derivative_dict(self):
         '''
-        Return a variable: expr mapping, over the variables that have an equation.
+        Return a symbol: expr mapping, over the symbols that have an equation.
 
         Returns:
             dict: Keys are the independent and dependent variables, value is the derivative with respect to the independent variable.
@@ -930,22 +988,22 @@ class ODESystem(object):
 
     def make_parameter(self, variable):
         '''
-        Declare a variable to be a parameter, discarding the equation it was given.
+        Declare a symbol to be a parameter, discarding the equation it was given.
 
-        Only a variable that does not move can become a parameter: one that is already a
+        Only a symbol that does not move can become a parameter: one that is already a
         parameter, in which case this does nothing, or one whose equation says zero.  An
         explicit :math:`dw/dt = 0` says :math:`w` is conserved, which is a statement about
-        a dependent variable; this is how to say instead that it is a constant of the model.
+        a dependent variable; this is how to say instead that it is fixed by the model.
 
-        The variable keeps its place in the ordering.  Only
-        :meth:`~desr.ode_system.ODESystem.default_order_variables` moves it to sit with the
+        The symbol keeps its place in the ordering.  Only
+        :meth:`~desr.ode_system.ODESystem.default_order_symbols` moves it to sit with the
         other parameters, because the ordering decides which parameters are normalised away.
 
         Args:
-            variable (str, sympy.Symbol): The variable to reclassify.
+            variable (str, sympy.Symbol): The symbol to reclassify.
 
         Raises:
-            ValueError: If the variable is unknown to the system, is the independent
+            ValueError: If the symbol is unknown to the system, is the independent
                 variable, has an equation saying it moves, or has an initial condition.
 
         >>> system = ODESystem.from_equations(['dz/dt = a*z', 'dw/dt = 0'])
@@ -964,7 +1022,7 @@ class ODESystem(object):
             variable = to_symbol(variable)
 
         if variable not in self.symbols:
-            raise ValueError('Cannot make a parameter of {}, which is not a variable of the '
+            raise ValueError('Cannot make a parameter of {}, which is not a symbol of the '
                              'system.'.format(variable))
 
         if variable == self.independent_variable:
@@ -994,10 +1052,10 @@ class ODESystem(object):
     @property
     def initial_conditions(self):
         '''
-        Return a variable: initial-value mapping.
+        Return a dependent: initial-value mapping.
 
         Returns:
-            dict: Keys are non-constant variables, value is the constant representing their initial condition.
+            dict: Keys are dependents, value is the expression for their initial condition.
         '''
         return self._initial_conditions.copy()
 
@@ -1010,7 +1068,7 @@ class ODESystem(object):
 
         '''
         return self._constraints[:]
-    
+
     @property
     def dimension_requirements(self):
         '''
@@ -1021,7 +1079,7 @@ class ODESystem(object):
 
     def simplify_derivatives(self):
         '''
-        use sympy to collect the derivatives, in an effort to make them 
+        use sympy to collect the derivatives, in an effort to make them
         simpler to print to screen / into tex for a paper, etc
 
         Returns:
@@ -1059,7 +1117,7 @@ class ODESystem(object):
         >>> system.update_initial_conditions({'x': 'x_0'})
         >>> system.initial_conditions
         {x: x_0}
-    
+
         >>> system
         dt/dt = 1
         dx/dt = c_0*x*y
@@ -1116,7 +1174,7 @@ class ODESystem(object):
         >>> system.update_initial_conditions({'x': 'c_0 + c_1'})
         Traceback (most recent call last):
             ...
-        ValueError: an initial condition for a non-reduced system should just be a single variable.  you have c_0, c_1
+        ValueError: an initial condition for a non-reduced system should just be a single symbol.  you have c_0, c_1
         '''
         for variable, init_cond in _as_initial_condition_pairs(initial_conditions):
 
@@ -1159,10 +1217,10 @@ class ODESystem(object):
                     # Sorted, because a set's repr varies between runs and an error whose
                     # text moves cannot be matched on.
                     named = ', '.join(sorted(map(str, ics_vars))) or 'none'
-                    raise ValueError(f'an initial condition for a non-reduced system should just be a single variable.  you have {named}')
+                    raise ValueError(f'an initial condition for a non-reduced system should just be a single symbol.  you have {named}')
 
                 if init_cond.is_constant():
-                    raise ValueError(f"initial condition `{init_cond}` doesn't appear to be a variable expression.  Non-reduced systems can only have variables as initial conditions.")
+                    raise ValueError(f"initial condition `{init_cond}` doesn't appear to be a symbol.  Non-reduced systems can only have symbols as initial conditions.")
 
             # Whatever symbols the initial condition names and the system does not yet
             # have become parameters -- the *symbols*, never the expression itself.
@@ -1171,7 +1229,7 @@ class ODESystem(object):
             # condition need not be a single symbol: once a column operation changes what
             # a dependent is measured in, `v(0)` comes out as a monomial in two reduced
             # parameters, such as `kappa4/kappa0`.  Adding that to the symbol list made it
-            # a "parameter" that is not a variable at all, and the next `subs` died in
+            # a "parameter" that is not a symbol at all, and the next `subs` died in
             # `_variable_sanity_check` saying so.
             new_symbols = sorted(init_cond.free_symbols - set(self.symbols), key=str)
             if new_symbols:
@@ -1228,7 +1286,7 @@ class ODESystem(object):
         Returns:
             dict: {sympy.Symbol: sympy.Expr} for each parameter whose value has been set.
 
-        A parameter is a constant of the model, so its value is true everywhere, which is
+        A parameter is fixed by the model, so its value is true everywhere, which is
         what makes it a fact the *system* can carry.  That is a different thing from
         :mod:`desr.numerics`' ``known_values``, which are values of the original symbols
         at one point on a solution and may name a dependent variable; see
@@ -1336,7 +1394,7 @@ class ODESystem(object):
         >>> system.update_parameter_values({'x': 2})
         Traceback (most recent call last):
             ...
-        ValueError: x is a dependent variable, so it has no one value to record; parameter_values holds constants of the model.  For its value at a point on a solution, pass known_values= to desr.numerics.NumericTranslator.reverse.
+        ValueError: x is a dependent variable, so it has no one value to record; parameter_values holds the values of the parameters.  For its value at a point on a solution, pass known_values= to desr.numerics.NumericTranslator.reverse.
 
         A value is a number.  A relation among parameters is a constraint:
 
@@ -1385,7 +1443,7 @@ class ODESystem(object):
                         else 'a dependent variable')
                 raise ValueError(
                     '{} is {}, so it has no one value to record; parameter_values holds '
-                    'constants of the model.  For its value at a point on a solution, '
+                    'the values of the parameters.  For its value at a point on a solution, '
                     'pass known_values= to '
                     'desr.numerics.NumericTranslator.reverse.'.format(parameter, role))
 
@@ -1443,13 +1501,13 @@ class ODESystem(object):
 
     def require_same_unit(self,requirements):
         """
-        Add requirements to the system that some variables have the same units as some corresponding expressions
+        Add requirements to the system that some symbols have the same units as some corresponding expressions
 
         Args:
-            requirements (dict of sympy.Symbol:sympy.Expression): 
+            requirements (dict of sympy.Symbol:sympy.Expression):
 
-        Keys: var (sympy.Symbol): a variable to require to have the same unit as the expression expr
-        Values: expr (sympy.Expression): an expression that must have the same net unit as the variable var 
+        Keys: var (sympy.Symbol): a symbol to require to have the same unit as the expression expr
+        Values: expr (sympy.Expression): an expression that must have the same net unit as the symbol var
 
         This has the effect of adding columns to the Power Matrix / Exponent Matrix.
         """
@@ -1469,11 +1527,11 @@ class ODESystem(object):
             expr_vars = expressions_to_variables([expr])
 
             if var not in self._variables:
-                raise ValueError(f'The variable {var} for a same-dimension requirement is not already a variable in this system.')
+                raise ValueError(f'The symbol {var} for a same-dimension requirement is not already a symbol of this system.')
 
             for e in expr_vars:
                 if e not in self._variables:
-                    raise ValueError(f'The symbol {e} used in expression {expr} for a same-dimension requirement is not already a variable in this system.')
+                    raise ValueError(f'The symbol {e} used in expression {expr} for a same-dimension requirement is not already a symbol of this system.')
 
             result[var] = expr
 
@@ -1547,8 +1605,8 @@ class ODESystem(object):
         if (lhs == 0) or (rhs == 0):
             raise ValueError(f'Cannot express equality constraint with 0. ({lhs} == {rhs})')
 
-        # get the variables from the constraint
-        all_constraint_vars, dependent_vars, new_vars = self.equation_variables(lhs, rhs)
+        # get the symbols from the constraint
+        all_constraint_vars, dependent_vars, new_vars = self.constraint_symbols(lhs, rhs)
 
         # A constraint may only relate parameters.  One involving a dependent variable is a
         # statement about the trajectory, which this library cannot act on.
@@ -1570,16 +1628,16 @@ class ODESystem(object):
         Record `new_vars` as parameters of the system, at the end of the parameter block.
 
         New parameters must land *before* the independent variable, not at the end of the
-        variable list.  The canonical order is parameters, independent variable, dependents,
+        symbol list.  The canonical order is parameters, independent variable, dependents,
         and a parameter sitting after the dependents breaks it: the parameter reduction
         scheme needs the independent variable at index `num_parameters`, so appending to the
         end silently costs the scheme.  It is easy to miss, because :meth:`__repr__` groups
-        the variables by classification and so prints a sane-looking `parameters:` line
+        the symbols by classification and so prints a sane-looking `parameters:` line
         either way.
 
         The insertion point is the independent variable's index rather than
         `num_parameters`, so that a system the caller has deliberately put in a
-        non-canonical order -- :meth:`reorder_variables` allows any permutation -- is not
+        non-canonical order -- :meth:`reorder_symbols` allows any permutation -- is not
         silently rearranged around the new parameter.  For a canonical system the two
         agree.
 
@@ -1594,16 +1652,16 @@ class ODESystem(object):
         self._variables = tuple(variables[:at] + list(new_vars) + variables[at:])
         self._derivatives = tuple(derivatives[:at] + [None] * len(new_vars) + derivatives[at:])
 
-    def equation_variables(self, lhs, rhs):
+    def constraint_symbols(self, lhs, rhs):
         """
-        compute the variables in the left and right hand side of a constraint:
-        all, the non-constant ones that exist in the system, and the new ones.
+        The symbols in the two sides of a constraint: all of them, the ones that are
+        dependent variables of this system, and the ones this system does not have yet.
 
         Args:
             lhs (sympy.Expr): The left hand side of the constraint.
             rhs (sympy.Expr): The right hand side of the constraint.
 
-        Returns: length-three tuple of containers of variables: all, existing dependent, new
+        Returns: a tuple of three containers of symbols: all, existing dependents, new
         """
         all_vars = expressions_to_variables([lhs, rhs])
         dependent_vars = all_vars.intersection(self.dependents)
@@ -1677,27 +1735,27 @@ class ODESystem(object):
                   for lhs, rhs in _as_substitution_pairs(to_sub, args)}
 
         variable_renamings = []
-        
+
         for lhs,rhs in to_sub.items():
             lhs_vars = set(expressions_to_variables([lhs]))
             rhs_vars = set(expressions_to_variables([rhs]))
 
-            
+
             lhs_dependent_vars = lhs_vars.intersection(set(self.dependents))
 
             # make sure we can actually do the substitution
             if lhs_dependent_vars:
                 # in this conditional, we're trying to substitute away a dependent variable.  can only do, if the substitution is just a renaming.  anything else must be done by the user
 
-                # if the right hand side is just the only variable on the right hand side, then we CAN do it.  check by getting the first variable and see if equal.
+                # if the right hand side is just the only symbol on the right hand side, then we CAN do it.  check by getting the first symbol and see if equal.
                 if (rhs!=list(rhs_vars)[0] or lhs != list(lhs_vars)[0]) and not self.is_reduced:
-                    # this is not a parameter substitution, nor is it a simple variable renaming.  
+                    # this is not a parameter substitution, nor is it a simple variable renaming.
                     raise ValueError(f'unable to make substitution {lhs} -> {rhs}.')
 
-                # ok, we made it here so this substitution is a simple renaming.  
+                # ok, we made it here so this substitution is a simple renaming.
                 # we will need to not only do the substitution in the rhs of the derivative, but also in the lhs.
                 if (rhs==list(rhs_vars)[0] and lhs == list(lhs_vars)[0]):
-                    variable_renamings.append(  (lhs, rhs) ) 
+                    variable_renamings.append(  (lhs, rhs) )
 
 
         # copy so can do work on the derivatives, variables, initial conditions
@@ -1716,9 +1774,9 @@ class ODESystem(object):
         # do the substitutions!
         new_derivs = [d.subs(to_sub) if d is not None else None for d in new_derivs]
 
-        # Now need to substitute in the variable order and initial conditions
+        # Now need to substitute in the symbol order and initial conditions
 
-        
+
         # An initial condition's *value* is an expression in the system's symbols, so a
         # substitution applies to it like any other -- whether or not any dependent
         # variable is being renamed.  This used to sit inside the loop below, so renaming
@@ -1740,7 +1798,7 @@ class ODESystem(object):
 
 
         # silviana says: why would we ever not want to do this?  if you make a sub, shouldn't it affect the entire system?!
-        if subs_constraints: 
+        if subs_constraints:
             constraints = [eqn.subs(to_sub) for eqn in constraints]
 
             # filter out the trivial constraints after doing the substitution
@@ -1759,10 +1817,10 @@ class ODESystem(object):
 
 
 
-        # next, we add the new variables from the substitution
+        # next, we add the new symbols from the substitution
         known_vars = set(expressions_to_variables(variables + new_derivs + constraints + list(initial_conditions.values())))
         missing_vars = sorted(list(set(known_vars) - set(variables)),key=str)
-        
+
         if not new_symbols_are_parameters:
             raise NotImplementedError(f"don't want new symbols from substitution to be parameters, but don't know what else to do.  the new symbols: {missing_vars}")
 
@@ -1770,14 +1828,14 @@ class ODESystem(object):
         # belongs at the end of the parameter block -- before the independent variable, not at
         # the end of the list, which would put it after the dependents and cost the parameter
         # reduction scheme.  None rather than 0: giving it `0` would declare it a conserved
-        # dependent.  The derivatives are stored in the variable order, so both lists are cut
+        # dependent.  The derivatives are stored in the symbol order, so both lists are cut
         # at the same point.
         at = variables.index(self.independent_variable)
         new_vars = variables[:at] + missing_vars + variables[at:]
         new_derivs = new_derivs[:at] + [None] * len(missing_vars) + new_derivs[at:]
 
 
-        # remove variables that don't appear in any expressions
+        # remove symbols that don't appear in any expressions
 
         variables_to_inspect = new_vars # because we're about to modify `new_vars` in the loop below
         extant_vars = set(expressions_to_variables( [d for d in new_derivs if d is not None] + constraints + list(initial_conditions.values()) + [self.independent_variable] + list(self.dependents)))
@@ -1798,8 +1856,8 @@ class ODESystem(object):
 
             if v not in extant_vars:
                 var_loc = new_vars.index(v)
-                
-                # omit using list slicing.  must omit from both the variable ordering and from the derivatives (which are stored impilictly in the order of the variables)
+
+                # omit using list slicing.  must omit from both the symbol ordering and from the derivatives (which are stored implicitly in the order of the symbols)
                 new_vars = new_vars[:var_loc] + new_vars[var_loc+1:]
                 new_derivs = new_derivs[:var_loc] + new_derivs[var_loc+1:]
 
@@ -1808,7 +1866,7 @@ class ODESystem(object):
         # so the stored provenance travels with it.  Auxiliaries are filtered to those that
         # survived: a substitution may rename one, or remove it by making it vanish from
         # every expression.
-        subs_system = ODESystem(new_vars, new_derivs,
+        subs_system = ODESystem._from_variables(new_vars, new_derivs,
                                 initial_conditions=initial_conditions,
                                 parameter_values=self._substituted_parameter_values(
                                     to_sub, new_vars),
@@ -1894,10 +1952,10 @@ class ODESystem(object):
         Instantiate from multiple equations.
 
         Args:
-            equations (str, iter of str): Equations of the form "dx/dt = expr", optionally seperated by :code:`\\n`.
+            equations (str, iter of str): Equations of the form "dx/dt = expr", optionally separated by :code:`\\n`.
             indep_var (sympy.Symbol): The independent variable, usually :code:`t`.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
-            parameters (iter of str or sympy.Symbol, optional): Variables to treat as parameters,
+            parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
                 discarding the zero equations they were given.
 
         Returns:
@@ -1917,7 +1975,7 @@ class ODESystem(object):
         parameters: c_0, c_1
 
         A variable written down with a zero equation is conserved, and stays a dependent
-        variable; `parameters` is how to ask for it to be a constant of the model instead.
+        variable; `parameters` is how to ask for it to be a parameter instead.
 
         >>> ODESystem.from_equations(['dz/dt = a*z', 'dw/dt = 0'])
         dt/dt = 1
@@ -1934,7 +1992,7 @@ class ODESystem(object):
 
         deriv_dict = dict(map(lambda x: parse_de(x, indep_var=str(indep_var)), equations))
         system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, is_reduced=is_reduced, parameters=parameters)
-        system.default_order_variables()
+        system.default_order_symbols()
 
         system._variable_sanity_check()
 
@@ -1943,14 +2001,15 @@ class ODESystem(object):
     @classmethod
     def from_dict(cls, deriv_dict, indep_var=sympy.Symbol('t'), initial_conditions=None, is_reduced=False, parameters=None):
         '''
-        Instantiate from a text of equations.
+        Instantiate from a dict of derivatives, ``{symbol: its derivative}``.
 
         Args:
-            deriv_dict (dict): {variable: derivative} mapping.  A variable absent from the
-                mapping, but appearing in the expressions, is a parameter.
+            deriv_dict (dict): {symbol: derivative} mapping; keys and values may be sympy
+                objects or strings.  A symbol absent from the mapping, but appearing in the
+                expressions, is a parameter.
             indep_var (sympy.Symbol): Independent variable, that the derivatives are with respect to.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
-            parameters (iter of str or sympy.Symbol, optional): Variables to treat as parameters,
+            parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
                 discarding the zero equations they were given.
 
 
@@ -1973,7 +2032,15 @@ class ODESystem(object):
         dz/dx = c_1*z**2*(1 - y)
         parameters: c_0, c_1
         '''
-        # Make a tuple of all variables.  A symbol that appears only in an initial
+        # Names and expressions may be strings, read with the library's own convention, as
+        # `from_equations` reads them.
+        if isinstance(indep_var, str):
+            indep_var = to_symbol(indep_var)
+        deriv_dict = {(to_symbol(symbol) if isinstance(symbol, str) else symbol):
+                      (sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate))
+                      for symbol, rate in deriv_dict.items()}
+
+        # Make a tuple of all symbols.  A symbol that appears only in an initial
         # condition is added by `update_initial_conditions`, which the constructor calls
         # and which reads every way an initial condition may be written.
         variables = set(expressions_to_variables(deriv_dict.values())).union(set(deriv_dict.keys()))
@@ -1984,14 +2051,14 @@ class ODESystem(object):
         deriv_dict = dict(deriv_dict)
         deriv_dict[indep_var] = sympy.sympify(1)
 
-        system = cls(variables,
+        system = cls._from_variables(variables,
                      tuple([deriv_dict.get(var) for var in variables]),
                      indep_var=indep_var,
                      initial_conditions=initial_conditions,
                      is_reduced=is_reduced,
                      parameters=parameters)
 
-        system.default_order_variables()
+        system.default_order_symbols()
 
         system._variable_sanity_check()
 
@@ -2110,7 +2177,7 @@ class ODESystem(object):
 
         Args:
             tex (str): LaTeX
-            parameters (iter of str or sympy.Symbol, optional): Variables to treat as
+            parameters (iter of str or sympy.Symbol, optional): Symbols to treat as
                 parameters, discarding the zero equations they were given.
             primes (str): ``'name'`` (the default) or ``'derivative'``; see
                 :func:`desr.tex_tools.tex_to_sympy_one_line`.
@@ -2165,15 +2232,15 @@ class ODESystem(object):
 
         for eqn in sympification:
             if isinstance(eqn.lhs, sympy.core.function.AppliedUndef):
-                # `C(0) = ...`.  A variable evaluated at zero is an initial condition, and
-                # it cannot be applied until the system exists and knows which variables
+                # `C(0) = ...`.  A symbol evaluated at zero is an initial condition, and
+                # it cannot be applied until the system exists and knows which symbols
                 # are dependent.
                 initial_conditions[to_symbol(eqn.lhs.func.__name__)] = eqn.rhs
 
             elif not isinstance(eqn.lhs, sympy.Derivative):
                 # Not a derivative, so it relates existing quantities.  Which kind of
                 # relation it is cannot be known until every derivative line has been
-                # read, because that is what says which variables are dependent.
+                # read, because that is what says which symbols are dependent.
                 relations.append((eqn.lhs, eqn.rhs))
 
             else:
@@ -2224,14 +2291,14 @@ class ODESystem(object):
 
         A symbol given a number is a **value** -- `k_1 = 2` means what a paper means by
         it.  Otherwise, a relation mentioning only parameters is a **constraint**: it says
-        something true of the constants of the model, and the system can carry it as one.
+        something true of the parameters, and the system can carry it as one.
         A relation mentioning a dependent variable is a **definition** -- it gives a
         quantity in terms of things that move -- and :meth:`add_constraint` rightly refuses
         those, so it is either substituted away or reported.
 
         Args:
             system (ODESystem): The system built from the derivative lines, which is what
-                knows which variables are dependent.
+                knows which symbols are dependent.
             relations (list): `(lhs, rhs)` for each non-derivative line, in the order the
                 lines were written.  A list, because two lines may share a left-hand side
                 and mean different things -- `K_m = (k_2 + k_m1)/k_1` is a constraint and
@@ -2329,37 +2396,37 @@ class ODESystem(object):
         # next, initial conditions
         exprs.extend([var / init_cond for var, init_cond in self.initial_conditions.items()])
 
-        # then, the constraints on constant variables
+        # then, the constraints on the parameters
         exprs.extend([eq.lhs / eq.rhs for eq in self.constraints])
 
         # finally, the things that are required to have the same unit
         exprs.extend([expr/var for var,expr in self._requires_same_unit.items()])
-        
+
         return exprs
 
     def _variable_sanity_check(self):
         """
-        Makes sure that all the variables in the system are accounted for
+        Makes sure that all the symbols in the system are accounted for
         """
 
         exprs = self._expressions()
 
         expr_vars = expressions_to_variables(exprs)
-        
+
         unlisted_vars = expr_vars - set(self.symbols)
-        
+
 
         if unlisted_vars:
-            raise RuntimeError(f"there are variables in the expressions that are not in the list of variables: {unlisted_vars}")
+            raise RuntimeError(f"there are symbols in the expressions that are not in the list of symbols: {unlisted_vars}")
 
         for v in self.symbols:
-            found_vars = expressions_to_variables([v]) # convert.  constants don't make it through.
+            found_vars = expressions_to_variables([v]) # convert.  numbers don't make it through.
 
             if not found_vars:
-                raise RuntimeError(f"variable `{v}` doesn't appear to be a variable")
+                raise RuntimeError(f"symbol `{v}` doesn't appear to be a symbol")
 
             if list(found_vars)[0] != sympy.sympify(v):
-                raise RuntimeError(f'variable `{v}` appears to not actually be a single variable.  have {found_vars}')
+                raise RuntimeError(f'symbol `{v}` appears to not actually be a single symbol.  have {found_vars}')
 
 
     def exponent_matrix(self):
@@ -2367,7 +2434,7 @@ class ODESystem(object):
         Determine the 'exponent' or 'power' matrix of the system, denoted by :math:`K` in the literature,
         by gluing together the power matrices of each derivative, initial condition, constraint, and require-same-variable.
 
-        In particular, it concatenates :math:`K_{\\left(\\frac{t}{x} \\cdot \\frac{dx}{dt}\\right)}` for :math:`x` in :attr:`~variables`,
+        In particular, it concatenates :math:`K_{\\left(\\frac{t}{x} \\cdot \\frac{dx}{dt}\\right)}` for each :math:`x` in :attr:`~dependents`,
         where :math:`t` is the independent variable.
 
         >>> eqns = '\\n'.join(['ds/dt = -k_1*e_0*s + (k_1*s + k_m1)*c',
@@ -2390,9 +2457,9 @@ class ODESystem(object):
         Todo:
             * Change the code to agree with the paper.
 
-        The initial-condition constant is appended, so it lands after the dependent
+        The initial-condition parameter is appended, so it lands after the dependent
         variables rather than among the parameters where it belongs; see
-        :meth:`~desr.ode_system.ODESystem.default_order_variables`.
+        :meth:`~desr.ode_system.ODESystem.default_order_symbols`.
 
         >>> system.update_initial_conditions({'s': 's_0'})
         >>> system.exponent_matrix()
@@ -2771,7 +2838,7 @@ class ODESystem(object):
         That last is an invariant, and every invariant comes back the same way:
 
         >>> from desr.ode_translation import ODETranslator
-        >>> translator = ODETranslator.from_ode_system(system)
+        >>> translator = ODETranslator(system)
         >>> {system.dimension_of(invariant)
         ...  for invariant in translator.invariant_monomials()}
         {1}
@@ -2847,7 +2914,7 @@ class ODESystem(object):
         >>> matrix == system.maximal_scaling_matrix()
         True
 
-        Hubert & Labahn 6.6 is where it does not.  The only symbol at weight
+        Hubert & Labahn 6.6 is an illustrative example.  The only symbol at weight
         :math:`\\pm 1` is :math:`z_1`, at :math:`-1`, so its row is negated:
 
         >>> hl = ODESystem.from_equations(
@@ -3035,25 +3102,33 @@ class ODESystem(object):
 
     def physical_dimensions_of(self, scaling_matrix=None):
         """
-        The physical dimension of every symbol, derived from what was declared.
+        The dimension of every symbol, in the names declared where they reach, and in
+        desr's own names where they do not.
+
+        Every symbol has a dimension whether or not anyone named it:
+        :meth:`dimensions_of` writes it in structural names such as ``[t]`` and
+        ``[e_0]``.  A declaration names some of those directions.  This writes each
+        symbol's dimension in a basis made of the declared symbols' dimensions and, to
+        fill the rest, as many of the structural generators as it takes.  Where the
+        declarations reach, only declared names appear; where they do not, a structural
+        name stays, and says exactly how far the declarations went.  Nothing is reported
+        as dimensionless that was not declared or derived so.
+
+        With nothing declared this is :meth:`dimensions_of`.  Declaring changes no
+        matrix: it renames.
 
         A few declarations determine many symbols, because the structural weights
         already fix the relations between them: Michaelis-Menten needs two of its seven.
-        A symbol the declarations do **not** determine comes back as :const:`None`,
-        which is the difference between *you did not say* and *you said it is
-        dimensionless*.  Declaring more can turn a :const:`None` into a dimension;
-        nothing can turn it into ``1`` except declaring it so.
-
-        Symbols differing only along a direction no declaration reaches come out with
-        the same physical dimension, though their structural dimensions differ.  The
-        enzyme chain's `e`, `f` and `x` have three structural dimensions; declaring all
-        three to be concentration identifies those directions.
+        Symbols differing only along a direction a declaration merges come out with the
+        same dimension, though their structural dimensions differ: the enzyme chain's
+        `e`, `f` and `x` have three structural dimensions, and declaring all three to be
+        concentration identifies those directions.
 
         Args:
             scaling_matrix (sympy.Matrix, optional): As for :meth:`dimensions_of`.
 
         Returns:
-            dict: ``{symbol: dimension or None}``, empty when nothing has been declared.
+            dict: ``{symbol: dimension}``, one entry per symbol.
 
         Raises:
             ValueError: if the declarations are inconsistent; see :meth:`_physical_map`.
@@ -3068,40 +3143,56 @@ class ODESystem(object):
         >>> sorted(system.physical_dimensions_of().values(), key=str)
         [1/(concentration*time), 1/time, 1/time, concentration, concentration, concentration, time]
 
-        The enzyme chain has four directions, and declaring `t` and `x` reaches two of
-        them.  `e` is left unsaid, so `e` and the rate constant beside it are unsaid too:
+        Declaring only time leaves the other direction in desr's name for it:
 
-        >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
-        >>> enzyme = ChemicalReactionNetwork.from_diagram(
-        ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
-        >>> enzyme.set_dimensions({'t': 'time', 'x': 'concentration'})
-        >>> physical = enzyme.physical_dimensions_of()
-        >>> physical[sympy.Symbol('x')], physical[sympy.Symbol('y')]
-        (concentration, concentration)
-        >>> physical[sympy.Symbol('e')] is None, physical[sympy.Symbol('k_0_1')] is None
-        (True, True)
+        >>> partial = ODESystem.from_equations(
+        ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...      'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        >>> partial.set_dimension('t', 'time')
+        >>> partial.physical_dimensions_of()
+        {e_0: [e_0], k_1: 1/([e_0]*time), k_2: 1/time, k_m1: 1/time, t: time, c: [e_0], s: [e_0]}
         """
-        if not self._physical_dimensions:
-            return {}
         if scaling_matrix is None:
             scaling_matrix = self.maximal_scaling_matrix()
+        rows, columns = scaling_matrix.shape
+        symbols = list(self.symbols)
 
-        rows = scaling_matrix.shape[0]
-        solved = self._physical_map(scaling_matrix)
-        declared = self._declared_weights(scaling_matrix)
-        reach = declared.rank()
+        # The basis, as (weight vector, its dimension).  The declared symbols first --
+        # skipping any whose weight the earlier ones already span, which _physical_map has
+        # checked is consistent -- then desr's own generators, named ones before the
+        # fallback [dimension_i], until the basis spans every direction.
+        basis = []
 
+        def spans(weight):
+            matrix = sympy.Matrix([vector for vector, _ in basis] + [weight])
+            return matrix.rank() == len(basis) + 1
+
+        if self._physical_dimensions:
+            self._physical_map(scaling_matrix)
+            for symbol, dimension in self._physical_dimensions.items():
+                column = symbols.index(symbol)
+                weight = [scaling_matrix[row, column] for row in range(rows)]
+                if spans(weight):
+                    basis.append((weight, dimension))
+        generators = [(name, sign, row) for row, (name, sign)
+                      in enumerate(self._dimension_names(scaling_matrix))]
+        generators.sort(key=lambda each: str(each[0]).startswith('[dimension_'))
+        for name, sign, row in generators:
+            weight = [sign if index == row else 0 for index in range(rows)]
+            if len(basis) < rows and spans(weight):
+                basis.append((weight, name))
+        assert len(basis) == rows, 'the generators did not span the directions'
+
+        inverse = sympy.Matrix([vector for vector, _ in basis]).inv()
+        dimensions = [dimension for _, dimension in basis]
         physical = {}
-        for column, symbol in enumerate(self.symbols):
-            weight = [scaling_matrix[row, column] for row in range(rows)]
-            if declared.col_join(sympy.Matrix([weight])).rank() != reach:
-                physical[symbol] = None
-                continue
+        for column, symbol in enumerate(symbols):
+            weight = sympy.Matrix([[scaling_matrix[row, column] for row in range(rows)]])
+            coefficients = weight * inverse
             monomial = sympy.Integer(1)
-            for name, row in solved.items():
-                power = sum(row[index] * weight[index] for index in range(rows))
-                monomial *= name ** power
-            physical[symbol] = sympy.simplify(monomial)
+            for dimension, power in zip(dimensions, coefficients):
+                monomial *= dimension ** power
+            physical[symbol] = sympy.powsimp(sympy.simplify(monomial))
         return physical
 
     def scaling_symmetries(self, scaling_matrix=None, factor='lamda'):
@@ -3167,22 +3258,22 @@ class ODESystem(object):
             symmetries.append(moved)
         return symmetries
 
-    def reorder_variables(self, variables):
+    def reorder_symbols(self, symbols):
         '''
-        Store the new variable order, and reorder the equations according to the new order of variables.
+        Put the symbols in a new order, and the equations with them.
 
         The order within the parameters is the one that changes the answer: the parameters
         placed **first** tend to be the ones normalised to 1, and the rest become the
-        reduced constants.  "Tend to" rather than "are": :math:`r` of them are normalised,
+        reduced parameters.  "Tend to" rather than "are": :math:`r` of them are normalised,
         the leading ones are the natural candidates, but the Hermite structure decides which
         set actually can be, so a parameter that cannot participate is skipped over.  Put
         the ones you would rather see disappear at the front, then check
-        :meth:`~desr.ode_translation.ODETranslator.translate_parameter_substitutions` to see
+        :meth:`~desr.ode_translation.ODETranslator.substitutions` to see
         which went.
 
         Args:
-            variables (str, iter):
-                Another ordering of the variables.
+            symbols (str, iter):
+                Every symbol of the system, in the new order.
 
         >>> eqns = ['dz_1/dt = z_1*z_3', 'dz_2/dt = z_1*z_2 / (z_3 ** 2)']
         >>> system = ODESystem.from_equations('\\n'.join(eqns))
@@ -3190,12 +3281,12 @@ class ODESystem(object):
         (z_3, t, z_1, z_2)
 
         `z_3` is a parameter, so it comes first, has no equation, and its entry is
-        :const:`None`.  The classification travels with the variable through a reordering.
+        :const:`None`.  The classification travels with the symbol through a reordering.
 
         >>> system.derivatives
         (None, 1, z_1*z_3, z_1*z_2/z_3**2)
 
-        >>> system.reorder_variables(['z_2', 'z_3', 't', 'z_1'])
+        >>> system.reorder_symbols(['z_2', 'z_3', 't', 'z_1'])
         >>> system.symbols
         (z_2, z_3, t, z_1)
         >>> system.derivatives
@@ -3203,19 +3294,19 @@ class ODESystem(object):
         >>> system.parameters
         (z_3,)
         '''
-        if isinstance(variables, str):
-            if ' ' in variables:
-                variables = variables.split(' ')
+        if isinstance(symbols, str):
+            if ' ' in symbols:
+                symbols = symbols.split(' ')
             else:
-                variables = tuple(variables)
+                symbols = tuple(symbols)
 
-        variables = [sympy.Symbol(v) if isinstance(v, str) else v for v in variables]
+        symbols = [sympy.Symbol(v) if isinstance(v, str) else v for v in symbols]
 
-        if set(variables) != set(self.symbols):
-            raise ValueError('Mismatching variables:\n{} vs\n{}'.format(sorted(self.symbols, key=str), sorted(variables, key=str)))
+        if set(symbols) != set(self.symbols):
+            raise ValueError('Mismatching symbols:\n{} vs\n{}'.format(sorted(self.symbols, key=str), sorted(symbols, key=str)))
 
         var_to_index = {var: i for i, var in enumerate(self.symbols)}
-        column_shuffle = [var_to_index[new_var] for new_var in variables]
+        column_shuffle = [var_to_index[new_var] for new_var in symbols]
 
         self._variables = tuple( [self._variables[i] for i in column_shuffle])
         self._derivatives = tuple( [self._derivatives[i] for i in column_shuffle])
@@ -3230,7 +3321,7 @@ class ODESystem(object):
             return 'a parameter'
         if variable in self.dependents:
             return 'a dependent variable'
-        return 'not a variable of this system'
+        return 'not a symbol of this system'
 
     def _block_reorder(self, order, current, what):
         '''
@@ -3262,10 +3353,10 @@ class ODESystem(object):
             if var not in current:
                 if var in self.symbols:
                     raise ValueError(
-                        '{} is not one of the {}; it is {}.  Use reorder_variables to move a '
-                        'variable between blocks, or make_parameter to change what it '
+                        '{} is not one of the {}; it is {}.  Use reorder_symbols to move a '
+                        'symbol between blocks, or make_parameter to change what it '
                         'is.'.format(var, what, self._describe_variable(var)))
-                raise ValueError('{} is not a variable of this system.  The {} are {}.'.format(
+                raise ValueError('{} is not a symbol of this system.  The {} are {}.'.format(
                     var, what, ', '.join(map(str, current))))
 
         return named + [var for var in current if var not in seen]
@@ -3277,7 +3368,7 @@ class ODESystem(object):
         The order within the parameters is the one that changes the answer -- the leading
         ones tend to be normalised to 1 -- and this is the way to set it without having to
         write out the independent variable and the dependents as well.  See
-        :meth:`reorder_variables` for the "tend to" caveat.
+        :meth:`reorder_symbols` for the "tend to" caveat.
 
         The list may be partial.  The parameters named come first, in the order given, and
         the rest follow in the order they are already in, so naming one parameter is enough
@@ -3287,7 +3378,7 @@ class ODESystem(object):
             order (str, iter): The parameters to bring to the front.
 
         The layout is left canonical: parameters, independent variable, dependents.  A
-        system deliberately put in some other order by :meth:`reorder_variables` is
+        system deliberately put in some other order by :meth:`reorder_symbols` is
         canonicalised by this call, which is the point of it -- say what is meaningful, and
         let the library place the blocks.
 
@@ -3314,10 +3405,10 @@ class ODESystem(object):
         >>> system.reorder_parameters('s')
         Traceback (most recent call last):
             ...
-        ValueError: s is not one of the parameters; it is a dependent variable.  Use reorder_variables to move a variable between blocks, or make_parameter to change what it is.
+        ValueError: s is not one of the parameters; it is a dependent variable.  Use reorder_symbols to move a symbol between blocks, or make_parameter to change what it is.
         '''
         parameters = self._block_reorder(order, self.parameters, 'parameters')
-        self.reorder_variables(parameters + [self.independent_variable]
+        self.reorder_symbols(parameters + [self.independent_variable]
                                + list(self.dependents))
 
     def reorder_dependents(self, order):
@@ -3349,17 +3440,17 @@ class ODESystem(object):
         >>> system.reorder_dependents('t')
         Traceback (most recent call last):
             ...
-        ValueError: t is not one of the dependent variables; it is the independent variable.  Use reorder_variables to move a variable between blocks, or make_parameter to change what it is.
+        ValueError: t is not one of the dependent variables; it is the independent variable.  Use reorder_symbols to move a symbol between blocks, or make_parameter to change what it is.
         '''
         dependents = self._block_reorder(order, self.dependents,
                                          'dependent variables')
-        self.reorder_variables(list(self.parameters) + [self.independent_variable] + dependents)
+        self.reorder_symbols(list(self.parameters) + [self.independent_variable] + dependents)
 
-    def default_order_variables(self):
+    def default_order_symbols(self):
         '''
-        Reorder the variables into (parameters, independent variable, dependent variables),
+        Put the symbols in the order (parameters, independent variable, dependent variables),
         which is the order the parameter scheme of translation requires.
-        Variables of the same type are sorted by their string representations.
+        Symbols of the same kind are sorted by their string representations.
 
         A conserved variable is a dependent variable, so it sorts with the dependents rather
         than with the parameters.
@@ -3375,8 +3466,9 @@ class ODESystem(object):
         and smearing the independent variable across several -- not a parameter reduction
         at all.
 
-        desr used to order these as (independent, dependent, parameters), alongside the
-        mirrored normal form.
+        Historical note: desr *used to* order these as (independent, dependent, parameters), alongside the
+        mirrored normal form.  But switching to match HL significantly improved
+        the library's ability to match their paper, and often produces better nondimensionalizations.
 
 
         >>> eqns = ['dz_1/dt = z_1*z_3', 'dz_2/dt = z_1*z_2 / (z_3 ** 2)']
@@ -3384,21 +3476,21 @@ class ODESystem(object):
         >>> system.symbols
         (z_3, t, z_1, z_2)
 
-        >>> system.reorder_variables(['z_2', 'z_3', 't', 'z_1'])
+        >>> system.reorder_symbols(['z_2', 'z_3', 't', 'z_1'])
         >>> system.symbols
         (z_2, z_3, t, z_1)
 
-        >>> system.default_order_variables()
+        >>> system.default_order_symbols()
         >>> system.symbols
         (z_3, t, z_1, z_2)
         '''
         dep_var = sorted(self.dependents, key=str)
         parameters = sorted(self.parameters, key=str)
 
-        # Order variables as parameters, independent, dependent
-        variables = parameters + [self.independent_variable] + dep_var
-        assert len(variables) == len(set(variables)) # assures no duplicates
-        self.reorder_variables(variables=variables)
+        # Order the symbols as parameters, independent, dependent
+        symbols = parameters + [self.independent_variable] + dep_var
+        assert len(symbols) == len(set(symbols)) # assures no duplicates
+        self.reorder_symbols(symbols)
 
 def parse_de(diff_eq, indep_var='t'):
     ''' Parse a first order ordinary differential equation and return (variable of derivative, rational function
@@ -3416,12 +3508,12 @@ def parse_de(diff_eq, indep_var='t'):
     if match.group(2) != indep_var:
         raise ValueError('We only work in ordinary DEs in {}'.format(indep_var))
     # Read every name as a symbol, so that a species called S, E, I, beta or pi is an
-    # ordinary variable rather than one of sympy's own objects.
+    # ordinary symbol rather than one of sympy's own objects.
     return to_symbol(match.group(1)), sympify_expression(match.group(3))
 
 def rational_expr_to_exponent_matrix(expr, variables):
     '''
-    Take a rational expression and determine the power matrix wrt an ordering on the variables, as on page 497 of
+    Take a rational expression and determine the power matrix wrt an ordering on the symbols, as on page 497 of
     Hubert-Labahn.
 
     >>> exprs = list(map(sympy.sympify, "n*( r*(1 - n/K) - k*p/(n+d) );s*p*(1 - h*p / n)".split(';')))
@@ -3452,7 +3544,7 @@ def rational_expr_to_exponent_matrix(expr, variables):
 
     A zero expression -- the equation of a conserved variable, such as a catalyst in a
     reaction network -- has no monomials, and so constrains no scaling.  It contributes a
-    column of zeros, one entry per variable, rather than nothing at all:
+    column of zeros, one entry per symbol, rather than nothing at all:
 
     >>> rational_expr_to_exponent_matrix(sympy.sympify(0), variables).T
     Matrix([[0, 0, 0, 0, 0, 0, 0, 0]])
@@ -3502,7 +3594,7 @@ def maximal_scaling_matrix(exprs, variables=None):
 
     Args:
         exprs (iter): Iterable of sympy.Expressions.
-        variables: An ordering on the variables. If None, sort according to the string representation.
+        variables: An ordering on the symbols. If None, sort according to the string representation.
     Returns:
         sympy.Matrix
 
@@ -3518,7 +3610,7 @@ def maximal_scaling_matrix(exprs, variables=None):
 
     The matrix always has full row rank, by Hubert & Labahn's Proposition 5.1.  When no
     scaling leaves the expressions invariant it has no rows, and still one column per
-    variable:
+    symbol:
 
     >>> maximal_scaling_matrix([sympy.sympify('z_1 + z_2 + 1')])
     Matrix(0, 2, [])

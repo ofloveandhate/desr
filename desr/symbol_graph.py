@@ -94,7 +94,7 @@ def _reduced_kinds(translator, system):
     system -- not the structure of their monomial, because the two differ and the role is
     what a reader of the figure is after.  Under the general and dependent-variable schemes
     the reduction keeps the system's own independent variable, so an invariant that is a
-    rescaled one -- the enzyme chain's :math:`k_{23} t`, Hubert & Labahn 6.4's :math:`t` --
+    rescaled one -- the enzyme chain's :math:`k_{23} t`, :cite:`Hubert2013c` 6.4's :math:`t` --
     is a variable with an equation rather than the thing being integrated against.  Calling
     it independent would say the reduced system has two independent variables.
 
@@ -112,9 +112,9 @@ def _reduced_kinds(translator, system):
             for column, role in enumerate(roles)]
 
 
-def symbol_graph(translator, system, direction=FORWARD):
+def symbol_graph(translator, direction=FORWARD):
     '''
-    The exponent graph of `translator` acting on `system`.
+    The exponent graph of `translator` acting on the system it was built for.
 
     Args:
         translator (desr.ode_translation.ODETranslator): The reduction to read.  Its
@@ -122,9 +122,6 @@ def symbol_graph(translator, system, direction=FORWARD):
             :meth:`~desr.ode_translation.ODETranslator.multiplier_add_columns` changes the
             graph -- which is the point, since the graph is what a column operation is for
             looking at.
-        system (desr.ode_system.ODESystem): The system being reduced.  Required: the
-            reduced symbols' names depend on which scheme runs, and their kinds and values
-            on the system itself.
         direction (str): ``'forward'`` for the multiplier, original to reduced, or
             ``'reverse'`` for its inverse.
 
@@ -152,7 +149,7 @@ def symbol_graph(translator, system, direction=FORWARD):
         ``symbol``
             the :class:`sympy.Symbol` itself, the node key's other half.
         ``index``
-            its position within its layer: the variable order on the original side, the
+            its position within its layer: the symbol order on the original side, the
             column order on the reduced side.  What a deterministic layout is drawn from.
         ``kind``
             ``'independent'``, ``'dependent'`` or ``'parameter'`` on the original side; the
@@ -167,9 +164,9 @@ def symbol_graph(translator, system, direction=FORWARD):
             auxiliary with ``kind`` ``'parameter'`` yields a constant of integration where
             one with ``kind`` ``'dependent'`` yields a quadrature.
         ``normalised``
-            whether the reduction sets this one to 1 and discards it.  True only for the
-            auxiliary columns, and only under the parameter scheme -- the general and
-            dependent-variable schemes keep their auxiliaries as variables.
+            whether the reduction sets this one to 1 and discards it.  True for an
+            auxiliary column whose monomial is in the original parameters alone, under
+            every scheme; under the parameter scheme that is every auxiliary column.
         ``must_be_supplied``
             whether this is one of the :math:`r` values the **reverse** direction has to be
             told.  A discarded auxiliary is an unknown coming back, and recovering the
@@ -223,8 +220,8 @@ def symbol_graph(translator, system, direction=FORWARD):
     >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
     ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
     >>> system = ODESystem.from_equations(equations)
-    >>> translator = ODETranslator.from_ode_system(system)
-    >>> graph = symbol_graph(translator, system)
+    >>> translator = ODETranslator(system)
+    >>> graph = symbol_graph(translator)
     >>> graph.number_of_nodes(), graph.number_of_edges()
     (14, 16)
 
@@ -248,7 +245,7 @@ def symbol_graph(translator, system, direction=FORWARD):
     The reverse graph has the same vertices and different edges, and names a different set
     of symbols -- here both auxiliaries, which the parameter scheme sets to 1:
 
-    >>> back = symbol_graph(translator, system, direction='reverse')
+    >>> back = symbol_graph(translator, direction='reverse')
     >>> back.number_of_nodes()
     14
     >>> sorted(str(symbol) for (layer, symbol), data in back.nodes(data=True)
@@ -276,6 +273,7 @@ def symbol_graph(translator, system, direction=FORWARD):
     names = list(translator.names_per_column())
     monomials = list(translator.forward_monomials())
 
+    system = translator.system
     original_kinds = _original_kinds(system)
     reduced_kinds = _reduced_kinds(translator, system)
 
@@ -297,7 +295,7 @@ def symbol_graph(translator, system, direction=FORWARD):
     reduced_initial, refused = {}, None
     if original_initial:
         try:
-            reduced_initial = translator.translate(system).initial_conditions
+            reduced_initial = translator.translate().initial_conditions
         except (ValueError, NotImplementedError) as error:
             refused = str(error)
 
@@ -430,7 +428,7 @@ def _positions(graph, width=1.0, height=1.0):
     Deliberately not a force-directed layout.  Two of these get drawn to be compared --
     the pair above, or before a column operation against after -- and a layout that moves
     a vertex between the panels destroys exactly that.  Here a symbol's place depends only
-    on the variable and column orders.
+    on the symbol and column orders.
     '''
     by_layer = {ORIGINAL: [], REDUCED: []}
     for node, data in graph.nodes(data=True):
@@ -705,8 +703,8 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
     >>> from desr.symbol_graph import symbol_graph, draw_symbol_graph
     >>> system = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
     ...                                    'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-    >>> translator = ODETranslator.from_ode_system(system)
-    >>> axes = draw_symbol_graph(symbol_graph(translator, system))
+    >>> translator = ODETranslator(system)
+    >>> axes = draw_symbol_graph(symbol_graph(translator))
     >>> axes.get_xlim() is not None
     True
     '''
@@ -895,8 +893,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
                 handles.append(handle)
                 labels.append('auxiliary, {}'.format(text))
 
-            # Named by what each one costs to recover, which is Hubert & Labahn's own
-            # division and holds under every scheme: a monomial in the parameters alone is
+            # Named by what each one costs to recover: a monomial in the parameters alone is
             # constant and supplies a constant of integration, while one that moves has to
             # be integrated.  Only the cases present are named.
             #

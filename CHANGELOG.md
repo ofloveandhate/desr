@@ -58,7 +58,7 @@ each can be turned off.
     other than the independent variable, as the same scaling with a zero
     column there.  This raised `IndexError` before.  A matrix of any other
     width is refused with a message that says so.
-  - `expected_variable_count` is right for the dependent-variable scheme
+  - `expected_symbol_count` is right for the dependent-variable scheme
     when an auxiliary is a monomial in the parameters alone and is
     normalised away.  It returned `n` whatever the reduction did.
   - `ODESystem.from_dict` and `from_equations` accept `initial_conditions`.
@@ -86,14 +86,51 @@ each can be turned off.
     one.  It changes the translator, as the `multiplier_*` operations do,
     and is something a caller asks for.
 
-### A translator remembers its system
+### Building a system and a translator
 
-  - `ODETranslator.from_ode_system` keeps the system, and the methods that
-    report on a reduction no longer take one: `scheme`, `invariant_names`,
+  - `ODESystem` is built from forms that say which derivative belongs to
+    which symbol: `ODESystem({x: rate, ...})`,
+    `ODESystem(equations=['dx/dt = ...'])` or `ODESystem(tex=...)`.  A bare
+    string is refused, since equations and LaTeX read some text differently,
+    and so are the parallel lists of variables and derivatives the
+    constructor used to take.  `from_dict`, `from_equations` and `from_tex`
+    stay.
+  - A translator is the reduction of one system.  `ODETranslator(system)`
+    builds it, and keeps a copy of the system; `from_ode_system` is gone,
+    without an alias.  `ODETranslator(system, scaling_matrix=A)` reduces by
+    a scaling of one's own, and a matrix without the independent variable's
+    column is taken to have a zero there.  A translator can no longer be
+    built from a bare matrix.
+  - No method takes a system.  `translate`, `translate_parameter`,
+    `translate_dep_var`, `translate_general`, `isolate_clock` and
+    `expected_symbol_count` lost their `system` argument, as the methods
+    that report on a reduction had already: `scheme`, `invariant_names`,
     `auxiliary_names`, `column_names`, `column_of`, `named_symbols`,
     `symbol_kinds`, `variable_map`, `parameter_invariants` and
-    `dependent_invariants` lost their `system` argument.  A translator built
-    from a bare matrix says so rather than guessing.
+    `dependent_invariants`.  The options of `translate`, `translate_general`
+    and `translate_dep_var` are keyword-only, so a system passed where one
+    used to go is refused rather than read as a flag.
+  - `symbol_graph(translator, direction=...)` reads the translator's own
+    system, and takes no other.
+  - `extend_from_invariants` no longer takes `variables`, which read the
+    invariants in a different order from the scaling matrix's when the two
+    differed.  `is_invariant_expr` no longer takes `variable_order`.  Both existed for a
+    translator with no system.
+  - The dict for `ODESystem` and `from_dict` may hold names and expressions
+    as strings, read as `equations=` reads them.
+  - `extend_from_invariants` changes the translator it is called on, as the
+    `multiplier_*` operations and `isolate_clock` do, instead of returning a
+    new one.  `translator.copy()` keeps the original; `copy.copy` shared the
+    multiplier before, and is now the same as `copy()`.  The extension puts
+    the invariant columns in the order the schemes read them, and its
+    docstring says what is kept, what is chosen, what is completed and when
+    no completion exists.  A choice that cannot be part of an integer basis
+    is refused in the chosen monomials' own terms.
+  - `order_invariant_columns()` puts the invariant columns in that order:
+    parameter invariants, then those with the independent variable, then
+    those with a dependent.  After column operations it is what lets the
+    parameter scheme apply, where a page used to build the permutation by
+    hand.
   - `translate` no longer takes `naming_scheme`.  Set it at construction or
     with `set_naming_scheme`, so one reduction cannot be named two ways.
   - A reduced system carries what it needs to describe itself:
@@ -107,7 +144,10 @@ each can be turned off.
     `[t]`, after the symbol that names the direction.
   - `set_dimension`, `set_dimensions` and `physical_dimensions_of()` are the
     overlay: declare `[t] = time` and the rest follows.  Naming changes no
-    matrix.  A dimension no declaration reaches is `None`, not 1.
+    matrix.  Every symbol gets a dimension: where the declarations reach, in
+    the names declared; where they do not, the rest keeps desr's own name,
+    so declaring only time leaves `k_1: 1/([e_0]*time)`.  With nothing
+    declared it is `dimensions_of()`.
   - `scaling_symmetries()` reports a symmetry as an action —
     `t -> lamda*t, k_2 -> k_2/lamda` — checked against the equations.
   - `unit_table()` is the reduction's symbols with what each denotes, what it
@@ -139,7 +179,7 @@ each can be turned off.
 ### Renames
 
   - The option `identify_indep_var` is `rescale_clock`, on `translate`,
-    `translate_general`, `translate_dep_var` and `expected_variable_count`.
+    `translate_general`, `translate_dep_var` and `expected_symbol_count`.
     The step takes an invariant `k*t` as the clock; it no longer identifies
     an invariant with `t`.  There is no alias.
   - `NumericTranslation` is `NumericTranslator`, and is built from a reduced
@@ -152,6 +192,16 @@ each can be turned off.
     than for the symbol set.  The old `reduced_` name claimed the reduced
     system's symbols and returned the column names, which include the columns
     a reduction spends.
+  - `translate_parameter_substitutions` is gone.  `substitutions()` gives the
+    same dict, in the same order, wherever the parameter scheme applies, and
+    holds under every scheme, where the old method refused all but one.  It
+    takes no system: it reports on the one the translator was built from.
+    There is no alias.
+  - `reorder_variables`, `default_order_variables`, `expected_variable_count`
+    and `equation_variables` are `reorder_symbols`, `default_order_symbols`,
+    `expected_symbol_count` and `constraint_symbols`.  Each orders, counts or
+    collects symbols, parameters included, and a variable is a symbol that
+    varies.  There are no aliases.
   - `column_monomials` is `forward_monomials`, beside `reverse_monomials`.
   - `indep_var_invariant` is `indep_var_invariants`, and returns all of them.
   - `units_and_dimensions` is `num_units_and_dimensions`, because it counts.
@@ -160,7 +210,7 @@ each can be turned off.
 ### The short ways
 
   - `system.reduce_scaling_symmetries()` is
-    `ODETranslator.from_ode_system(system).translate(system)`, and
+    `ODETranslator(system).translate()`, and
     `system.translator()` is the translator.  Each is exactly the lines it
     stands for.
   - `ConflictingParameterValues` and `TexParseError` are exported from the
