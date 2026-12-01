@@ -303,8 +303,8 @@ class TestColumnLookup(TestCase):
             r'''\frac{ds}{dt} &= - k_1 e_0 s + k_1 c s + k_{-1} c \\
                 \frac{dc}{dt} &= k_1 e_0 s - k_1 c s - k_{-1} c - k_2 c''')
         system.update_initial_conditions({'s': 's_0'})
-        system.add_constraint('K_m', '(k_2 + k_m1) / k_1')
-        system.add_constraint('epsilon', 'e_0 / (s_0 + K_m)')
+        system.add_definition('K_m', '(k_2 + k_m1) / k_1')
+        system.add_definition('epsilon', 'e_0 / (s_0 + K_m)')
         system.reorder_symbols(['s_0', 'e_0', 'K_m', 'k_1', 'k_2', 'k_m1', 'epsilon',
                                   't', 's', 'c'])
         translator = ODETranslator(system, naming_scheme={
@@ -1507,7 +1507,7 @@ class TestMurraySixTwenty(TestCase):
         system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        system.add_constraint('Km', '(k_m1 + k_2) / k_1')
+        system.add_definition('Km', '(k_m1 + k_2) / k_1')
         system.update_initial_conditions({'s': 's0'})
         system.reorder_symbols(['s0', 'e_0', 'k_1', 'k_2', 'k_m1', 'Km',
                                   't', 'c', 's'])
@@ -1551,34 +1551,37 @@ class TestMurraySixTwenty(TestCase):
         self.assertEqual(named['c1'], sympify_expression('k_2/(k_1*s0)'))  # lambda
         self.assertEqual(named['c3'], sympify_expression('Km/s0'))       # K
 
-    def test_the_renaming_leaves_no_constraint(self):
-        # K == lambda + (K - lambda) is a tautology and must disappear.  A constraint
-        # surviving the substitution means the names do not match the monomials, which is
-        # how the example's error announced itself.
+    def test_the_renaming_leaves_no_definition(self):
+        # Km's definition reduces to c3 := c1 + c2.  Under Murray's names it reads
+        # K := L + (K - L), a tautology, and disappears.  A definition surviving the
+        # substitution means the names do not match the monomials, which is how the
+        # example's error announced itself.
         self.murrays_groups()
         reduced = self.translator.translate()
-        self.assertEqual(len(reduced.constraints), 1)
+        self.assertEqual(len(reduced.definitions), 1)
+        self.assertEqual(reduced.constraints, [])
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
-            ['epsilon', 'L', 'K - L', 'K'])), subs_constraints=True)
+            ['epsilon', 'L', 'K - L', 'K'])))
+        self.assertEqual(renamed.definitions, {})
         self.assertEqual(renamed.constraints, [])
         self.assertEqual(set(map(str, renamed.parameters)), {'K', 'L', 'epsilon'})
 
-    def test_the_wrong_mapping_leaves_a_false_constraint(self):
-        # The error as it stood, pinned so the tell is on record.
+    def test_the_wrong_mapping_leaves_a_definition(self):
+        # The error as it stood, pinned so the tell is on record: epsilon := K.
         self.murrays_groups()
         reduced = self.translator.translate()
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
-            ['K', 'K - L', 'L', 'epsilon'])), subs_constraints=True)
-        self.assertNotEqual(renamed.constraints, [])
+            ['K', 'K - L', 'L', 'epsilon'])))
+        self.assertNotEqual(renamed.definitions, {})
 
     def test_the_equations_are_murrays(self):
         self.murrays_groups()
         reduced = self.translator.translate()
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
-            ['epsilon', 'L', 'K - L', 'K'])), subs_constraints=True)
+            ['epsilon', 'L', 'K - L', 'K'])))
         u, v, K, L, epsilon = sympy.symbols('u v K L epsilon')
         derivatives = renamed.derivative_dict
 
@@ -1616,7 +1619,7 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
         system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        system.add_constraint('Km', '(k_m1 + k_2) / k_1')
+        system.add_definition('Km', '(k_m1 + k_2) / k_1')
         system.update_initial_conditions({'s': 's0', 'c': 0})
         system.reorder_symbols(['s0', 'e_0', 'k_1', 'k_2', 'k_m1', 'Km', 'c_0',
                                   't', 'c', 's'])
@@ -1671,11 +1674,14 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
                          sympy.Integer(0))
         self.assertNotIn(sympy.Symbol('gamma'), final.parameters)
 
-    def test_substituting_a_value_that_contradicts_it_is_refused(self):
+    def test_substituting_a_nonzero_value_is_refused(self):
+        # gamma is known to be 0.  Substituting 1 would contradict that, and would fix a
+        # unit besides; a number other than 0 is refused before either matters.
         reduced = self.translator.translate()
         renamed = reduced.subs({'kappa4': 'gamma'})
-        with self.assertRaises(ConflictingParameterValues):
+        with self.assertRaises(ValueError) as caught:
             renamed.subs({'gamma': 1})
+        self.assertIn('update_parameter_values', str(caught.exception))
 
 
 class TestFourVariableWithZeroInitialConditions(TestCase):
@@ -1844,7 +1850,7 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
         system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        system.add_constraint('K_m', '(k_m1 + k_2) / k_1')
+        system.add_definition('K_m', '(k_m1 + k_2) / k_1')
         system.update_initial_conditions({'s': 's_0', 'c': 0})
         system.reorder_symbols(['s_0', 'e_0', 'k_1', 'k_2', 'k_m1', 'K_m', 'c_0',
                                   't', 's', 'c'])
@@ -1888,8 +1894,7 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
     def test_substituting_the_known_zero_gives_murrays_three_groups(self):
         reduced = self.translator.translate()
         named = reduced.subs({'kappa0': 'epsilon', 'kappa1': 'L',
-                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'},
-                             subs_constraints=True)
+                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'})
         self.assertEqual(named.constraints, [])
         final = named.subs({'gamma': 0})
         self.assertEqual(set(map(str, final.parameters)), {'K', 'L', 'epsilon'})
@@ -1901,8 +1906,8 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
     def test_the_equations_are_murrays_six_thirteen(self):
         reduced = self.translator.translate()
         named = reduced.subs({'kappa0': 'epsilon', 'kappa1': 'L',
-                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'},
-                             subs_constraints=True).subs({'gamma': 0})
+                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'}
+                             ).subs({'gamma': 0})
         u, v, K, L, epsilon = sympy.symbols('u v K L epsilon')
         derivatives = named.derivative_dict
         self.assertEqual(sympy.simplify(derivatives[u] - (-u + (u + K - L) * v)), 0)

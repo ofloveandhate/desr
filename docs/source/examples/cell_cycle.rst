@@ -40,10 +40,10 @@ definitions give :math:`[\mathrm{Cdk}]`, :math:`k_{25}`, :math:`k_{\mathrm{wee}}
     \frac{d}{dt}\textrm{[Wee1P]} &= \frac{k_e \textrm{[MPF]}\left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right)}{K_e + \textrm{[total Wee1]} - \textrm{[Wee1P]}} - \frac{k_f \textrm{[PPase]} \textrm{[Wee1P]}}{K_f + \textrm{[Wee1P]}} \\
     \frac{d}{dt}\textrm{[IEP]} &= \frac{k_g \textrm{[MPF]}\left( \textrm{[total IE]} - \textrm{[IEP]} \right)}{K_g + \textrm{[total IE]} - \textrm{[IEP]}} - \frac{k_h \textrm{[PPase]} \textrm{[IEP]}}{K_h + \textrm{[IEP]}} \\
     \frac{d}{dt}\textrm{[APC]} &= \frac{k_c \textrm{[IEP]}\left( \textrm{[total APC]} - \textrm{[APC]} \right)}{K_c + \textrm{[total APC]} - \textrm{[APC]}} - \frac{k_d \textrm{[PPase]} \textrm{[APC]}}{K_d + \textrm{[APC]}} \\
-    \textrm{[Cdk]} &= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
-    k_{25} &= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
-    k_{\textrm{wee}} &= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
-    k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}
+    \textrm{[Cdk]} &:= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
+    k_{25} &:= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
+    k_{\textrm{wee}} &:= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
+    k_2 &:= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}
     \end{align}
 
 
@@ -56,17 +56,17 @@ We'll parse into an ODESystem from the tex.
     ... \frac{d}{dt}\textrm{[Wee1P]} &= \frac{k_e \textrm{[MPF]}\left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right)}{K_e + \textrm{[total Wee1]} - \textrm{[Wee1P]}} - \frac{k_f \textrm{[PPase]} \textrm{[Wee1P]}}{K_f + \textrm{[Wee1P]}} \\
     ... \frac{d}{dt}\textrm{[IEP]} &= \frac{k_g \textrm{[MPF]}\left( \textrm{[total IE]} - \textrm{[IEP]} \right)}{K_g + \textrm{[total IE]} - \textrm{[IEP]}} - \frac{k_h \textrm{[PPase]} \textrm{[IEP]}}{K_h + \textrm{[IEP]}} \\
     ... \frac{d}{dt}\textrm{[APC]} &= \frac{k_c \textrm{[IEP]}\left( \textrm{[total APC]} - \textrm{[APC]} \right)}{K_c + \textrm{[total APC]} - \textrm{[APC]}} - \frac{k_d \textrm{[PPase]} \textrm{[APC]}}{K_d + \textrm{[APC]}} \\
-    ... \textrm{[Cdk]} &= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
-    ... k_{25} &= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
-    ... k_{\textrm{wee}} &= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
-    ... k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}'''
+    ... \textrm{[Cdk]} &:= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
+    ... k_{25} &:= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
+    ... k_{\textrm{wee}} &:= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
+    ... k_2 &:= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}'''
 
-:meth:`~desr.ode_system.ODESystem.from_tex` reads it.  The four definitions involve
-species that change in time, so they are not parameters and not constraints;
-``sub_defns=True`` substitutes them into the equations.  A prime is read as part of a
-name, so :math:`V_{25}'` and :math:`V_{25}''` are two parameters.
+:meth:`~desr.ode_system.ODESystem.from_tex` reads it.  The four definitions, written with
+``:=``, involve species that change in time, so their names are abbreviations: the
+equations keep them as written, and every computation writes them out.  A prime is read as
+part of a name, so :math:`V_{25}'` and :math:`V_{25}''` are two parameters.
 
-    >>> system = ODESystem.from_tex(tex, sub_defns=True)
+    >>> system = ODESystem.from_tex(tex)
     >>> len(system.dependents), len(system.parameters)
     (7, 30)
 
@@ -194,16 +194,29 @@ species:
 The equation of the reduced system for cyclin:
 
     >>> reduced.derivative_dict[sympy.Symbol('nu1')]
-    kappa10 + kappa11*nu1*nu2 + kappa11*nu1*nu3 - kappa11*nu1 + kappa23*nu1*nu7 - kappa23*nu1 - nu1*nu7
-    >>> for name in ('kappa10', 'kappa11', 'kappa23'):
+    -Cdk_tilde*kappa11*nu1 - k_2_tilde*nu1 + kappa10
+    >>> for name in ('kappa10', 'kappa11'):
     ...     print(name, '=', names[sympy.Symbol(name)])
     kappa10 = k_1/(V_2primeprime*totalAPC*totalCdk)
     kappa11 = k_3*totalCdk/(V_2primeprime*totalAPC)
-    kappa23 = V_2prime/V_2primeprime
 
-It is the original equation with :math:`1 - \nu_2 - \nu_3` for the free Cdk and
-:math:`\kappa_{23} (1 - \nu_7) + \nu_7` for the rate of degradation.  The whole
-reduced system can be printed with ``reduced`` or typeset with
+It is the original equation, :math:`k_1 - k_2 [\mathrm{Cyclin}] - k_3
+[\mathrm{Cyclin}][\mathrm{Cdk}]`, in the reduced symbols.  The four abbreviations come
+through the reduction as abbreviations of the reduced system, each written in its
+symbols and named with a tilde:
+
+    >>> reduced.definitions
+    {Cdk_tilde: -nu2 - nu3 + 1, k_25_tilde: kappa19*(1 - nu4) + kappa20*nu4, k_wee_tilde: kappa21*nu5 + kappa22*(1 - nu5), k_2_tilde: kappa23*(1 - nu7) + nu7}
+    >>> names[sympy.Symbol('kappa23')]
+    V_2prime/V_2primeprime
+
+The free Cdk is :math:`1 - \nu_2 - \nu_3`, and the rate of degradation is
+:math:`\kappa_{23} (1 - \nu_7) + \nu_7`.  Written out, the equation is
+
+    >>> reduced.expanded().derivative_dict[sympy.Symbol('nu1')]
+    kappa10 + kappa11*nu1*nu2 + kappa11*nu1*nu3 - kappa11*nu1 + kappa23*nu1*nu7 - kappa23*nu1 - nu1*nu7
+
+The whole reduced system can be printed with ``reduced`` or typeset with
 :meth:`~desr.ode_system.ODESystem.to_tex`.
 
 
@@ -218,7 +231,7 @@ Reduction using a different symbol order
 The number of symmetries, and so the number of parameters removed, does not depend on
 the order.  The choice of units does.  Left in desr's default symbol order (alphabetical, sorted as: params, time, dependents), the system reduces to twenty-three parameters as well:
 
-    >>> default = ODESystem.from_tex(tex, sub_defns=True)
+    >>> default = ODESystem.from_tex(tex)
     >>> other = ODETranslator(default, new_indices_start_at=1)
     >>> other.num_scaling_symmetries
     7

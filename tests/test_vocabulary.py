@@ -364,17 +364,20 @@ class TestStoredProvenance(TestCase):
         for auxiliary in reduced.auxiliary_names:
             self.assertIn(auxiliary, substituted.symbols)
 
-    def test_renaming_an_equation_less_parameter_leaves_the_name_alone(self):
+    def test_renaming_an_equation_less_parameter_renames_it_in_place(self):
         '''
-        A known limitation, pinned so it is not mistaken for this work: `subs` detects a
-        renaming only for a symbol that occurs in an expression, so naming a parameter with
-        no equation does nothing.  It used to *delete* it; now it is left as it was, which
-        is at least not lossy.
+        A rename is a rename whether or not the symbol occurs in an expression: x0 is an
+        auxiliary that is a parameter, in no equation, and renaming it gives it the new
+        name in its place, with its record.
         '''
         reduced = self.translator.translate_general(normalise_parameters=False)
         substituted = reduced.subs({'x0': 'w0'})
-        self.assertIn(sympy.Symbol('x0'), substituted.symbols)
-        self.assertNotIn(sympy.Symbol('w0'), substituted.symbols)
+        x0, w0 = sympy.symbols('x0 w0')
+        self.assertNotIn(x0, substituted.symbols)
+        self.assertEqual(substituted.symbols.index(w0), reduced.symbols.index(x0))
+        self.assertIn(w0, substituted.auxiliary_names)
+        self.assertEqual(substituted.named_symbols[w0], reduced.named_symbols[x0])
+        self.assertEqual(substituted.symbol_kinds[w0], reduced.symbol_kinds[x0])
 
 
 class TestAuxiliaryNessIsOrthogonal(TestCase):

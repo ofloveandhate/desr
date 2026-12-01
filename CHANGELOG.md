@@ -131,11 +131,64 @@ each can be turned off.
     those with a dependent.  After column operations it is what lets the
     parameter scheme apply, where a page used to build the permutation by
     hand.
+  - `ODESystem.subs` is one map applied to everything the system holds, all at once,
+    so the order of the pairs does not matter and `{x: y, y: x}` swaps two names.
+    The equations, initial conditions, constraints, same-unit requirements and
+    parameter values are all substituted, and the records of a reduced system
+    follow.  A rename keeps the symbol's place, equation, value and kind, including
+    a dependent that no rate mentions, which used to vanish with its equation, and
+    a parameter, which used to move to the end of the parameter block and change
+    what was normalised.  The independent variable can only be renamed.
+    It refuses: a dependent variable replaced by anything but a new name, since its
+    equation would need the chain rule (reduced systems used to allow this, and got
+    the equations wrong); a parameter made equal to something that moves; a rename
+    onto a name the system keeps, which gave it two symbols of one name; and any
+    number but 0, since a value such as `a = 2` holds in one choice of units and
+    substituting it loses the symmetry that rescales it -- record it with
+    `update_parameter_values` instead.  Merging two parameters whose values differ
+    raises `ConflictingParameterValues`.  `subs_constraints` and
+    `new_symbols_are_parameters` are gone.
+  - A dependent variable given a value in a relation read by `from_tex` or
+    `from_equations` is refused with the form a starting value takes, `x(0) = ...`.
   - `translate` no longer takes `naming_scheme`.  Set it at construction or
     with `set_naming_scheme`, so one reduction cannot be named two ways.
   - A reduced system carries what it needs to describe itself:
     `named_symbols`, `symbol_kinds`, `normalisations`, `auxiliary_names`,
     `forward_monomials` and `original_system`.
+
+### Definitions
+
+  - A system is stated by four kinds of statement: equations; definitions,
+    `name := expression`; constraints among parameters the system has; and values.
+    A definition says what a name stands for.  One in parameters alone gives a
+    parameter (`K_m := (k_m1 + k_2)/k_1`), which has a dimension and can be a unit.
+    One involving a variable gives an abbreviation (the cell cycle's `[Cdk]`): the
+    equations keep it as written, it is not a symbol, and every computation writes it
+    out, so the symmetries are those of the expanded equations.  A definition that does
+    not scale consistently under them is refused, and so is a cycle, by name.
+  - The order of statements does not matter: a name used before it is defined is
+    settled once it is.  `add_definition` adds a definition, and `definitions` and
+    `abbreviations` read them.  `from_tex` reads `:=` and `\coloneqq`, and
+    `from_equations` reads `:=`, alongside initial conditions, values and constraints.
+    `repr` prints a definition as `name := expression`, and `to_tex` as `&:=`.
+    `from_tex(..., sub_defns=True)` is gone: the definitions are kept instead of
+    substituted.
+  - `add_constraint` relates parameters the system already has.  A new name is
+    refused, pointing to `add_definition`, and so are variables and abbreviations.
+  - `subs` naming an expression (`{a_2 + a_12: b_22}`) records the definition, so the
+    system keeps the model's symmetries: two for the linear compartment model, where
+    the lumped model written directly has three.  A definition that a substitution
+    makes refer to itself becomes a constraint.  A defined name may be replaced by what
+    its definition becomes, and by nothing else.  `subs` only substitutes;
+    `expanded()` and `factored()` rewrite the equations.
+  - A reduction carries the definitions through.  A defined parameter's image is
+    defined in the reduced parameters (`kappa2 := kappa1 + 1`).  An abbreviation
+    becomes an abbreviation of the reduced system, written in its symbols and named
+    with the naming scheme's new `definitions` suffix, `_tilde` by default
+    (`Cdk_tilde := 1 - nu2 - nu3`).  Under the parameter scheme the reduced equations
+    are written with them, each checked against the expanded reduction.
+  - `to_tex` typesets a name ending in `_tilde`, `_hat` or `_bar` with that accent:
+    `k_25_tilde` is `\tilde{k}_{25}`.
 
 ### Dimensions
 

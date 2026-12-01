@@ -52,7 +52,7 @@ Add initial conditions
 
 the Michaelis constant
 
-    >>> system.add_constraint('K_m', '(k_2 + k_m1) / k_1')
+    >>> system.add_definition('K_m', '(k_2 + k_m1) / k_1')
 
 Choose a symbol order, with initial conditions at the front so the algorithm will normalise by them.
 
@@ -91,15 +91,12 @@ Do a few substitutions, and we have :cite:`Segel1989` (8a-b).  Note the spelling
 parse it, and its own convention -- which :mod:`desr` follows -- is ``lamda``.  That spelling
 typesets as :math:`\lambda`, so :func:`desr.tex_tools.expr_to_tex` renders it correctly.
 
-    >>> reduced_system.subs({'c0': 'epsilon', 'c1': 'mu', 'c2': 'lamda', 'c3': 'mu-lamda'},
-    ...                    subs_constraints=True,
-    ...                    expand_after=True,
-    ...                    factor_after=True)
+    >>> reduced_system.subs({'c0': 'epsilon', 'c1': 'mu', 'c2': 'lamda', 'c3': 'mu-lamda'}).factored()
     dH/dH = 1
     dy/dH = -lamda*z + mu*z + y*z - y
     dz/dH = -(mu*z + y*z - y)/epsilon
     y(0) = 1
-    parameters: epsilon, lamda, mu
+    parameters: epsilon, mu, lamda
 
 
 
@@ -120,11 +117,11 @@ Add initial conditions
 
 the Michaelis constant
 
-    >>> system.add_constraint('K_m = (k_2 + k_m1) / k_1')
+    >>> system.add_definition('K_m := (k_2 + k_m1) / k_1')
 
 The constant :math:`\epsilon = \frac{e_0}{s_0 + K_m}`, :cite:`murray` (6.18), and :cite:`Segel1989` p. 451
 
-    >>> system.add_constraint('epsilon = e_0 / (s_0 + K_m)')
+    >>> system.add_definition('epsilon := e_0 / (s_0 + K_m)')
 
 Choose a symbol order, with initial conditions at the front so the algorithm will normalise by them.
 
@@ -150,8 +147,8 @@ and translate the system
     dc/dtau = -c*c2 - c*c3 - c*s + c0*s
     ds/dtau = c*c3 + c*s - c0*s
     s(0) = 1
-    c1 == c2 + c3
-    epsilon == c0/(c1 + 1)
+    c1 := c2 + c3
+    epsilon := c0/(c1 + 1)
     parameters: c0, c1, c2, c3, epsilon
 
 :math:`\epsilon` is dimensionless, so the scaling leaves it alone and it comes through
@@ -217,35 +214,25 @@ Making some substitutions leads to :cite:`Segel1989` (21a-d)
 
     >>> reduced_system = translator.translate()
     >>> reduced_system = reduced_system.subs({'c0': 'epsilon * (1 + 1 / sigma)',
-    ...                                          'c2': '1 / (sigma * (kappa + 1))'},subs_constraints=True,
-    ...                    expand_after=True,
-    ...                    factor_after=True)
+    ...                                          'c2': '1 / (sigma * (kappa + 1))'}).factored()
     >>> reduced_system = reduced_system.subs({'c1': 'sigma',
-    ...                          'c3': 'kappa'},
-    ...                         subs_constraints=True,
-    ...                         expand_after=True,
-    ...                         factor_after=True)
+    ...                          'c3': 'kappa'}).factored()
     >>> reduced_system
     dtau/dtau = 1
     dc/dtau = -(c*s*sigma + c - s*sigma - s)/(sigma + 1)
     ds/dtau = epsilon*(c*kappa*s*sigma + c*kappa + c*s*sigma - kappa*s*sigma - kappa*s - s*sigma - s)/((kappa + 1)*(sigma + 1))
     s(0) = 1
-    1/sigma == kappa/(sigma*(kappa + 1)) + 1/(sigma*(kappa + 1))
     parameters: epsilon, kappa, sigma
 
 
 To get :cite:`murray` (6.21), we need to rename some variables
 
-    >>> reduced_system_murray = reduced_system.subs({'c': 'v', 's':'u'},
-    ...                         subs_constraints=True,
-    ...                         expand_after=True,
-    ...                         factor_after=True)
+    >>> reduced_system_murray = reduced_system.subs({'c': 'v', 's':'u'}).factored()
     >>> reduced_system_murray
     dtau/dtau = 1
     dv/dtau = -(sigma*u*v - sigma*u - u + v)/(sigma + 1)
     du/dtau = epsilon*(kappa*sigma*u*v - kappa*sigma*u - kappa*u + kappa*v + sigma*u*v - sigma*u - u)/((kappa + 1)*(sigma + 1))
     u(0) = 1
-    1/sigma == kappa/(sigma*(kappa + 1)) + 1/(sigma*(kappa + 1))
     parameters: epsilon, kappa, sigma
 
 
@@ -271,21 +258,15 @@ and only the clock changes.  The three column operations act on the time column 
     >>> reduced_system = translator_24.translate()
     >>> reduced_system = reduced_system.subs({'c0': 'epsilon * (1 + 1 / sigma)',
     ...                                          'c2': '1 / (sigma * (kappa + 1))'
-    ...                                          },subs_constraints=True,
-    ...                    expand_after=True,
-    ...                    factor_after=True)
+    ...                                          }).factored()
     >>> reduced_system.subs({'c': 'v',
     ...                          'c1': 'sigma',
     ...                          'c3': 'kappa',
-    ...                          's': 'u'},
-    ...                         subs_constraints=True,
-    ...                         expand_after=True,
-    ...                         factor_after=True)
+    ...                          's': 'u'}).factored()
     dtau/dtau = 1
     dv/dtau = -(kappa + 1)*(sigma*u*v - sigma*u - u + v)/epsilon
     du/dtau = kappa*sigma*u*v - kappa*sigma*u - kappa*u + kappa*v + sigma*u*v - sigma*u - u
     u(0) = 1
-    1/sigma == kappa/(sigma*(kappa + 1)) + 1/(sigma*(kappa + 1))
     parameters: epsilon, kappa, sigma
 
 
@@ -312,9 +293,9 @@ Fast transient time scale
 
 Let's first work in the fast transient time scale (:cite:`murray` eqn 6.15).  We have :math:`t_c = \frac{1}{k_1 (s_0 + K_m)}`.  Our time variable is :math:`\tau = \frac{t}{t_c} = k_1 (s_0 + K_m) \, t`.
 
-We can work with the expression :math:`s_0 + K_m` systematically by adding a new parameter :math:`L = s_0 + K_m` via a constraint.
+We can work with the expression :math:`s_0 + K_m` systematically by adding a new parameter :math:`L := s_0 + K_m` via a definition.
 
-    >>> system_l.add_constraint('L', 's_0 + K_m')
+    >>> system_l.add_definition('L', 's_0 + K_m')
 
 Check that if we keep :math:`L` out of the normalising positions -- here :math:`s_0` and :math:`k_1`
 are the two parameters that get normalised -- we have the same reduced system as before
@@ -332,7 +313,7 @@ are the two parameters that get normalised -- we have the same reduced system as
     dc/dt = -c*c3 - c*s + c1*s
     ds/dt = -c*c2 + c*c3 + c*s - c1*s
     s(0) = 1
-    c0 == c3 + 1
+    c0 := c3 + 1
     parameters: c0, c1, c2, c3
 
 Putting :math:`K_m` at the front, we have
@@ -392,18 +373,18 @@ Here's the reduced system at this point:
     dc/dtau = -c*c1*s/c0 - c/c0 + s
     ds/dtau = c*c1*c2*s/c0 + c*c2/c0 - c*c2/(c0*c3) - c2*s
     s(0) = 1
-    c0 == c1 + 1
+    c0 := c1 + 1
     parameters: c0, c1, c2, c3
 
 To get the system in Segel (21a-d), let's do the substitutions into known symbol names
 
-    >>> system_segel = reduced_system.subs({'c0':'sigma+1', 'c1':'sigma', 'c2':'epsilon', 'c3':'kappa+1'},expand_after=True, factor_after=False)
+    >>> system_segel = reduced_system.subs({'c0':'sigma+1', 'c1':'sigma', 'c2':'epsilon', 'c3':'kappa+1'}).expanded()
     >>> system_segel
     dtau/dtau = 1
     dc/dtau = -c*s*sigma/(sigma + 1) - c/(sigma + 1) + s
     ds/dtau = c*epsilon*s*sigma/(sigma + 1) - c*epsilon/(kappa*sigma + kappa + sigma + 1) + c*epsilon/(sigma + 1) - epsilon*s
     s(0) = 1
-    parameters: epsilon, kappa, sigma
+    parameters: sigma, epsilon, kappa
 
 ..
    _Silviana checked these on November 4, 2025, by hand in research notebook 10, page 75.
@@ -421,8 +402,8 @@ Long/slow time scale
 ****************************
 
 This is the second route on this page to :cite:`Segel1989` (23) and (24a-b); the first was
-"After the pre-steady state" above, which reached the same timescale from the :math:`K_m`
-and :math:`\epsilon` constraint system.
+"After the pre-steady state" above, which reached the same timescale from the system
+with :math:`K_m` and :math:`\epsilon` defined.
 
 To get the equations on the long/slow timescale :math:`t_s` from Murray, multiply :math:`\tau = Lk_1t` by the factors
 :math:`\frac{e_0}{L} \frac{k_2}{K_m k_1}\frac{K_m}{L} = \frac{c_2}{c_3c_0}`
@@ -456,7 +437,7 @@ Translate and reduce the system
     dc/dT = -c*c1*c3*s/c2 - c*c3/c2 + c0*c3*s/c2
     ds/dT = c*c1*c3*s + c*c3 - c - c0*c3*s
     s(0) = 1
-    c0 == c1 + 1
+    c0 := c1 + 1
     parameters: c0, c1, c2, c3
 
 These are not the symbols we are looking for 🤖.  Looking at the invariants suggests a path forward.
@@ -489,16 +470,13 @@ Then, the coefficients
 Doing a few substitutions brings in Segel's parameters :math:`\sigma`, :math:`\epsilon` and :math:`\kappa`:
 
     >>> system_murray = reduced_system.subs({'c0':'sigma+1', 'c1':'sigma',
-    ...                         'c2':'epsilon', 'c3':'kappa+1'},
-    ...                         subs_constraints=True,
-    ...                         expand_after=True,
-    ...                         factor_after=True)
+    ...                         'c2':'epsilon', 'c3':'kappa+1'}).factored()
     >>> system_murray
     dT/dT = 1
     dc/dT = -(kappa + 1)*(c*s*sigma + c - s*sigma - s)/epsilon
     ds/dT = c*kappa*s*sigma + c*kappa + c*s*sigma - kappa*s*sigma - kappa*s - s*sigma - s
     s(0) = 1
-    parameters: epsilon, kappa, sigma
+    parameters: sigma, epsilon, kappa
 
 
 The equation for :math:`\frac{dc}{dT}` is exactly the same as Segel (24b), after some minor algebra.

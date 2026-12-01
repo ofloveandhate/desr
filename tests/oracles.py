@@ -16,10 +16,15 @@ def false_equations(system, reduced):
     system gives its rate with respect to the reduced clock.  The original system gives
     the rate of the same monomial directly.  The two must agree.
 
+    Both systems' equations are read with their abbreviations written out: that is the
+    model, and what the reduction reduces.
+
     Returns:
         list of sympy.Symbol: the reduced symbols whose equations fail; empty when the
         reduction is true.
     '''
+    system = system.expanded()
+    reduced = reduced.expanded()
     denotes = reduced.named_symbols
     rates = {symbol: (sympy.Integer(0) if rate is None else rate)
              for symbol, rate in zip(system.symbols, system.derivatives)}

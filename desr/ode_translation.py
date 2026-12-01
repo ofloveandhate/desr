@@ -64,6 +64,10 @@ class ReductionScheme(str, enum.Enum):
 #: be entangled with a dependent variable, as in Hubert & Labahn 6.6 where `t z1^3` is an
 #: invariant -- and the names for them simply go unused.
 #:
+#: ``definitions`` is a suffix rather than a name: an abbreviation of the original system is
+#: stated again in the reduction's units under its own name with the suffix added, so
+#: ``Cdk`` becomes ``Cdk_tilde``, typeset :math:`\tilde{Cdk}`.
+#:
 #: The last key is not a name but a switch.  An invariant that is one of the original
 #: symbols -- a dimensionless parameter, a clock the reduction does not rescale, every
 #: symbol of a system with no scaling symmetry -- keeps that symbol's name, because
@@ -71,11 +75,12 @@ class ReductionScheme(str, enum.Enum):
 #: generated name like any other, so that every symbol of the reduced system is spelled
 #: differently from every symbol of the original.
 NAMING_SCHEME_KEYS = ('parameters', 'independent', 'dependents', 'auxiliaries',
-                      'rename_unchanged_symbols')
+                      'definitions', 'rename_unchanged_symbols')
 
 #: Defaults for the parameter reduction scheme: desr's own nondimensionalisation names.
 PARAMETER_SCHEME_NAMES = {'parameters': 'kappa', 'independent': 'tau', 'dependents': 'nu',
-                          'auxiliaries': 'x', 'rename_unchanged_symbols': False}
+                          'auxiliaries': 'x', 'definitions': '_tilde',
+                          'rename_unchanged_symbols': False}
 
 #: Defaults for the general and dependent-variable schemes: Hubert & Labahn's notation, where
 #: the auxiliaries are :math:`x` and the invariants :math:`y`, so that output can be compared
@@ -84,7 +89,8 @@ PARAMETER_SCHEME_NAMES = {'parameters': 'kappa', 'independent': 'tau', 'dependen
 #: denotes the original one.  Where it does not, the name comes from
 #: :data:`RESCALED_CLOCK_NAME` instead; see :meth:`ODETranslator._clock_name_for`.
 GENERAL_SCHEME_NAMES = {'parameters': 'kappa', 'independent': None, 'dependents': 'y',
-                        'auxiliaries': 'x', 'rename_unchanged_symbols': False}
+                        'auxiliaries': 'x', 'definitions': '_tilde',
+                        'rename_unchanged_symbols': False}
 
 #: What a reduction calls its clock when that clock is a rescaled time rather than the
 #: system's own.  It is the parameter scheme's name for the same thing, which is why
@@ -112,7 +118,7 @@ def _normalise_naming_scheme(naming_scheme):
     >>> _normalise_naming_scheme(('tau', 'nu', 'kappa'))
     Traceback (most recent call last):
         ...
-    ValueError: A naming scheme is a dict, not a tuple.  Write {'independent': 'tau', 'dependents': 'nu', 'parameters': 'kappa'} -- the keys are parameters, independent, dependents, auxiliaries, rename_unchanged_symbols, and any you leave out take their default.
+    ValueError: A naming scheme is a dict, not a tuple.  Write {'independent': 'tau', 'dependents': 'nu', 'parameters': 'kappa'} -- the keys are parameters, independent, dependents, auxiliaries, definitions, rename_unchanged_symbols, and any you leave out take their default.
 
     >>> _normalise_naming_scheme({'independent': 'tau', 'dependents': ['u', 'v']}) == {
     ...     'independent': 'tau', 'dependents': ['u', 'v']}
@@ -124,7 +130,7 @@ def _normalise_naming_scheme(naming_scheme):
     >>> _normalise_naming_scheme({'indep': 'tau'})
     Traceback (most recent call last):
         ...
-    ValueError: Unknown naming scheme key 'indep'.  The keys are parameters, independent, dependents, auxiliaries, rename_unchanged_symbols.
+    ValueError: Unknown naming scheme key 'indep'.  The keys are parameters, independent, dependents, auxiliaries, definitions, rename_unchanged_symbols.
 
     The switch is a switch, and a name given in its place is refused:
 
@@ -152,7 +158,7 @@ def _normalise_naming_scheme(naming_scheme):
             raise ValueError("Unknown naming scheme key {!r}.  The keys are {}.".format(
                 key, ', '.join(NAMING_SCHEME_KEYS)))
 
-    for key in ('parameters', 'auxiliaries'):
+    for key in ('parameters', 'auxiliaries', 'definitions'):
         value = naming_scheme.get(key)
         if value is not None and not isinstance(value, str):
             raise ValueError(
@@ -510,6 +516,11 @@ class ODETranslator(object):
                 'An ODETranslator is built from the system it reduces: '
                 'ODETranslator(system), or ODETranslator(system, scaling_matrix=A) for a '
                 'scaling of your own.  It was given {}.'.format(type(system).__name__))
+        # The reduction works on the system with its abbreviations written out, each
+        # defined parameter held by its definition.  The system as written is kept too, so
+        # the reduced system can state the definitions again in its own symbols.
+        as_written = system
+        system = system._for_reduction()
         symbols = tuple(system.symbols)
         if scaling_matrix is None:
             scaling_matrix = system.maximal_scaling_matrix()
@@ -535,6 +546,7 @@ class ODETranslator(object):
                 'independent variable.'.format(scaling_matrix.cols, len(symbols)))
         self._setup(scaling_matrix, symbols, hermite_multiplier, naming_scheme,
                     new_indices_start_at, system)
+        self._as_written = as_written.copy() if as_written.definitions else None
 
     @classmethod
     def _from_matrix(cls, scaling_matrix, symbols_domain=None, hermite_multiplier=None,
@@ -561,6 +573,9 @@ class ODETranslator(object):
         # the translator to follow is a way to get a confidently wrong answer -- reordering
         # alone re-points every column.  Build the translator last, or build a new one.
         self._system = None if system is None else system.copy()
+        # The system as its author wrote it, when that differs: set by __init__ for a
+        # system with definitions.
+        self._as_written = None
         self._new_indices_start_at = new_indices_start_at
         self.set_naming_scheme(naming_scheme)
 
@@ -2274,6 +2289,109 @@ class ODETranslator(object):
                                       normalise_parameters=normalise_parameters,
                                       rescale_clock=rescale_clock)
 
+    def _with_definitions(self, reduced):
+        '''
+        The reduced system with the original's definitions stated again in its symbols.
+
+        The reduction works on the equations with every abbreviation written out.  Each
+        definition is then stated in the reduced symbols, through :meth:`substitutions`:
+
+        - an abbreviation, under its own name with the naming scheme's ``definitions``
+          suffix -- ``Cdk := totalCdk - MPF - preMPF`` becomes ``Cdk_tilde := 1 - nu2 -
+          nu3`` -- the value of the same quantity in the reduction's units;
+        - a defined parameter, which the parameter scheme carries as a reduced relation,
+          as a definition of the reduced symbol it became, where it became one.
+
+        Under the parameter scheme every symbol is rescaled by a monomial in the
+        parameters, so each reduced equation is the original equation as written, with
+        each symbol and abbreviation replaced by its reduced form, times a monomial in the
+        reduced parameters.  The reduced equations are written that way, with the
+        abbreviations in them, when each agrees with the reduced equation computed from
+        the expanded system; otherwise they stay as computed.
+
+        Args:
+            reduced (ODESystem): A reduced system this translator made.
+
+        Returns:
+            ODESystem: `reduced`, with its definitions; unchanged for a system without any.
+        '''
+        original = self._as_written
+        if original is None or reduced.definitions:
+            return reduced
+        images = self.substitutions()
+
+        suffix = self._resolved_naming_scheme(PARAMETER_SCHEME_NAMES)['definitions']
+        reduced_names = {name: sympy.Symbol('{}{}'.format(name, suffix))
+                         for name in original.abbreviations}
+        clashing = sorted(set(reduced_names.values()) & set(reduced.symbols), key=str)
+        if clashing:
+            raise ValueError(
+                'The reduced name{} {} for {} already {} a symbol of the reduced system.  '
+                "Choose another suffix with the naming scheme's 'definitions'.".format(
+                    '' if len(clashing) == 1 else 's', ', '.join(map(str, clashing)),
+                    'an abbreviation' if len(clashing) == 1 else 'abbreviations',
+                    'names' if len(clashing) == 1 else 'name'))
+        to_reduced = dict(images)
+        to_reduced.update(reduced_names)
+
+        def in_reduced_symbols(expression):
+            return expression.subs(to_reduced, simultaneous=True)
+
+        for name, expression in original.definitions.items():
+            if name in reduced_names:
+                reduced.add_definition(reduced_names[name], in_reduced_symbols(expression))
+                continue
+            # A defined parameter: the parameter scheme carried it as `image == image of
+            # its expression`.  Where its image is one reduced symbol, that is a definition.
+            image, defined_as = in_reduced_symbols(name), in_reduced_symbols(expression)
+            if not isinstance(image, sympy.Symbol) or image in defined_as.free_symbols:
+                continue
+            carried = [constraint for constraint in reduced.constraints
+                       if constraint.lhs == image
+                       and sympy.simplify(constraint.rhs - defined_as) == 0]
+            if carried:
+                reduced._constraints = [constraint for constraint in reduced.constraints
+                                        if constraint not in carried]
+                reduced.add_definition(image, defined_as)
+
+        if self.scheme() == ReductionScheme.PARAMETER and original.abbreviations:
+            self._write_with_abbreviations(reduced, original, to_reduced)
+        return reduced
+
+    def _write_with_abbreviations(self, reduced, original, to_reduced):
+        '''
+        Write the reduced equations with the reduced abbreviations, under the parameter
+        scheme, where each agrees with the equation computed; see :meth:`_with_definitions`.
+
+        A dependent's reduced symbol denotes it times a monomial in the parameters, and
+        the clock denotes the original's times another, so the reduced rate is the original
+        rate, as written, times the ratio of those two monomials, all in reduced symbols.
+        '''
+        denotes = reduced.named_symbols
+        clock_factor = denotes[reduced.independent_variable] / original.independent_variable
+        written_out = reduced._abbreviations_written_out()
+        rewritten = {}
+        for symbol in reduced.dependents:
+            monomial = denotes.get(symbol)
+            if monomial is None:
+                return
+            dependents = [z for z in original.dependents if monomial.has(z)]
+            if len(dependents) != 1:
+                return
+            dependent = dependents[0]
+            factor = (monomial / dependent) / clock_factor
+            if factor.free_symbols & set(original.variables):
+                return
+            candidate = (factor * original.derivative_dict[dependent]).subs(
+                to_reduced, simultaneous=True)
+            computed = reduced.derivative_dict[symbol]
+            if sympy.simplify(candidate.subs(written_out, simultaneous=True) - computed) != 0:
+                return
+            rewritten[symbol] = candidate
+        reduced._derivatives = tuple(rewritten.get(symbol, rate)
+                                     for symbol, rate in zip(reduced.symbols,
+                                                             reduced._derivatives))
+
     def scheme(self):
         '''
         Which reduction :meth:`translate` uses for this translator's system.
@@ -2537,7 +2655,7 @@ class ODETranslator(object):
                                               ReductionScheme.PARAMETER))
 
         self._refuse_name_clashes(system, reduced_system)
-        return reduced_system
+        return self._with_definitions(reduced_system)
 
     def _propagated_parameter_values(self, system, reduced_system, scheme,
                                      include_aux_vars=True):
@@ -2725,7 +2843,7 @@ class ODETranslator(object):
             self._propagated_parameter_values(system, reduced,
                                               ReductionScheme.DEP_VAR))
         self._refuse_name_clashes(system, reduced)
-        return reduced
+        return self._with_definitions(reduced)
 
     def translate_general(self, *, include_aux_vars=True,
                           normalise_parameters=True, rescale_clock=True):
@@ -3006,7 +3124,7 @@ class ODETranslator(object):
                                               ReductionScheme.GENERAL,
                                               include_aux_vars))
         self._refuse_name_clashes(system, reduced)
-        return reduced
+        return self._with_definitions(reduced)
 
     def _reduced_initial_conditions(self, system, named, monomials, kept_auxiliaries,
                                     to_sub):

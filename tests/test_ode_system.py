@@ -374,18 +374,18 @@ class TestCanonicalOrder(TestCase):
         system = ODESystem.from_equations(['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)'])
         self.assertCanonicalOrder(system)
 
-    def test_add_constraint_naming_a_new_parameter(self):
-        ''' The linear compartment example's case: the constraint introduces `a_2`. '''
+    def test_a_definition_introducing_a_new_parameter(self):
+        ''' The linear compartment example's case: the definition introduces `a_2`. '''
         system = ODESystem.from_equations(['dz_1/dt = -a_1*z_1 + a_12*z_2',
                                            'dz_2/dt = -b_22*z_2 + u_2'])
         self.assertCanonicalOrder(system)
-        system.add_constraint('b_22', 'a_2 + a_12')
+        system.add_definition('b_22', 'a_2 + a_12')
         self.assertIn(sympy.Symbol('a_2'), system.parameters)
         self.assertCanonicalOrder(system)
 
-    def test_add_constraint_naming_several_new_parameters(self):
+    def test_a_definition_introducing_several_new_parameters(self):
         system = ODESystem.from_equations(['dx/dt = c_0*x'])
-        system.add_constraint('c_0', 'a*b')
+        system.add_definition('c_0', 'a*b')
         self.assertCanonicalOrder(system)
         for name in ('a', 'b'):
             self.assertIn(sympy.Symbol(name), system.parameters)
@@ -407,7 +407,7 @@ class TestCanonicalOrder(TestCase):
         system = ODESystem.from_equations(['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)'])
         system.reorder_symbols(['c_1', 'c_0', 't', 'y', 'x'])
         self.assertCanonicalOrder(system)
-        system.add_constraint('c_2', 'c_0 + c_1')
+        system.add_definition('c_2', 'c_0 + c_1')
         self.assertEqual(('c_1', 'c_0', 'c_2', 't', 'y', 'x'),
                          tuple(map(str, system.symbols)))
         self.assertCanonicalOrder(system)
@@ -421,7 +421,7 @@ class TestCanonicalOrder(TestCase):
         '''
         system = ODESystem.from_equations(['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)'])
         system.reorder_symbols(['c_0', 't', 'x', 'y', 'c_1'])  # an interleaved order
-        system.add_constraint('c_2', 'c_0 + c_1')
+        system.add_definition('c_2', 'c_0 + c_1')
         self.assertEqual(('c_0', 'c_2', 't', 'x', 'y', 'c_1'),
                          tuple(map(str, system.symbols)))
         self.assertIn(sympy.Symbol('c_2'), system.parameters)
@@ -609,28 +609,28 @@ class TestConstraintCallShapes(TestCase):
         return ODESystem.from_equations(self.EQUATIONS)
 
     def expected(self):
-        c_0, c_1, c_2 = sympy.symbols('c_0 c_1 c_2')
-        return sympy.Eq(c_2, c_0 + c_1)
+        c_0, c_1 = sympy.symbols('c_0 c_1')
+        return sympy.Eq(c_1, 2 * c_0)
 
     def test_two_sides_still_work(self):
         system = self.system()
-        system.add_constraint('c_2', 'c_0 + c_1')
+        system.add_constraint('c_1', '2*c_0')
         self.assertEqual(system.constraints, [self.expected()])
 
     def test_one_string_says_the_same_thing(self):
         system = self.system()
-        system.add_constraint('c_2 = c_0 + c_1')
+        system.add_constraint('c_1 = 2*c_0')
         self.assertEqual(system.constraints, [self.expected()])
 
     def test_a_double_equals_reads_the_same_way(self):
         # Which is how a constraint prints, so retyping what was printed works.
         system = self.system()
-        system.add_constraint('c_2 == c_0 + c_1')
+        system.add_constraint('c_1 == 2*c_0')
         self.assertEqual(system.constraints, [self.expected()])
 
     def test_whitespace_around_the_equals_is_optional(self):
         system = self.system()
-        system.add_constraint('c_2=c_0 + c_1')
+        system.add_constraint('c_1=2*c_0')
         self.assertEqual(system.constraints, [self.expected()])
 
     def test_a_sympy_equality_is_taken_whole(self):
@@ -657,11 +657,11 @@ class TestConstraintCallShapes(TestCase):
         self.assertIn('one side of an equation', str(caught.exception))
 
     def test_the_whole_form_is_checked_like_the_two_sided_one(self):
-        # Same path, so the dependent-variable refusal still applies.
+        # Same path, so the refusal of a variable still applies.
         system = self.system()
         with self.assertRaises(ValueError) as caught:
-            system.add_constraint('c_2 = c_0 + x')
-        self.assertIn('dependent variables', str(caught.exception))
+            system.add_constraint('c_1 = c_0 + x')
+        self.assertIn('involves the variable x', str(caught.exception))
 
 
 class TestParameterValues(TestCase):
@@ -762,17 +762,17 @@ class TestParameterValuesAgainstConstraints(TestCase):
 
     def test_values_consistent_with_a_constraint_are_accepted(self):
         system = self.system()
-        system.add_constraint('c_2 = c_0 + c_1')
+        system.add_definition('c_2 := c_0 + c_1')
         system.update_parameter_values({'c_0': 2, 'c_1': 3, 'c_2': 5})
         self.assertEqual(system.parameter_values[sympy.Symbol('c_2')], sympy.Integer(5))
 
     def test_values_inconsistent_with_a_constraint_are_refused(self):
         system = self.system()
-        system.add_constraint('c_2 = c_0 + c_1')
+        system.add_definition('c_2 := c_0 + c_1')
         with self.assertRaises(ConflictingParameterValues) as caught:
             system.update_parameter_values({'c_0': 2, 'c_1': 3, 'c_2': 6})
         message = str(caught.exception)
-        self.assertIn('c_2 == c_0 + c_1', message)
+        self.assertIn('c_2 := c_0 + c_1', message)
         self.assertIn('6 == 5', message)
 
     def test_a_constraint_inconsistent_with_standing_values_is_refused(self):
@@ -791,19 +791,19 @@ class TestParameterValuesAgainstConstraints(TestCase):
     def test_a_partly_valued_constraint_says_nothing_yet(self):
         # c_2 has no value, so the constraint can still be satisfied by choosing one.
         system = self.system()
-        system.add_constraint('c_2 = c_0 + c_1')
+        system.add_definition('c_2 := c_0 + c_1')
         system.update_parameter_values({'c_0': 2, 'c_1': 3})
         self.assertNotIn(sympy.Symbol('c_2'), system.parameter_values)
 
     def test_floats_agree_within_the_shared_tolerance(self):
         system = self.system()
-        system.add_constraint('c_2 = c_0 + c_1')
+        system.add_definition('c_2 := c_0 + c_1')
         system.update_parameter_values({'c_0': 1.0, 'c_1': 2.0,
                                         'c_2': 3.0 + CONSISTENCY_TOLERANCE / 10})
 
     def test_floats_further_apart_than_the_tolerance_are_refused(self):
         system = self.system()
-        system.add_constraint('c_2 = c_0 + c_1')
+        system.add_definition('c_2 := c_0 + c_1')
         with self.assertRaises(ConflictingParameterValues):
             system.update_parameter_values({'c_0': 1.0, 'c_1': 2.0,
                                             'c_2': 3.0 + CONSISTENCY_TOLERANCE * 100})
@@ -834,6 +834,7 @@ class TestCopyCarriesEverything(TestCase):
                                            'dy/dt = c_1*(1-x)*(1-y)'])
         system.update_initial_conditions({'x': 'x_0'})
         system.add_constraint('c_0', 'c_1*2')
+        system.add_definition('w := x + y')
         system.update_parameter_values({'c_1': 3})
         system.require_same_unit({sympy.Symbol('x'): sympy.Symbol('y')})
         # Populated, not merely present: comparing two empty dicts passes while
@@ -936,19 +937,26 @@ class TestParameterValuesSurviveTheSystem(TestCase):
         self.assertEqual(renamed.parameter_values,
                          {sympy.Symbol('d_0'): sympy.Integer(2)})
 
-    def test_substituting_a_parameter_to_its_known_value_is_fine(self):
+    def test_substituting_a_number_is_refused_even_the_known_value(self):
+        # A value holds in one choice of units, so substituting it fixes that choice:
+        # dx/dt = c_0*x*y loses the symmetry that rescales c_0.  The value is recorded,
+        # and the symbol kept, by update_parameter_values.
         system = self.system()
         system.update_parameter_values({'c_0': 2})
-        substituted = system.subs({'c_0': '2'})
-        self.assertEqual(substituted.parameter_values, {})
+        for number in ('2', '7', '1'):
+            with self.subTest(number=number):
+                with self.assertRaises(ValueError) as caught:
+                    system.subs({'c_0': number})
+                self.assertIn('update_parameter_values', str(caught.exception))
 
-    def test_substituting_a_parameter_to_a_different_number_is_refused(self):
-        # Two statements about the same quantity.  Dropping either one quietly is how a
+    def test_substituting_zero_against_a_known_nonzero_value_is_refused(self):
+        # 0 may be substituted, since no rescaling changes it; but c_0 = 2 and c_0 -> 0
+        # are two statements about one quantity, and dropping either quietly is how a
         # wrong number reaches a paper.
         system = self.system()
         system.update_parameter_values({'c_0': 2})
         with self.assertRaises(ConflictingParameterValues) as caught:
-            system.subs({'c_0': '7'})
+            system.subs({'c_0': '0'})
         self.assertIn('c_0', str(caught.exception))
 
 
@@ -1748,11 +1756,11 @@ class TestADimensionallyConsistentChangeOfVariables(TestCase):
         self.assertEqual(ODESystem.from_tex(self.AS_WRITTEN).maximal_scaling_matrix(),
                          system.maximal_scaling_matrix())
 
-    def test_so_does_carrying_the_constraint(self):
-        # Letting desr make the substitution keeps the relation, so the count holds
-        # even though the system now has a symbol more.
+    def test_so_does_carrying_the_definition(self):
+        # Keeping what c stands for keeps the count, even though the system now has a
+        # symbol more.
         system = ODESystem.from_tex(self.AS_WRITTEN)
-        system.add_constraint('c', 'a+b')
+        system.add_definition('c', 'a+b')
         self.assertEqual(1, self.count(system))
         self.assertEqual(len(ODESystem.from_tex(self.AS_WRITTEN).symbols) + 1,
                          len(system.symbols))
@@ -2190,8 +2198,8 @@ class TestConstructionEqualityAndSmallMethods(TestCase):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
         k_1, k = sympy.symbols('k_1 k')
         plain = system.subs({k_1: 2 * k})
-        self.assertEqual(plain, system.subs({k_1: 2 * k}, expand_before=True))
-        self.assertEqual(plain, system.subs({k_1: 2 * k}, expand_after=False))
+        self.assertEqual(plain, system.expanded().subs({k_1: 2 * k}))
+        self.assertEqual(plain, plain.expanded())
 
 
 class TestWhatASystemPrintsAndFactors(TestCase):
@@ -2209,7 +2217,7 @@ class TestWhatASystemPrintsAndFactors(TestCase):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
         k_1, k = sympy.symbols('k_1 k')
         self.assertEqual(system.subs({k_1: 2 * k}),
-                         system.subs({k_1: 2 * k}, factor_after=True))
+                         system.subs({k_1: 2 * k}).factored())
 
 
 class TestTheShortWays(TestCase):
@@ -2355,7 +2363,7 @@ class TestTheTwoCompartmentModel(TestCase):
 
     def test_the_relation_or_the_same_unit_gives_two_symmetries_back(self):
         related = ODESystem.from_tex(self.LUMPED)
-        related.add_constraint(lhs='b_22', rhs='a_2 + a_12')
+        related.add_definition('b_22', 'a_2 + a_12')
         related.reorder_symbols(self.ORDER_RELATED)
         same_unit = ODESystem.from_tex(self.LUMPED)
         same_unit.require_same_unit({'b_22': 'a_12'})
