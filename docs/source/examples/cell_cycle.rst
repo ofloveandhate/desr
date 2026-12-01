@@ -194,16 +194,29 @@ species:
 The equation of the reduced system for cyclin:
 
     >>> reduced.derivative_dict[sympy.Symbol('nu1')]
-    kappa10 + kappa11*nu1*nu2 + kappa11*nu1*nu3 - kappa11*nu1 + kappa23*nu1*nu7 - kappa23*nu1 - nu1*nu7
-    >>> for name in ('kappa10', 'kappa11', 'kappa23'):
+    -Cdk_tilde*kappa11*nu1 - k_2_tilde*nu1 + kappa10
+    >>> for name in ('kappa10', 'kappa11'):
     ...     print(name, '=', names[sympy.Symbol(name)])
     kappa10 = k_1/(V_2primeprime*totalAPC*totalCdk)
     kappa11 = k_3*totalCdk/(V_2primeprime*totalAPC)
-    kappa23 = V_2prime/V_2primeprime
 
-It is the original equation with :math:`1 - \nu_2 - \nu_3` for the free Cdk and
-:math:`\kappa_{23} (1 - \nu_7) + \nu_7` for the rate of degradation.  The whole
-reduced system can be printed with ``reduced`` or typeset with
+It is the original equation, :math:`k_1 - k_2 [\mathrm{Cyclin}] - k_3
+[\mathrm{Cyclin}][\mathrm{Cdk}]`, in the reduced symbols.  The four abbreviations come
+through the reduction as abbreviations of the reduced system, each written in its
+symbols and named with a tilde:
+
+    >>> reduced.definitions
+    {Cdk_tilde: -nu2 - nu3 + 1, k_25_tilde: kappa19*(1 - nu4) + kappa20*nu4, k_wee_tilde: kappa21*nu5 + kappa22*(1 - nu5), k_2_tilde: kappa23*(1 - nu7) + nu7}
+    >>> names[sympy.Symbol('kappa23')]
+    V_2prime/V_2primeprime
+
+The free Cdk is :math:`1 - \nu_2 - \nu_3`, and the rate of degradation is
+:math:`\kappa_{23} (1 - \nu_7) + \nu_7`.  Written out, the equation is
+
+    >>> reduced.expanded().derivative_dict[sympy.Symbol('nu1')]
+    kappa10 + kappa11*nu1*nu2 + kappa11*nu1*nu3 - kappa11*nu1 + kappa23*nu1*nu7 - kappa23*nu1 - nu1*nu7
+
+The whole reduced system can be printed with ``reduced`` or typeset with
 :meth:`~desr.ode_system.ODESystem.to_tex`.
 
 

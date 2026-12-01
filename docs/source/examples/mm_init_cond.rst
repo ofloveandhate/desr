@@ -123,7 +123,7 @@ Just for curiosity, here's what we get if we translate the system at this point:
     ds/dt = c*kappa2 + c*s - kappa0*s
     c(0) = kappa4
     s(0) = 1
-    kappa3 == kappa1 + kappa2
+    kappa3 := kappa1 + kappa2
     parameters: kappa0, kappa1, kappa2, kappa3, kappa4
     parameter values: kappa4 = 0
 
@@ -180,7 +180,7 @@ Once we're done manipulating the multiplier, we finally translate.
     dv/dtau = -kappa1*v/kappa0 - kappa2*v/kappa0 - u*v/kappa0 + u/kappa0
     u(0) = 1
     v(0) = kappa4/kappa0
-    kappa3 == kappa1 + kappa2
+    kappa3 := kappa1 + kappa2
     parameters: kappa0, kappa1, kappa2, kappa3, kappa4
     parameter values: kappa4 = 0
 

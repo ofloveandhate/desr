@@ -147,13 +147,14 @@ stands for.  The sum is then part of the system again, and the units it implies 
     dtau/dtau = 1
     dnu0/dtau = -kappa0*nu0 + kappa1*nu1
     dnu1/dtau = -kappa2*nu1 + 1
-    kappa2 == kappa1 + 1
+    kappa2 := kappa1 + 1
     parameters: kappa0, kappa1, kappa2
 
 Two symmetries, one unit of material.  The units are those of the model as written,
 :math:`1/a_2` for time and :math:`u_2/a_2` for material.  The reduced system has three
-parameters and a relation among them, which is the constraint written in the reduced
-symbols; two of the three are free, as in the model as written.
+parameters, and the definition of :math:`b_{22}` comes through as the definition of
+:math:`\kappa_2`, written in the reduced symbols; two of the three are free, as in the
+model as written.
 
 If you don't want to keep the relation itself, then merely saying that the two have the same unit is
 enough:

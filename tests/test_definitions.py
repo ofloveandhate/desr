@@ -181,6 +181,150 @@ class TestStatedOnce(TestCase):
         self.assertIn(':=', str(caught.exception))
 
 
+class TestTheReductionStatesTheDefinitions(TestCase):
+    '''
+    A reduction states each definition again in its own symbols, and under the parameter
+    scheme writes the reduced equations with the reduced abbreviations.
+    '''
+
+    SYSTEM = ['dx/dt = k*a - c*x*w', 'dy/dt = c*x*w - d*y', 'w := e - x - y']
+    BY_HAND = ['dx/dt = k*a - c*x*(e - x - y)', 'dy/dt = c*x*(e - x - y) - d*y']
+
+    def reduction(self, lines=None, naming_scheme=None):
+        system = ODESystem.from_equations(lines or self.SYSTEM)
+        translator = ODETranslator(system, naming_scheme=naming_scheme)
+        return system, translator, translator.translate()
+
+    def test_the_oracle_this_is_the_parameter_scheme(self):
+        _, translator, _ = self.reduction()
+        self.assertEqual(translator.scheme().name, 'PARAMETER')
+
+    def test_an_abbreviation_is_stated_in_the_reduction_s_units(self):
+        # Written back in the original symbols, the reduced abbreviation is the original
+        # one divided by a monomial in the parameters: the same quantity in other units.
+        system, _, reduced = self.reduction()
+        w_tilde = sympy.Symbol('w_tilde')
+        self.assertIn(w_tilde, reduced.definitions)
+        back = reduced.definitions[w_tilde].subs(reduced.named_symbols, simultaneous=True)
+        unit = sympy.simplify(system.definitions[sympy.Symbol('w')] / back)
+        self.assertFalse(unit.free_symbols & set(system.variables))
+        self.assertNotEqual(unit, 0)
+
+    def test_the_equations_are_written_with_it_and_are_the_ones_by_hand(self):
+        _, _, reduced = self.reduction()
+        by_hand = ODETranslator(ODESystem.from_equations(self.BY_HAND)).translate()
+        self.assertTrue(any(rate.has(sympy.Symbol('w_tilde'))
+                            for rate in reduced.derivatives if rate is not None))
+        self.assertTrue(same_equations(reduced, by_hand))
+
+    def test_the_suffix_is_the_naming_scheme_s(self):
+        _, _, reduced = self.reduction(naming_scheme={'definitions': '_hat'})
+        self.assertIn(sympy.Symbol('w_hat'), reduced.definitions)
+
+    def test_a_defined_parameter_becomes_a_reduced_definition(self):
+        # dx/dt = (a + b) x + b with c := a + b: the parameter scheme carried this as the
+        # relation kappa1 == kappa0 + 1, and it is a definition of kappa1.
+        system = ODESystem.from_equations(['dx/dt = (a + b)*x + b', 'c := a + b'])
+        reduced = ODETranslator(system).translate()
+        self.assertEqual(reduced.constraints, [])
+        (name, expression), = reduced.definitions.items()
+        back = (name - expression).subs(reduced.named_symbols, simultaneous=True)
+        self.assertEqual(sympy.simplify(back.subs(sympy.Symbol('c'), sympy.sympify('a + b'))),
+                         0)
+
+    def test_under_the_general_scheme_the_definitions_are_stated_and_the_equations_true(self):
+        from oracles import false_equations
+        lines = ['dx/dt = x*w/t', 'dy/dt = y/t', 'w := x/y']
+        system, translator, reduced = self.reduction(lines)
+        self.assertNotEqual(translator.scheme().name, 'PARAMETER')
+        self.assertTrue(reduced.definitions)
+        self.assertEqual([], false_equations(system, reduced))
+
+
+class TestADefinitionTurnedRound(TestCase):
+    '''
+    Substituting for a symbol a defined parameter is written in, in terms of the defined
+    parameter, makes that parameter the one the other is written in: the definition is
+    then a relation among parameters, a constraint, or nothing if it has become true.
+    '''
+
+    def system(self):
+        system = ODESystem.from_equations(['dx/dt = -a*x + b*x', 'dy/dt = s*y'])
+        system.add_definition('e := a/(b + 1)')
+        return system
+
+    def test_it_becomes_a_constraint(self):
+        turned = self.system().subs({'a': 'e*(s + 1)'})
+        e, s, b = sympy.symbols('e s b')
+        self.assertEqual(turned.definitions, {})
+        self.assertEqual(len(turned.constraints), 1)
+        (relation,) = turned.constraints
+        self.assertEqual(sympy.simplify(relation.lhs - relation.rhs - (e - e * (s + 1) / (b + 1))),
+                         0)
+
+    def test_it_goes_when_it_has_become_true(self):
+        turned = self.system().subs({'a': 'e*(b + 1)'})
+        self.assertEqual(turned.definitions, {})
+        self.assertEqual(turned.constraints, [])
+
+
+class TestAConstraintThatAlwaysHolds(TestCase):
+    '''
+    A relation that holds whatever its symbols are says nothing about the model, so it
+    narrows no symmetry and is not kept, whether it is stated so or a substitution makes
+    it so.  The check is algebraic: k/(s(k + 1)) + 1/(s(k + 1)) is 1/s, though sympy does
+    not see it on construction.
+    '''
+
+    def system(self):
+        return ODESystem.from_equations(['dx/dt = -a*x + b*x'])
+
+    def test_a_substitution_that_makes_a_constraint_hold_drops_it(self):
+        system = self.system()
+        system.add_constraint('a = b')
+        made_true = system.subs({'a': 'k/(s*(k + 1)) + 1/(s*(k + 1))', 'b': '1/s'})
+        self.assertEqual(made_true.constraints, [])
+
+    def test_the_oracle_can_fail(self):
+        system = self.system()
+        system.add_constraint('a = b')
+        still_says_something = system.subs({'a': 'k/(s*(k + 1))', 'b': '1/s'})
+        self.assertEqual(len(still_says_something.constraints), 1)
+
+    def test_a_constraint_stated_as_an_identity_is_not_kept(self):
+        for lhs, rhs in [('a', 'a'), ('a*(b + 1)', 'a*b + a')]:
+            with self.subTest(constraint='{} = {}'.format(lhs, rhs)):
+                system = self.system()
+                system.add_constraint(lhs, rhs)
+                self.assertEqual(system.constraints, [])
+                self.assertEqual(ODETranslator(system).num_scaling_symmetries,
+                                 ODETranslator(self.system()).num_scaling_symmetries)
+
+    def test_a_constraint_that_never_holds_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'never holds'):
+            self.system().add_constraint('a', 'a + 1')
+
+
+class TestReplacingADefinedName(TestCase):
+    '''A defined name may be replaced by what its definition becomes, and nothing else.'''
+
+    def system(self):
+        system = ODESystem.from_equations(['dx/dt = -c0*x + c1*x'])
+        system.add_definition('c0 := c1 + 1')
+        return system
+
+    def test_by_what_its_definition_becomes(self):
+        replaced = self.system().subs({'c0': 'sigma + 1', 'c1': 'sigma'})
+        x, sigma = sympy.symbols('x sigma')
+        self.assertEqual(replaced.definitions, {})
+        self.assertEqual(sympy.expand(replaced.derivative_dict[x]), sympy.expand(-x))
+
+    def test_by_anything_else_is_refused(self):
+        with self.assertRaises(ValueError) as caught:
+            self.system().subs({'c0': 'sigma + 2', 'c1': 'sigma'})
+        self.assertIn('contradict', str(caught.exception))
+
+
 class TestConstraints(TestCase):
 
     def system(self):

@@ -120,7 +120,7 @@ still related, and the definition is carried through the reduction:
     >>> translator.translate()
     dtau/dtau = 1
     dx/dtau = kappa0*x + kappa0 + x
-    kappa1 == kappa0 + 1
+    kappa1 := kappa0 + 1
     parameters: kappa0, kappa1
 
 The four side by side

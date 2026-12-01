@@ -147,8 +147,8 @@ and translate the system
     dc/dtau = -c*c2 - c*c3 - c*s + c0*s
     ds/dtau = c*c3 + c*s - c0*s
     s(0) = 1
-    c1 == c2 + c3
-    epsilon == c0/(c1 + 1)
+    c1 := c2 + c3
+    epsilon := c0/(c1 + 1)
     parameters: c0, c1, c2, c3, epsilon
 
 :math:`\epsilon` is dimensionless, so the scaling leaves it alone and it comes through
@@ -222,7 +222,6 @@ Making some substitutions leads to :cite:`Segel1989` (21a-d)
     dc/dtau = -(c*s*sigma + c - s*sigma - s)/(sigma + 1)
     ds/dtau = epsilon*(c*kappa*s*sigma + c*kappa + c*s*sigma - kappa*s*sigma - kappa*s - s*sigma - s)/((kappa + 1)*(sigma + 1))
     s(0) = 1
-    1/sigma == kappa/(sigma*(kappa + 1)) + 1/(sigma*(kappa + 1))
     parameters: epsilon, kappa, sigma
 
 
@@ -234,7 +233,6 @@ To get :cite:`murray` (6.21), we need to rename some variables
     dv/dtau = -(sigma*u*v - sigma*u - u + v)/(sigma + 1)
     du/dtau = epsilon*(kappa*sigma*u*v - kappa*sigma*u - kappa*u + kappa*v + sigma*u*v - sigma*u - u)/((kappa + 1)*(sigma + 1))
     u(0) = 1
-    1/sigma == kappa/(sigma*(kappa + 1)) + 1/(sigma*(kappa + 1))
     parameters: epsilon, kappa, sigma
 
 
@@ -269,7 +267,6 @@ and only the clock changes.  The three column operations act on the time column 
     dv/dtau = -(kappa + 1)*(sigma*u*v - sigma*u - u + v)/epsilon
     du/dtau = kappa*sigma*u*v - kappa*sigma*u - kappa*u + kappa*v + sigma*u*v - sigma*u - u
     u(0) = 1
-    1/sigma == kappa/(sigma*(kappa + 1)) + 1/(sigma*(kappa + 1))
     parameters: epsilon, kappa, sigma
 
 
@@ -296,7 +293,7 @@ Fast transient time scale
 
 Let's first work in the fast transient time scale (:cite:`murray` eqn 6.15).  We have :math:`t_c = \frac{1}{k_1 (s_0 + K_m)}`.  Our time variable is :math:`\tau = \frac{t}{t_c} = k_1 (s_0 + K_m) \, t`.
 
-We can work with the expression :math:`s_0 + K_m` systematically by adding a new parameter :math:`L = s_0 + K_m` via a constraint.
+We can work with the expression :math:`s_0 + K_m` systematically by adding a new parameter :math:`L := s_0 + K_m` via a definition.
 
     >>> system_l.add_definition('L', 's_0 + K_m')
 
@@ -316,7 +313,7 @@ are the two parameters that get normalised -- we have the same reduced system as
     dc/dt = -c*c3 - c*s + c1*s
     ds/dt = -c*c2 + c*c3 + c*s - c1*s
     s(0) = 1
-    c0 == c3 + 1
+    c0 := c3 + 1
     parameters: c0, c1, c2, c3
 
 Putting :math:`K_m` at the front, we have
@@ -376,7 +373,7 @@ Here's the reduced system at this point:
     dc/dtau = -c*c1*s/c0 - c/c0 + s
     ds/dtau = c*c1*c2*s/c0 + c*c2/c0 - c*c2/(c0*c3) - c2*s
     s(0) = 1
-    c0 == c1 + 1
+    c0 := c1 + 1
     parameters: c0, c1, c2, c3
 
 To get the system in Segel (21a-d), let's do the substitutions into known symbol names
@@ -405,8 +402,8 @@ Long/slow time scale
 ****************************
 
 This is the second route on this page to :cite:`Segel1989` (23) and (24a-b); the first was
-"After the pre-steady state" above, which reached the same timescale from the :math:`K_m`
-and :math:`\epsilon` constraint system.
+"After the pre-steady state" above, which reached the same timescale from the system
+with :math:`K_m` and :math:`\epsilon` defined.
 
 To get the equations on the long/slow timescale :math:`t_s` from Murray, multiply :math:`\tau = Lk_1t` by the factors
 :math:`\frac{e_0}{L} \frac{k_2}{K_m k_1}\frac{K_m}{L} = \frac{c_2}{c_3c_0}`
@@ -440,7 +437,7 @@ Translate and reduce the system
     dc/dT = -c*c1*c3*s/c2 - c*c3/c2 + c0*c3*s/c2
     ds/dT = c*c1*c3*s + c*c3 - c - c0*c3*s
     s(0) = 1
-    c0 == c1 + 1
+    c0 := c1 + 1
     parameters: c0, c1, c2, c3
 
 These are not the symbols we are looking for 🤖.  Looking at the invariants suggests a path forward.

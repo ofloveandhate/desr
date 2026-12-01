@@ -64,7 +64,7 @@ Stores a system of ODEs as parallel tuples of `symbols` and `derivatives`. The i
 - `exponent_matrix()` — build the exponent (power) matrix used by the scaling algorithm
 - `maximal_scaling_matrix()` — compute the scaling matrix `A` from the system
 - `reorder_symbols(order)` — the symbol order affects which parameters get normalised out
-- `update_initial_conditions(...)`, `add_constraint(lhs, rhs)` — enrich the system before reduction
+- `update_initial_conditions(...)`, `add_definition('name := expr')`, `add_constraint(lhs, rhs)` — enrich the system before reduction
 
 **`desr/ode_translation.py` — `ODETranslator`**
 The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, columns = variables) and its column Hermite normal form multiplier `V`. Key methods:
@@ -108,6 +108,22 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   `non_constant_variables` were removed in 2.0 without aliases.
 - `repr` lists only variables that have equations, then names the parameters on a
   `parameters:` line. `to_tex` omits parameters entirely.
+- **The four kinds of statement.** A system is stated by *equations*; *definitions*,
+  `name := expression`, a named subexpression; *constraints*, relations among
+  parameters the system already has, which narrow the symmetries; and *values*,
+  numbers tracked for a symbol.  A definition in parameters alone gives a *defined
+  parameter*: a symbol, with a column, that can be a unit.  A definition involving a
+  variable gives an *abbreviation*: not a symbol, but notation the equations keep as
+  written.  There is no third kind.  Every computation works from the expanded system
+  (`_for_reduction()`, `_expressions`), so the symmetries are those of the equations
+  with every abbreviation written out, and a definition that does not scale
+  consistently under them is refused.  `add_constraint` refuses a new name and points
+  to `add_definition`; a new name on a `=` line of `from_tex` or `from_equations` is
+  refused the same way.  `subs` turns an introduced name (`{a_2 + a_12: b_22}`) into a
+  definition rather than forgetting what it stood for.  A reduction carries the
+  definitions through: reduced abbreviations are named with the naming scheme's
+  `definitions` suffix (`_tilde`), and under the parameter scheme the reduced equations
+  are folded back into them, each fold checked against the expanded reduction.
 - **pytest is the primary test mechanism**, in the top-level `tests/`. Doctests are
   documentation and a backstop: they are string comparison, which is how `rational_section()`
   once printed its result and returned `None` with its doctest passing. Behaviour shown in
@@ -130,7 +146,8 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   model desr has never seen is as right as the library is. Keep it that way: if a figure
   needs a quantity, the library should be the one to work it out.
 - The naming scheme controls output variable names. It is a **dict** over the keys
-  `parameters`, `independent`, `dependents` and `auxiliaries`; all are optional, and one left
+  `parameters`, `independent`, `dependents`, `auxiliaries` and `definitions` (the
+  suffix on a reduced abbreviation's name, `_tilde` by default); all are optional, and one left
   out takes the default for whichever reduction scheme runs — `desr`'s own `tau`/`nu`/`kappa`
   for the parameter scheme, Hubert & Labahn's `x` and `y` for the general and
   dependent-variable schemes, which also keep the system's own clock unless `independent` says

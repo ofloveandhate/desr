@@ -517,7 +517,21 @@ k_2 &:= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textr
         ratio = reduced_symbol('V_2prime/V_2primeprime')
         expected = (synthesis - (ratio * (1 - apc) + apc) * cyclin
                     - binding * cyclin * (1 - mpf - pre))
-        self.assertEqual(0, sympy.expand(reduced.derivative_dict[cyclin] - expected))
+        self.assertEqual(0, sympy.expand(reduced.expanded().derivative_dict[cyclin] - expected))
+
+    def test_the_reduced_equations_are_written_with_the_abbreviations(self):
+        # As the paper writes them: the reduced Cyclin equation uses Cdk_tilde and
+        # k_2_tilde, which stand for the free Cdk and the degradation rate in the
+        # reduction's units.
+        _, _, reduced = self.reduction()
+        denotes = {image: symbol for symbol, image in reduced.named_symbols.items()}
+        cyclin = denotes[sympy.sympify('Cyclin/totalCdk')]
+        rate = reduced.derivative_dict[cyclin]
+        for name in ('Cdk_tilde', 'k_2_tilde'):
+            with self.subTest(name=name):
+                self.assertTrue(rate.has(sympy.Symbol(name)))
+        self.assertEqual(set(map(str, reduced.abbreviations)),
+                         {'Cdk_tilde', 'k_25_tilde', 'k_wee_tilde', 'k_2_tilde'})
 
     def test_the_default_order_removes_as_many_parameters_with_other_units(self):
         from desr import ODETranslator

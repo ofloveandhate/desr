@@ -1551,27 +1551,30 @@ class TestMurraySixTwenty(TestCase):
         self.assertEqual(named['c1'], sympify_expression('k_2/(k_1*s0)'))  # lambda
         self.assertEqual(named['c3'], sympify_expression('Km/s0'))       # K
 
-    def test_the_renaming_leaves_no_constraint(self):
-        # K == lambda + (K - lambda) is a tautology and must disappear.  A constraint
-        # surviving the substitution means the names do not match the monomials, which is
-        # how the example's error announced itself.
+    def test_the_renaming_leaves_no_definition(self):
+        # Km's definition reduces to c3 := c1 + c2.  Under Murray's names it reads
+        # K := L + (K - L), a tautology, and disappears.  A definition surviving the
+        # substitution means the names do not match the monomials, which is how the
+        # example's error announced itself.
         self.murrays_groups()
         reduced = self.translator.translate()
-        self.assertEqual(len(reduced.constraints), 1)
+        self.assertEqual(len(reduced.definitions), 1)
+        self.assertEqual(reduced.constraints, [])
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
             ['epsilon', 'L', 'K - L', 'K'])))
+        self.assertEqual(renamed.definitions, {})
         self.assertEqual(renamed.constraints, [])
         self.assertEqual(set(map(str, renamed.parameters)), {'K', 'L', 'epsilon'})
 
-    def test_the_wrong_mapping_leaves_a_false_constraint(self):
-        # The error as it stood, pinned so the tell is on record.
+    def test_the_wrong_mapping_leaves_a_definition(self):
+        # The error as it stood, pinned so the tell is on record: epsilon := K.
         self.murrays_groups()
         reduced = self.translator.translate()
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
             ['K', 'K - L', 'L', 'epsilon'])))
-        self.assertNotEqual(renamed.constraints, [])
+        self.assertNotEqual(renamed.definitions, {})
 
     def test_the_equations_are_murrays(self):
         self.murrays_groups()

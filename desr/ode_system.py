@@ -82,6 +82,26 @@ def _as_definition_sides(definition, method):
     return sides[0], sides[1]
 
 
+def _holds_identically(relation):
+    '''
+    Whether a relation holds whatever its symbols are, so that stating it says nothing.
+
+    Sympy settles some on construction (``Eq(a, a)`` is ``True``) but not all:
+    ``k/(s*(k + 1)) + 1/(s*(k + 1)) == 1/s`` needs simplifying to be seen.
+
+    Args:
+        relation: A :class:`sympy.Eq`, or the boolean sympy made of one.
+
+    Returns:
+        bool
+    '''
+    if relation == sympy.true:
+        return True
+    if relation == sympy.false:
+        return False
+    return sympy.simplify(relation.lhs - relation.rhs) == 0
+
+
 def _terms_scaling_differently(expression, symbols, scaling_matrix):
     '''
     Two terms of an expression that a scaling moves by different factors, if there are.
@@ -1649,7 +1669,8 @@ class ODESystem(object):
         A constraint narrows the model -- the parameters are not independent -- so it narrows
         the scaling symmetries to those that keep it true.  It introduces no name; to name an
         expression, write a definition with :meth:`add_definition`.  A relation involving a
-        variable is a statement about trajectories, which a constraint cannot make.
+        variable is a statement about trajectories, which a constraint cannot make.  A
+        relation that holds whatever the parameters are says nothing, and is not kept.
 
         Args:
             lhs: The left hand side of the constraint, or -- with `rhs` left out -- the
@@ -1726,9 +1747,17 @@ class ODESystem(object):
                                  'is' if len(unknown) == 1 else 'are',
                                  'a symbol' if len(unknown) == 1 else 'symbols', lhs, rhs))
 
+        # A relation that always holds says nothing about the model, and narrows no
+        # symmetry, so it is not kept; one that never holds cannot be.
+        constraint = sympy.Eq(lhs, rhs)
+        if constraint == sympy.false:
+            raise ValueError('{} = {} never holds, so it cannot be a constraint.'.format(
+                lhs, rhs))
+        if _holds_identically(constraint):
+            return
+
         # A constraint and the parameter values must agree, and the check is the same one
         # whichever of them arrives second.
-        constraint = sympy.Eq(lhs, rhs)
         self._check_values_against_relations(self._parameter_values, [constraint])
         self._constraints.append(constraint)
 
@@ -2109,28 +2138,52 @@ class ODESystem(object):
         # a new name for an expression is a new definition, of the expression as the rest of
         # this substitution leaves it.
         names = set(self.symbols) | set(self._definitions)
+        # A defined name the substitution replaces, by what its definition becomes, has
+        # nothing left to define.
         definitions = {renames.get(name, name): substituted(expression)
-                       for name, expression in self._definitions.items()}
+                       for name, expression in self._definitions.items()
+                       if name not in mapping or name in renames}
         symbol_replacements = {old: new for old, new in mapping.items()
                                if isinstance(old, sympy.Symbol)}
         for old, new in mapping.items():
             if _is_introduction(old, new, names):
                 definitions[new] = old.subs(symbol_replacements, simultaneous=True)
+        # A definition the substitution makes say `name := name` says nothing, as a
+        # constraint made true does not: it goes, and the name is an ordinary symbol.
+        definitions = {name: expression for name, expression in definitions.items()
+                       if sympy.simplify(expression - name) != 0}
+        # One it makes mention its own name has been turned round: `epsilon := c0/(c1 + 1)`
+        # with c0 -> epsilon*(c1 + 1) makes epsilon the parameter c0 was written in.  It is
+        # then a relation among the parameters, a constraint, and not a definition.
+        constraints = []
+        turned_round = [name for name, expression in definitions.items()
+                        if name in expression.free_symbols]
+        for name in turned_round:
+            if name not in symbols:
+                raise ValueError(
+                    'The substitution writes {} in terms of itself, and {} stands for '
+                    'something that moves, so the relation cannot be kept as a '
+                    'constraint.'.format(name, name))
+            relation = sympy.Eq(name, definitions.pop(name))
+            if relation == sympy.false:
+                raise ValueError('The substitution makes the definition of {} false.'.format(
+                    name))
+            if relation != sympy.true:
+                constraints.append(relation)
 
         # An initial condition belongs to a dependent, which a substitution can only
         # rename, and its value is an expression like any other.
         initial_conditions = {renames.get(variable, variable): substituted(value)
                               for variable, value in self.initial_conditions.items()}
 
-        constraints = []
+        # After any a turned-round definition became, above.
         for constraint in self.constraints:
             result = substituted(constraint)
-            if result == sympy.true:
-                continue
             if result == sympy.false:
                 raise ValueError('The substitution makes the constraint {} false.'.format(
                     constraint))
-            constraints.append(result)
+            if not _holds_identically(result):
+                constraints.append(result)
 
         # A same-unit requirement is keyed by a symbol, so its key can be renamed but not
         # rewritten.
@@ -2332,9 +2385,16 @@ class ODESystem(object):
                 # A new name for an expression: a definition, recorded by `subs`.
                 continue
             if lhs in defined and not is_symbol_pair:
-                refuse(lhs, rhs, '{} is defined as {}, and replacing it would contradict '
-                       'that.  A defined name can be renamed, or its definition '
-                       'changed.'.format(lhs, self._definitions[lhs]))
+                # Replacing a defined name agrees with its definition when it is replaced
+                # by what the definition becomes under the same substitution:
+                # c0 := c1 + 1 with {c0: sigma + 1, c1: sigma}.  Anything else contradicts it.
+                becomes = self._definitions[lhs].subs(mapping, simultaneous=True)
+                if sympy.simplify(rhs - becomes) != 0:
+                    refuse(lhs, rhs, '{} is defined as {}, which this substitution makes {}, '
+                           'so replacing it by {} would contradict its definition.  A '
+                           'defined name can be renamed, or replaced by what its definition '
+                           'becomes.'.format(lhs, self._definitions[lhs], becomes, rhs))
+                continue
 
             if clock in lhs_symbols:
                 if not (lhs == clock and is_symbol_pair):
