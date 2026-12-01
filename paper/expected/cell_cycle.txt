@@ -1,25 +1,33 @@
 dt/dt = 1
-dAPC/dt = -APC*IEP*k_c/(-APC + K_c + totalAPC) - APC*PPase*k_d/(APC + K_d) + IEP*k_c*totalAPC/(-APC + K_c + totalAPC)
-dCdc25P/dt = -Cdc25P*MPF*k_a/(-Cdc25P + K_a + totalCdc25) - Cdc25P*PPase*k_b/(Cdc25P + K_b) + MPF*k_a*totalCdc25/(-Cdc25P + K_a + totalCdc25)
-dCyclin/dt = APC*Cyclin*V_2prime - APC*Cyclin*V_2primeprime + Cyclin*MPF*k_3 - Cyclin*V_2prime*totalAPC + Cyclin*k_3*preMPF - Cyclin*k_3*totalCdk + k_1
-dIEP/dt = -IEP*MPF*k_g/(-IEP + K_g + totalIE) - IEP*PPase*k_h/(IEP + K_h) + MPF*k_g*totalIE/(-IEP + K_g + totalIE)
-dMPF/dt = APC*MPF*V_2prime - APC*MPF*V_2primeprime - Cdc25P*V_25prime*preMPF + Cdc25P*V_25primeprime*preMPF - Cyclin*MPF*k_3 - Cyclin*k_3*preMPF + Cyclin*k_3*totalCdk - MPF*V_2prime*totalAPC - MPF*V_weeprime*Wee1P + MPF*V_weeprimeprime*Wee1P - MPF*V_weeprimeprime*totalWee1 + V_25prime*preMPF*totalCdc25
-dWee1P/dt = -MPF*Wee1P*k_e/(K_e - Wee1P + totalWee1) + MPF*k_e*totalWee1/(K_e - Wee1P + totalWee1) - PPase*Wee1P*k_f/(K_f + Wee1P)
-dpreMPF/dt = APC*V_2prime*preMPF - APC*V_2primeprime*preMPF + Cdc25P*V_25prime*preMPF - Cdc25P*V_25primeprime*preMPF + MPF*V_weeprime*Wee1P - MPF*V_weeprimeprime*Wee1P + MPF*V_weeprimeprime*totalWee1 - V_25prime*preMPF*totalCdc25 - V_2prime*preMPF*totalAPC
-parameters: K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, PPase, k_1, k_3, k_a, k_b, k_c, k_d, k_e, k_f, k_g, k_h, totalAPC, totalCdc25, totalIE, totalWee1, V_25prime, V_25primeprime, V_2prime, V_2primeprime, V_weeprime, V_weeprimeprime, totalCdk
+dAPC/dt = -APC*PPase*k_d/(APC + K_d) + IEP*k_c*(-APC + totalAPC)/(-APC + K_c + totalAPC)
+dCdc25P/dt = -Cdc25P*PPase*k_b/(Cdc25P + K_b) + MPF*k_a*(-Cdc25P + totalCdc25)/(-Cdc25P + K_a + totalCdc25)
+dCyclin/dt = -Cdk*Cyclin*k_3 - Cyclin*k_2 + k_1
+dIEP/dt = -IEP*PPase*k_h/(IEP + K_h) + MPF*k_g*(-IEP + totalIE)/(-IEP + K_g + totalIE)
+dMPF/dt = Cdk*Cyclin*k_3 - MPF*k_2 - MPF*k_wee + k_25*preMPF
+dWee1P/dt = MPF*k_e*(-Wee1P + totalWee1)/(K_e - Wee1P + totalWee1) - PPase*Wee1P*k_f/(K_f + Wee1P)
+dpreMPF/dt = MPF*k_wee - k_2*preMPF - k_25*preMPF
+Cdk := -MPF - preMPF + totalCdk
+k_25 := Cdc25P*V_25primeprime + V_25prime*(-Cdc25P + totalCdc25)
+k_wee := V_weeprime*Wee1P + V_weeprimeprime*(-Wee1P + totalWee1)
+k_2 := APC*V_2primeprime + V_2prime*(-APC + totalAPC)
+parameters: K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, PPase, k_1, k_3, k_a, k_b, k_c, k_d, k_e, k_f, k_g, k_h, totalAPC, totalCdc25, totalIE, totalWee1, totalCdk, V_25prime, V_25primeprime, V_weeprime, V_weeprimeprime, V_2prime, V_2primeprime
 
 
 ---------
 
 system in the chosen symbol order:
 dt/dt = 1
-dCyclin/dt = APC*Cyclin*V_2prime - APC*Cyclin*V_2primeprime + Cyclin*MPF*k_3 - Cyclin*V_2prime*totalAPC + Cyclin*k_3*preMPF - Cyclin*k_3*totalCdk + k_1
-dMPF/dt = APC*MPF*V_2prime - APC*MPF*V_2primeprime - Cdc25P*V_25prime*preMPF + Cdc25P*V_25primeprime*preMPF - Cyclin*MPF*k_3 - Cyclin*k_3*preMPF + Cyclin*k_3*totalCdk - MPF*V_2prime*totalAPC - MPF*V_weeprime*Wee1P + MPF*V_weeprimeprime*Wee1P - MPF*V_weeprimeprime*totalWee1 + V_25prime*preMPF*totalCdc25
-dpreMPF/dt = APC*V_2prime*preMPF - APC*V_2primeprime*preMPF + Cdc25P*V_25prime*preMPF - Cdc25P*V_25primeprime*preMPF + MPF*V_weeprime*Wee1P - MPF*V_weeprimeprime*Wee1P + MPF*V_weeprimeprime*totalWee1 - V_25prime*preMPF*totalCdc25 - V_2prime*preMPF*totalAPC
-dCdc25P/dt = -Cdc25P*MPF*k_a/(-Cdc25P + K_a + totalCdc25) - Cdc25P*PPase*k_b/(Cdc25P + K_b) + MPF*k_a*totalCdc25/(-Cdc25P + K_a + totalCdc25)
-dWee1P/dt = -MPF*Wee1P*k_e/(K_e - Wee1P + totalWee1) + MPF*k_e*totalWee1/(K_e - Wee1P + totalWee1) - PPase*Wee1P*k_f/(K_f + Wee1P)
-dIEP/dt = -IEP*MPF*k_g/(-IEP + K_g + totalIE) - IEP*PPase*k_h/(IEP + K_h) + MPF*k_g*totalIE/(-IEP + K_g + totalIE)
-dAPC/dt = -APC*IEP*k_c/(-APC + K_c + totalAPC) - APC*PPase*k_d/(APC + K_d) + IEP*k_c*totalAPC/(-APC + K_c + totalAPC)
+dCyclin/dt = -Cdk*Cyclin*k_3 - Cyclin*k_2 + k_1
+dMPF/dt = Cdk*Cyclin*k_3 - MPF*k_2 - MPF*k_wee + k_25*preMPF
+dpreMPF/dt = MPF*k_wee - k_2*preMPF - k_25*preMPF
+dCdc25P/dt = -Cdc25P*PPase*k_b/(Cdc25P + K_b) + MPF*k_a*(-Cdc25P + totalCdc25)/(-Cdc25P + K_a + totalCdc25)
+dWee1P/dt = MPF*k_e*(-Wee1P + totalWee1)/(K_e - Wee1P + totalWee1) - PPase*Wee1P*k_f/(K_f + Wee1P)
+dIEP/dt = -IEP*PPase*k_h/(IEP + K_h) + MPF*k_g*(-IEP + totalIE)/(-IEP + K_g + totalIE)
+dAPC/dt = -APC*PPase*k_d/(APC + K_d) + IEP*k_c*(-APC + totalAPC)/(-APC + K_c + totalAPC)
+Cdk := -MPF - preMPF + totalCdk
+k_25 := Cdc25P*V_25primeprime + V_25prime*(-Cdc25P + totalCdc25)
+k_wee := V_weeprime*Wee1P + V_weeprimeprime*(-Wee1P + totalWee1)
+k_2 := APC*V_2primeprime + V_2prime*(-APC + totalAPC)
 parameters: totalWee1, totalCdk, totalAPC, totalIE, totalCdc25, V_2primeprime, k_h, PPase, K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, k_1, k_3, k_a, k_b, k_c, k_d, k_e, k_f, k_g, V_25prime, V_25primeprime, V_weeprime, V_weeprimeprime, V_2prime
 
 system.symbols=(totalWee1, totalCdk, totalAPC, totalIE, totalCdc25, V_2primeprime, k_h, PPase, K_a, K_b, K_c, K_d, K_e, K_f, K_g, K_h, k_1, k_3, k_a, k_b, k_c, k_d, k_e, k_f, k_g, V_25prime, V_25primeprime, V_weeprime, V_weeprimeprime, V_2prime, t, Cyclin, MPF, preMPF, Cdc25P, Wee1P, IEP, APC)
@@ -89,13 +97,17 @@ substitutions: {totalWee1: 1, totalCdk: 1, totalAPC: 1, totalIE: 1, totalCdc25: 
 
 Reduced system:
 \frac{d\tau}{d\tau} &= 1 \\
-\frac{d\nu_{1}}{d\tau} &= \kappa_{10} + \nu_{1} \left(\kappa_{11} \left(\nu_{2} + \nu_{3} - 1\right) + \kappa_{23} \left(\nu_{7} - 1\right) - \nu_{7}\right) \\
-\frac{d\nu_{2}}{d\tau} &= \kappa_{11} \nu_{1} \left(- \nu_{2} - \nu_{3} + 1\right) + \nu_{2} \left(- \kappa_{21} \nu_{5} + \kappa_{22} \left(\nu_{5} - 1\right) + \kappa_{23} \left(\nu_{7} - 1\right) - \nu_{7}\right) + \nu_{3} \left(\kappa_{19} \left(1 - \nu_{4}\right) + \kappa_{20} \nu_{4}\right) \\
-\frac{d\nu_{3}}{d\tau} &= \nu_{2} \left(\kappa_{21} \nu_{5} + \kappa_{22} \left(1 - \nu_{5}\right)\right) + \nu_{3} \left(\kappa_{19} \left(\nu_{4} - 1\right) - \kappa_{20} \nu_{4} + \kappa_{23} \left(\nu_{7} - 1\right) - \nu_{7}\right) \\
-\frac{d\nu_{4}}{d\tau} &= - \frac{\kappa_{1} \kappa_{13} \nu_{4}}{\kappa_{3} + \nu_{4}} + \kappa_{12} \nu_{2} \left(- \frac{\nu_{4}}{\kappa_{2} - \nu_{4} + 1} + \frac{1}{\kappa_{2} - \nu_{4} + 1}\right) \\
-\frac{d\nu_{5}}{d\tau} &= - \frac{\kappa_{1} \kappa_{17} \nu_{5}}{\kappa_{7} + \nu_{5}} + \kappa_{16} \nu_{2} \left(- \frac{\nu_{5}}{\kappa_{6} - \nu_{5} + 1} + \frac{1}{\kappa_{6} - \nu_{5} + 1}\right) \\
-\frac{d\nu_{6}}{d\tau} &= - \frac{\kappa_{1} \nu_{6}}{\kappa_{9} + \nu_{6}} + \kappa_{18} \nu_{2} \left(- \frac{\nu_{6}}{\kappa_{8} - \nu_{6} + 1} + \frac{1}{\kappa_{8} - \nu_{6} + 1}\right) \\
-\frac{d\nu_{7}}{d\tau} &= - \frac{\kappa_{1} \kappa_{15} \nu_{7}}{\kappa_{5} + \nu_{7}} + \kappa_{14} \nu_{6} \left(- \frac{\nu_{7}}{\kappa_{4} - \nu_{7} + 1} + \frac{1}{\kappa_{4} - \nu_{7} + 1}\right)
+\frac{d\nu_{1}}{d\tau} &= \kappa_{10} + \nu_{1} \left(- \tilde{Cdk} \kappa_{11} - \tilde{k}_{2}\right) \\
+\frac{d\nu_{2}}{d\tau} &= \tilde{Cdk} \kappa_{11} \nu_{1} + \tilde{k}_{25} \nu_{3} + \nu_{2} \left(- \tilde{k}_{2} - \tilde{k}_{wee}\right) \\
+\frac{d\nu_{3}}{d\tau} &= \tilde{k}_{wee} \nu_{2} + \nu_{3} \left(- \tilde{k}_{25} - \tilde{k}_{2}\right) \\
+\frac{d\nu_{4}}{d\tau} &= - \frac{\kappa_{1} \kappa_{13} \nu_{4}}{\kappa_{3} + \nu_{4}} + \frac{\kappa_{12} \nu_{2} \left(1 - \nu_{4}\right)}{\kappa_{2} - \nu_{4} + 1} \\
+\frac{d\nu_{5}}{d\tau} &= - \frac{\kappa_{1} \kappa_{17} \nu_{5}}{\kappa_{7} + \nu_{5}} + \frac{\kappa_{16} \nu_{2} \left(1 - \nu_{5}\right)}{\kappa_{6} - \nu_{5} + 1} \\
+\frac{d\nu_{6}}{d\tau} &= - \frac{\kappa_{1} \nu_{6}}{\kappa_{9} + \nu_{6}} + \frac{\kappa_{18} \nu_{2} \left(1 - \nu_{6}\right)}{\kappa_{8} - \nu_{6} + 1} \\
+\frac{d\nu_{7}}{d\tau} &= - \frac{\kappa_{1} \kappa_{15} \nu_{7}}{\kappa_{5} + \nu_{7}} + \frac{\kappa_{14} \nu_{6} \left(1 - \nu_{7}\right)}{\kappa_{4} - \nu_{7} + 1} \\
+\tilde{Cdk} &:= - \nu_{2} - \nu_{3} + 1 \\
+\tilde{k}_{25} &:= \kappa_{19} \left(1 - \nu_{4}\right) + \kappa_{20} \nu_{4} \\
+\tilde{k}_{wee} &:= \kappa_{21} \nu_{5} + \kappa_{22} \left(1 - \nu_{5}\right) \\
+\tilde{k}_{2} &:= \kappa_{23} \left(1 - \nu_{7}\right) + \nu_{7}
 system_translated.symbols=(kappa1, kappa10, kappa11, kappa12, kappa13, kappa14, kappa15, kappa16, kappa17, kappa18, kappa19, kappa2, kappa20, kappa21, kappa22, kappa23, kappa3, kappa4, kappa5, kappa6, kappa7, kappa8, kappa9, tau, nu1, nu2, nu3, nu4, nu5, nu6, nu7)
 system_translated.parameters=(kappa1, kappa10, kappa11, kappa12, kappa13, kappa14, kappa15, kappa16, kappa17, kappa18, kappa19, kappa2, kappa20, kappa21, kappa22, kappa23, kappa3, kappa4, kappa5, kappa6, kappa7, kappa8, kappa9)
 23  parameters

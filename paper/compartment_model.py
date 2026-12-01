@@ -100,7 +100,7 @@ r'''
 system_c = ODESystem.from_tex(tex_c)
 # system_c.add_constraint(lhs='w_1',rhs='z_1')
 # desr cannot have constraints on non-constant variables, so commented out
-system_c.add_constraint(lhs='b_22',rhs='a_2 + a_12')
+system_c.add_definition('b_22', 'a_2 + a_12')
 system_c.reorder_symbols(['a_2', 'u_2', 'a_1', 'a_12', 'b_22', 't', 'z_1', 'z_2'])
 
 

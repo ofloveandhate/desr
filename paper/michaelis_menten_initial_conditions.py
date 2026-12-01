@@ -28,7 +28,7 @@ def the_system():
     system = ODESystem.from_tex(
         '''\frac{ds}{dt} &= - k_1 e_0 s + k_1 c s + k_{-1} c \\\\
              \frac{dc}{dt} &= k_1 e_0 s - k_1 c s - k_{-1} c - k_2 c''')
-    system.add_constraint('Km', '(k_m1 + k_2) / k_1')
+    system.add_definition('Km', '(k_m1 + k_2) / k_1')
     system.update_initial_conditions(['s(0) = s0', 'c(0) = 0'])
     system.reorder_symbols(SYMBOL_ORDER)
     return system
@@ -149,17 +149,20 @@ def michaelis_menten_two_variable(verbose=True):
         #
         # Murray has no name for the last one, because he sets it to zero.  `gamma` here.
         #
-        # The check is the constraint.  `kappa3 == kappa1 + kappa2` has to become
-        # `K == L + (K - L)`, a tautology, and so disappear.  If a constraint survives the
-        # substitution, the mapping is wrong -- which is how this was caught: it used to
-        # leave the false `epsilon == K` behind.
+        # The check is the definition.  `kappa3 := kappa1 + kappa2` says what the reduced
+        # Michaelis constant is, and `subs` replaces a defined name only by what its
+        # definition becomes: here K, since L + (K - L) is K, and the definition, having
+        # said all it has to say, goes.  A mapping that does not match the monomials is
+        # refused -- which is how one was caught: it used to leave the false
+        # `epsilon == K` behind.
         to_sub = dict(zip(translator.invariant_names(),
                           ['epsilon', 'L', 'K - L', 'K', 'gamma']))
         print('substituting Murray\'s names:', to_sub)
-        reduced_system = reduced_system.subs(to_sub, subs_constraints=True)
-        assert not reduced_system.constraints, (
-            'a constraint survived the renaming, so the names do not match the monomials: '
-            '{}'.format(reduced_system.constraints))
+        # Expanded, the equations are Murray's (6.21) term for term.
+        reduced_system = reduced_system.subs(to_sub).expanded()
+        assert not reduced_system.definitions and not reduced_system.constraints, (
+            'a relation survived the renaming, so the names do not match the monomials: '
+            '{} {}'.format(reduced_system.definitions, reduced_system.constraints))
 
         print('after subbing into canonical names from Murray')
         print(reduced_system)#.to_tex()
@@ -176,7 +179,7 @@ def michaelis_menten_two_variable(verbose=True):
         # `c(0) = 0`.
         print('\nSubstituting the initial complex, which is known to be zero')
         print('-----------------------------------------------------------')
-        reduced_system = reduced_system.subs({'gamma': 0})
+        reduced_system = reduced_system.subs({'gamma': 0}).expanded()
         print(reduced_system)
         assert set(map(str, reduced_system.parameters)) == {'K', 'L', 'epsilon'}, (
             'expected Murray (6.20) three groups, got {}'.format(

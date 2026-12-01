@@ -16,7 +16,7 @@ dc/dt = -c*k_1*s - c*k_2 - c*k_m1 + e_0*k_1*s
 ds/dt = c*k_1*s + c*k_m1 - e_0*k_1*s
 c(0) = c_0
 s(0) = s0
-Km == (k_2 + k_m1)/k_1
+Km := (k_2 + k_m1)/k_1
 parameters: s0, e_0, k_1, k_2, k_m1, Km, c_0
 parameter values: c_0 = 0
 Symbol order:  (s0, e_0, k_1, k_2, k_m1, Km, c_0, t, c, s)
@@ -53,7 +53,7 @@ du/dtau = -kappa0*u + kappa2*v + u*v
 dv/dtau = kappa0*u - kappa1*v - kappa2*v - u*v
 u(0) = 1
 v(0) = kappa4
-kappa3 == kappa1 + kappa2
+kappa3 := kappa1 + kappa2
 parameters: kappa0, kappa1, kappa2, kappa3, kappa4
 parameter values: kappa4 = 0
 Changing invariants by column operations on the Hermite multiplier
@@ -88,7 +88,7 @@ du/dtau = kappa2*v + u*v - u
 dv/dtau = -kappa1*v/kappa0 - kappa2*v/kappa0 - u*v/kappa0 + u/kappa0
 u(0) = 1
 v(0) = kappa4/kappa0
-kappa3 == kappa1 + kappa2
+kappa3 := kappa1 + kappa2
 parameters: kappa0, kappa1, kappa2, kappa3, kappa4
 parameter values: kappa4 = 0
 the initial conditions, as values: {u: 1, v: 0}
@@ -99,7 +99,7 @@ du/dtau = K*v - L*v + u*v - u
 dv/dtau = -K*v/epsilon - u*v/epsilon + u/epsilon
 u(0) = 1
 v(0) = gamma/epsilon
-parameters: K, L, epsilon, gamma
+parameters: epsilon, L, K, gamma
 parameter values: gamma = 0
 the initial conditions, as values: {u: 1, v: 0}
 
@@ -110,4 +110,4 @@ du/dtau = K*v - L*v + u*v - u
 dv/dtau = -K*v/epsilon - u*v/epsilon + u/epsilon
 u(0) = 1
 v(0) = 0
-parameters: K, L, epsilon
+parameters: epsilon, L, K

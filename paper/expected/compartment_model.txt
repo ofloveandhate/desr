@@ -60,7 +60,7 @@ original symbols: (a_2, u_2, a_1, a_12, b_22, t, z_1, z_2)
 original system: dt/dt = 1
 dz_1/dt = -a_1*z_1 + a_12*z_2
 dz_2/dt = -b_22*z_2 + u_2
-b_22 == a_12 + a_2
+b_22 := a_12 + a_2
 parameters: a_2, u_2, a_1, a_12, b_22
 
 Scaling matrix:
@@ -77,5 +77,5 @@ Reduced system:
 dtau/dtau = 1
 dnu0/dtau = -kappa0*nu0 + kappa1*nu1
 dnu1/dtau = -kappa2*nu1 + 1
-kappa2 == kappa1 + 1
+kappa2 := kappa1 + 1
 parameters: kappa0, kappa1, kappa2

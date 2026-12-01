@@ -25,23 +25,21 @@ system_tex = \
 \frac{d}{dt}\textrm{[Wee1P]} &= \frac{k_e \textrm{[MPF]}\left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right)}{K_e + \textrm{[total Wee1]} - \textrm{[Wee1P]}} - \frac{k_f \textrm{[PPase]} \textrm{[Wee1P]}}{K_f + \textrm{[Wee1P]}} \\
 \frac{d}{dt}\textrm{[IEP]} &= \frac{k_g \textrm{[MPF]}\left( \textrm{[total IE]} - \textrm{[IEP]} \right)}{K_g + \textrm{[total IE]} - \textrm{[IEP]}} - \frac{k_h \textrm{[PPase]} \textrm{[IEP]}}{K_h + \textrm{[IEP]}} \\
 \frac{d}{dt}\textrm{[APC]} &= \frac{k_c \textrm{[IEP]}\left( \textrm{[total APC]} - \textrm{[APC]} \right)}{K_c + \textrm{[total APC]} - \textrm{[APC]}} - \frac{k_d \textrm{[PPase]} \textrm{[APC]}}{K_d + \textrm{[APC]}} \\
-\textrm{[Cdk]} &= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
-k_{25} &= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
-k_{\textrm{wee}} &= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
-k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}'''
+\textrm{[Cdk]} &:= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
+k_{25} &:= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
+k_{\textrm{wee}} &:= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
+k_2 &:= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}'''
 
 
-# The tex above is the paper's, unaltered.  `from_tex` sorts out which lines are equations
-# of the system and which are definitions -- the last four give Cdk, k_25, k_wee and k_2 in
-# terms of species that move -- and `sub_defns` asks for those to be substituted away.
-# The primes in V_{25}' and V_{25}'' are parts of names here, not derivatives, which is
-# `from_tex`'s default reading.
-system = ODESystem.from_tex(system_tex, sub_defns=True)
+# The tex above is the paper's, with the last four lines written as definitions, `:=`:
+# they give Cdk, k_25, k_wee and k_2 in terms of species that move, so the four names are
+# abbreviations.  The equations keep them as written, and every computation writes them
+# out, so the symmetries are those of the model.  The primes in V_{25}' and V_{25}'' are
+# parts of names here, not derivatives, which is `from_tex`'s default reading.
+system = ODESystem.from_tex(system_tex)
 
 print(system)
 # silviana has faith in this code, up to this point.  she manually checked the ODEs in `system`, and they match what's in the 2007 paper.
-# (that check was made on the system before the definitions were substituted in; to see
-#  that form again, pass only the seven derivative lines to from_tex.)
 
 
 # The order of the variables decides which parameters the reduction uses as units: the
@@ -56,8 +54,8 @@ print(system)
 # The other twenty-three follow in the order the paper lists them, which is the order
 # their reduced counterparts are numbered in: kappa_1 goes with PPase, kappa_23 with V_2'.
 #
-# Cdk, k_2, k_25 and k_wee are not here: they are the four definitions, and have been
-# substituted away.  APC* is not here either: it was a typo in the paper for APC, as its
+# Cdk, k_2, k_25 and k_wee are not here: they are the four abbreviations, which are not
+# symbols.  APC* is not here either: it was a typo in the paper for APC, as its
 # Table 1 shows.
 used_as_units = (
     'totalWee1',
