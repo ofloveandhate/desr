@@ -131,6 +131,28 @@ each can be turned off.
     those with a dependent.  After column operations it is what lets the
     parameter scheme apply, where a page used to build the permutation by
     hand.
+  - `ODESystem.subs` is one map applied to everything the system holds, all at once,
+    so the order of the pairs does not matter and `{x: y, y: x}` swaps two names.
+    The equations, initial conditions, constraints, same-unit requirements and
+    parameter values are all substituted, and the records of a reduced system
+    follow.  A rename keeps the symbol's place, equation, value and kind, including
+    a dependent that no rate mentions, which used to vanish with its equation, and
+    a parameter, which used to move to the end of the parameter block and change
+    what was normalised.  The independent variable can only be renamed.
+    It refuses: a dependent variable replaced by anything but a new name, since its
+    equation would need the chain rule (reduced systems used to allow this, and got
+    the equations wrong); a constant made equal to something that moves; a rename
+    onto a name the system keeps, which gave it two symbols of one name; and any
+    number but 0, since a value such as `a = 2` holds in one choice of units and
+    substituting it loses the symmetry that rescales it -- record it with
+    `update_parameter_values` instead.  Merging two parameters whose values differ
+    raises `ConflictingParameterValues`.  `subs_constraints` and
+    `new_symbols_are_parameters` are gone.
+  - `from_tex(..., sub_defns=True)` eliminates the definitions before the system is
+    built, so a defined symbol is never filed as a parameter.  A line that mentions a
+    defined symbol is a definition too, a chain of definitions is resolved through
+    one another, and a cycle is refused by name.  A dependent variable given a value
+    in a relation is refused with the form a starting value takes, `x(0) = ...`.
   - `translate` no longer takes `naming_scheme`.  Set it at construction or
     with `set_naming_scheme`, so one reduction cannot be named two ways.
   - A reduced system carries what it needs to describe itself:

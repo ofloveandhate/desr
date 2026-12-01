@@ -92,14 +92,13 @@ parse it, and its own convention -- which :mod:`desr` follows -- is ``lamda``.  
 typesets as :math:`\lambda`, so :func:`desr.tex_tools.expr_to_tex` renders it correctly.
 
     >>> reduced_system.subs({'c0': 'epsilon', 'c1': 'mu', 'c2': 'lamda', 'c3': 'mu-lamda'},
-    ...                    subs_constraints=True,
     ...                    expand_after=True,
     ...                    factor_after=True)
     dH/dH = 1
     dy/dH = -lamda*z + mu*z + y*z - y
     dz/dH = -(mu*z + y*z - y)/epsilon
     y(0) = 1
-    parameters: epsilon, lamda, mu
+    parameters: epsilon, mu, lamda
 
 
 
@@ -217,12 +216,11 @@ Making some substitutions leads to :cite:`Segel1989` (21a-d)
 
     >>> reduced_system = translator.translate()
     >>> reduced_system = reduced_system.subs({'c0': 'epsilon * (1 + 1 / sigma)',
-    ...                                          'c2': '1 / (sigma * (kappa + 1))'},subs_constraints=True,
+    ...                                          'c2': '1 / (sigma * (kappa + 1))'},
     ...                    expand_after=True,
     ...                    factor_after=True)
     >>> reduced_system = reduced_system.subs({'c1': 'sigma',
     ...                          'c3': 'kappa'},
-    ...                         subs_constraints=True,
     ...                         expand_after=True,
     ...                         factor_after=True)
     >>> reduced_system
@@ -237,7 +235,6 @@ Making some substitutions leads to :cite:`Segel1989` (21a-d)
 To get :cite:`murray` (6.21), we need to rename some variables
 
     >>> reduced_system_murray = reduced_system.subs({'c': 'v', 's':'u'},
-    ...                         subs_constraints=True,
     ...                         expand_after=True,
     ...                         factor_after=True)
     >>> reduced_system_murray
@@ -271,14 +268,13 @@ and only the clock changes.  The three column operations act on the time column 
     >>> reduced_system = translator_24.translate()
     >>> reduced_system = reduced_system.subs({'c0': 'epsilon * (1 + 1 / sigma)',
     ...                                          'c2': '1 / (sigma * (kappa + 1))'
-    ...                                          },subs_constraints=True,
+    ...                                          },
     ...                    expand_after=True,
     ...                    factor_after=True)
     >>> reduced_system.subs({'c': 'v',
     ...                          'c1': 'sigma',
     ...                          'c3': 'kappa',
     ...                          's': 'u'},
-    ...                         subs_constraints=True,
     ...                         expand_after=True,
     ...                         factor_after=True)
     dtau/dtau = 1
@@ -403,7 +399,7 @@ To get the system in Segel (21a-d), let's do the substitutions into known symbol
     dc/dtau = -c*s*sigma/(sigma + 1) - c/(sigma + 1) + s
     ds/dtau = c*epsilon*s*sigma/(sigma + 1) - c*epsilon/(kappa*sigma + kappa + sigma + 1) + c*epsilon/(sigma + 1) - epsilon*s
     s(0) = 1
-    parameters: epsilon, kappa, sigma
+    parameters: sigma, epsilon, kappa
 
 ..
    _Silviana checked these on November 4, 2025, by hand in research notebook 10, page 75.
@@ -490,7 +486,6 @@ Doing a few substitutions brings in Segel's parameters :math:`\sigma`, :math:`\e
 
     >>> system_murray = reduced_system.subs({'c0':'sigma+1', 'c1':'sigma',
     ...                         'c2':'epsilon', 'c3':'kappa+1'},
-    ...                         subs_constraints=True,
     ...                         expand_after=True,
     ...                         factor_after=True)
     >>> system_murray
@@ -498,7 +493,7 @@ Doing a few substitutions brings in Segel's parameters :math:`\sigma`, :math:`\e
     dc/dT = -(kappa + 1)*(c*s*sigma + c - s*sigma - s)/epsilon
     ds/dT = c*kappa*s*sigma + c*kappa + c*s*sigma - kappa*s*sigma - kappa*s - s*sigma - s
     s(0) = 1
-    parameters: epsilon, kappa, sigma
+    parameters: sigma, epsilon, kappa
 
 
 The equation for :math:`\frac{dc}{dT}` is exactly the same as Segel (24b), after some minor algebra.
