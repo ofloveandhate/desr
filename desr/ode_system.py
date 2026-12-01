@@ -1700,7 +1700,7 @@ class ODESystem(object):
           dependent variable, and its equation would have to change by the chain rule,
           which a substitution into right-hand sides does not do;
         - an expression that brings a dependent variable or the independent variable into
-          the place of a parameter, which would make a constant equal to something that
+          the place of a parameter, which would make a parameter equal to something that
           moves;
         - any number but 0.  A value such as ``a = 2`` holds only in one choice of units,
           so substituting it fixes that choice and loses the symmetry that would have
@@ -1942,7 +1942,7 @@ class ODESystem(object):
                     refuse(lhs, rhs, 'The independent variable {} can only be renamed.'.format(clock))
             elif clock in rhs_symbols:
                 refuse(lhs, rhs, 'It brings the independent variable {} into the place of {}, '
-                       'which a substitution cannot do: a parameter is constant, and a '
+                       'which a substitution cannot do: a parameter does not vary, and a '
                        'dependent variable has its own equation.'.format(clock, lhs))
             elif lhs_symbols & dependents:
                 if not is_symbol_pair:
@@ -1959,7 +1959,7 @@ class ODESystem(object):
             elif rhs_symbols & moving:
                 refuse(lhs, rhs,
                        'It makes {} equal to an expression in the dependent variables {}, but '
-                       '{} is constant and they move.'.format(
+                       '{} is a parameter and they move.'.format(
                            lhs, ', '.join(sorted(map(str, rhs_symbols & moving))), lhs))
             elif rhs.is_number and rhs != 0:
                 refuse(lhs, rhs,

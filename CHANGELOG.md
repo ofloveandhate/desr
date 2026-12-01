@@ -141,7 +141,7 @@ each can be turned off.
     what was normalised.  The independent variable can only be renamed.
     It refuses: a dependent variable replaced by anything but a new name, since its
     equation would need the chain rule (reduced systems used to allow this, and got
-    the equations wrong); a constant made equal to something that moves; a rename
+    the equations wrong); a parameter made equal to something that moves; a rename
     onto a name the system keeps, which gave it two symbols of one name; and any
     number but 0, since a value such as `a = 2` holds in one choice of units and
     substituting it loses the symmetry that rescales it -- record it with

@@ -4,7 +4,7 @@ ODESystem.subs, held to what a substitution means.
 A substitution is one map applied to everything a system holds.  A rename is a bijection
 of names: it keeps the number of equations, each symbol's place, and the scaling
 symmetries.  What a substitution cannot do faithfully -- change a dependent variable
-without the chain rule, make a constant equal to something that moves, fix a unit by
+without the chain rule, make a parameter equal to something that moves, fix a unit by
 substituting a value -- it refuses.
 '''
 from unittest import TestCase
@@ -103,7 +103,7 @@ class TestTheIndependentVariable(TestCase):
 class TestConstantsStayConstant(TestCase):
 
     def test_a_parameter_cannot_become_an_expression_in_dependents(self):
-        # b is constant and x moves: b -> x would assert dx/dt = 0.
+        # b is a parameter and x moves: b -> x would assert dx/dt = 0.
         system = ODESystem.from_equations(['dx/dt = -a*x + b*y', 'dy/dt = x'])
         with self.assertRaises(ValueError):
             system.subs({'b': 'x'})

@@ -630,7 +630,7 @@ class TestParameterValueLines(TestCase):
         self.assertEqual(system.parameter_values, {})
 
     def test_a_dependent_given_a_number_is_refused_with_its_initial_condition_form(self):
-        # It says something about the trajectory, not about a constant.  x has an equation
+        # It says something about the trajectory, not about a parameter.  x has an equation
         # of its own, so it cannot be defined; the message says how a starting value is
         # written.
         for sub_defns in (False, True):
