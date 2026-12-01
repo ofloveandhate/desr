@@ -187,8 +187,9 @@ each can be turned off.
     with the naming scheme's new `definitions` suffix, `_tilde` by default
     (`Cdk_tilde := 1 - nu2 - nu3`).  Under the parameter scheme the reduced equations
     are written with them, each checked against the expanded reduction.
-  - `to_tex` typesets a name ending in `_tilde`, `_hat` or `_bar` with that accent:
-    `k_25_tilde` is `\tilde{k}_{25}`.
+  - `to_tex` typesets a name ending in `_tilde`, `_hat` or `_bar` with that accent,
+    wide over a name of more than one letter: `k_25_tilde` is `\tilde{k}_{25}` and
+    `Cdk_tilde` is `\widetilde{Cdk}`.
 
 ### Dimensions
 
