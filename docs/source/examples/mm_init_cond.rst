@@ -302,14 +302,14 @@ Murray has no name for :math:`\kappa_4`, because he sets it to zero; we'll call 
 we do the same.
 
     >>> to_sub =  {'kappa0': 'epsilon', 'kappa1': 'L', 'kappa2':'K-L', 'kappa3':'K', 'kappa4': 'gamma'}
-    >>> reduced_system = reduced_system.subs(to_sub, subs_constraints=True)
+    >>> reduced_system = reduced_system.subs(to_sub)
     >>> reduced_system
     dtau/dtau = 1
     du/dtau = K*v - L*v + u*v - u
     dv/dtau = -K*v/epsilon - u*v/epsilon + u/epsilon
     u(0) = 1
     v(0) = gamma/epsilon
-    parameters: K, L, epsilon, gamma
+    parameters: epsilon, L, K, gamma
     parameter values: gamma = 0
 
 Murray writes three groups, not four, because he sets the initial complex to zero.
@@ -323,7 +323,7 @@ evaporates out of the system with it.  Substituting any other value is refused, 
     dv/dtau = -K*v/epsilon - u*v/epsilon + u/epsilon
     u(0) = 1
     v(0) = 0
-    parameters: K, L, epsilon
+    parameters: epsilon, L, K
 
 The only step that `desr` cannot currently do is multiply :math:`\frac{dv}{d\tau}` by :math:`\epsilon`.  That has to be done by hand. Finally we have the result from :cite:`murray` (6.13).
 

@@ -1560,7 +1560,7 @@ class TestMurraySixTwenty(TestCase):
         self.assertEqual(len(reduced.constraints), 1)
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
-            ['epsilon', 'L', 'K - L', 'K'])), subs_constraints=True)
+            ['epsilon', 'L', 'K - L', 'K'])))
         self.assertEqual(renamed.constraints, [])
         self.assertEqual(set(map(str, renamed.parameters)), {'K', 'L', 'epsilon'})
 
@@ -1570,7 +1570,7 @@ class TestMurraySixTwenty(TestCase):
         reduced = self.translator.translate()
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
-            ['K', 'K - L', 'L', 'epsilon'])), subs_constraints=True)
+            ['K', 'K - L', 'L', 'epsilon'])))
         self.assertNotEqual(renamed.constraints, [])
 
     def test_the_equations_are_murrays(self):
@@ -1578,7 +1578,7 @@ class TestMurraySixTwenty(TestCase):
         reduced = self.translator.translate()
         renamed = reduced.subs(dict(zip(
             self.translator.invariant_names(),
-            ['epsilon', 'L', 'K - L', 'K'])), subs_constraints=True)
+            ['epsilon', 'L', 'K - L', 'K'])))
         u, v, K, L, epsilon = sympy.symbols('u v K L epsilon')
         derivatives = renamed.derivative_dict
 
@@ -1671,11 +1671,14 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
                          sympy.Integer(0))
         self.assertNotIn(sympy.Symbol('gamma'), final.parameters)
 
-    def test_substituting_a_value_that_contradicts_it_is_refused(self):
+    def test_substituting_a_nonzero_value_is_refused(self):
+        # gamma is known to be 0.  Substituting 1 would contradict that, and would fix a
+        # unit besides; a number other than 0 is refused before either matters.
         reduced = self.translator.translate()
         renamed = reduced.subs({'kappa4': 'gamma'})
-        with self.assertRaises(ConflictingParameterValues):
+        with self.assertRaises(ValueError) as caught:
             renamed.subs({'gamma': 1})
+        self.assertIn('update_parameter_values', str(caught.exception))
 
 
 class TestFourVariableWithZeroInitialConditions(TestCase):
@@ -1888,8 +1891,7 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
     def test_substituting_the_known_zero_gives_murrays_three_groups(self):
         reduced = self.translator.translate()
         named = reduced.subs({'kappa0': 'epsilon', 'kappa1': 'L',
-                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'},
-                             subs_constraints=True)
+                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'})
         self.assertEqual(named.constraints, [])
         final = named.subs({'gamma': 0})
         self.assertEqual(set(map(str, final.parameters)), {'K', 'L', 'epsilon'})
@@ -1901,8 +1903,8 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
     def test_the_equations_are_murrays_six_thirteen(self):
         reduced = self.translator.translate()
         named = reduced.subs({'kappa0': 'epsilon', 'kappa1': 'L',
-                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'},
-                             subs_constraints=True).subs({'gamma': 0})
+                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'}
+                             ).subs({'gamma': 0})
         u, v, K, L, epsilon = sympy.symbols('u v K L epsilon')
         derivatives = named.derivative_dict
         self.assertEqual(sympy.simplify(derivatives[u] - (-u + (u + K - L) * v)), 0)

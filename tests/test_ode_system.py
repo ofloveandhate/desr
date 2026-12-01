@@ -936,19 +936,26 @@ class TestParameterValuesSurviveTheSystem(TestCase):
         self.assertEqual(renamed.parameter_values,
                          {sympy.Symbol('d_0'): sympy.Integer(2)})
 
-    def test_substituting_a_parameter_to_its_known_value_is_fine(self):
+    def test_substituting_a_number_is_refused_even_the_known_value(self):
+        # A value holds in one choice of units, so substituting it fixes that choice:
+        # dx/dt = c_0*x*y loses the symmetry that rescales c_0.  The value is recorded,
+        # and the symbol kept, by update_parameter_values.
         system = self.system()
         system.update_parameter_values({'c_0': 2})
-        substituted = system.subs({'c_0': '2'})
-        self.assertEqual(substituted.parameter_values, {})
+        for number in ('2', '7', '1'):
+            with self.subTest(number=number):
+                with self.assertRaises(ValueError) as caught:
+                    system.subs({'c_0': number})
+                self.assertIn('update_parameter_values', str(caught.exception))
 
-    def test_substituting_a_parameter_to_a_different_number_is_refused(self):
-        # Two statements about the same quantity.  Dropping either one quietly is how a
+    def test_substituting_zero_against_a_known_nonzero_value_is_refused(self):
+        # 0 may be substituted, since no rescaling changes it; but c_0 = 2 and c_0 -> 0
+        # are two statements about one quantity, and dropping either quietly is how a
         # wrong number reaches a paper.
         system = self.system()
         system.update_parameter_values({'c_0': 2})
         with self.assertRaises(ConflictingParameterValues) as caught:
-            system.subs({'c_0': '7'})
+            system.subs({'c_0': '0'})
         self.assertIn('c_0', str(caught.exception))
 
 

@@ -243,14 +243,53 @@ class TestLineClassification(TestCase):
         system = ODESystem.from_tex(tex, sub_defns=True)
         self.assertNotIn(sympy.Symbol('z'), system.symbols)
 
-    def test_a_definition_referring_to_another_definition_is_not_implemented(self):
-        # Substitution order would decide the answer, and cycles would have to be caught.
-        # Refused for now rather than answered wrongly.
-        tex = '\n'.join([self.DYNAMIC + r' \\',
-                         r'z &= k_1 - x \\',
-                         r'w &= z + y'])
-        with self.assertRaises(NotImplementedError):
+    CHAINED = [r'\frac{d}{dt}x &= k_1 - k_2 w \\',
+               r'\frac{d}{dt}y &= k_2 x - k_3 y \\']
+
+    def test_a_definition_referring_to_another_is_resolved_through_it(self):
+        # w = z + y and z = k_1 - x mean w = k_1 - x + y, in whichever order they are
+        # written: without a cycle the answer does not depend on the order.
+        x, k_1, k_2, y = sympy.symbols('x k_1 k_2 y')
+        expected = k_1 - k_2 * (k_1 - x + y)
+        for definitions in ([r'w &= z + y \\', r'z &= k_1 - x'],
+                            [r'z &= k_1 - x \\', r'w &= z + y']):
+            with self.subTest(order=definitions):
+                system = ODESystem.from_tex('\n'.join(self.CHAINED + definitions),
+                                            sub_defns=True)
+                self.assertEqual(sympy.expand(system.derivative_dict[x] - expected), 0)
+                self.assertFalse({sympy.Symbol('w'), sympy.Symbol('z')}
+                                 & set(system.symbols))
+
+    def test_definitions_in_a_cycle_are_refused_by_name(self):
+        tex = '\n'.join(self.CHAINED + [r'w &= z + y \\', r'z &= w - x'])
+        with self.assertRaises(TexParseError) as caught:
             ODESystem.from_tex(tex, sub_defns=True)
+        message = str(caught.exception)
+        self.assertIn('cycle', message)
+        self.assertIn('w', message)
+        self.assertIn('z', message)
+
+    def test_a_line_mentioning_a_defined_symbol_is_a_definition_too(self):
+        # K = k y moves, so L = K c moves too: a definition, not a constraint, and neither
+        # K nor L is left behind as a parameter.
+        tex = '\n'.join([r'\frac{d}{dt}x &= -L x \\',
+                         r'\frac{d}{dt}y &= x - y \\',
+                         r'K &= k y \\',
+                         r'L &= K c'])
+        system = ODESystem.from_tex(tex, sub_defns=True)
+        x, y, k, c = sympy.symbols('x y k c')
+        self.assertEqual(system.constraints, [])
+        self.assertFalse({sympy.Symbol('K'), sympy.Symbol('L')} & set(system.symbols))
+        self.assertEqual(sympy.expand(system.derivative_dict[x] + k * y * c * x), 0)
+
+    def test_a_defined_symbol_given_a_value_is_refused(self):
+        tex = '\n'.join([r'\frac{d}{dt}x &= -K x \\',
+                         r'\frac{d}{dt}y &= x - y \\',
+                         r'K &= k y \\',
+                         r'K &= 3'])
+        with self.assertRaises(TexParseError) as caught:
+            ODESystem.from_tex(tex, sub_defns=True)
+        self.assertIn('K', str(caught.exception))
 
 
 class TestTheTysonCellCycleSystem(TestCase):
@@ -590,12 +629,16 @@ class TestParameterValueLines(TestCase):
         self.assertEqual(len(system.constraints), 1)
         self.assertEqual(system.parameter_values, {})
 
-    def test_a_dependent_given_a_number_is_still_a_definition(self):
-        # It says something about the trajectory, not about a constant, so it keeps going
-        # down the definition path and its message.
-        with self.assertRaises(TexParseError) as caught:
-            ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + r'x &= 2')
-        self.assertIn('sub_defns', str(caught.exception))
+    def test_a_dependent_given_a_number_is_refused_with_its_initial_condition_form(self):
+        # It says something about the trajectory, not about a parameter.  x has an equation
+        # of its own, so it cannot be defined; the message says how a starting value is
+        # written.
+        for sub_defns in (False, True):
+            with self.subTest(sub_defns=sub_defns):
+                with self.assertRaises(TexParseError) as caught:
+                    ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + r'x &= 2',
+                                       sub_defns=sub_defns)
+                self.assertIn('x(0)', str(caught.exception))
 
     def test_values_are_checked_against_the_constraints_in_the_same_tex(self):
         tex = self.DYNAMIC + '\\\\\n' + '\\\\\n'.join(

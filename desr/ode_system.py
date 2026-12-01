@@ -1669,282 +1669,383 @@ class ODESystem(object):
 
         return all_vars, dependent_vars, new_vars
 
-    def subs(self, to_sub, *args, expand_before=False, expand_after=True, factor_after=False, subs_constraints=True, new_symbols_are_parameters=True):
+    def subs(self, to_sub, *args, expand_before=False, expand_after=True, factor_after=False):
         '''
         Make substitutions throughout the system, returning a new system.
 
         Named and shaped after :meth:`sympy.core.basic.Basic.subs`, which it extends from one
-        expression to a whole system: the substitutions are made in the derivatives, and --
-        unless `subs_constraints` says otherwise -- in the constraints and the initial
-        conditions too.  Like sympy's, it does not mutate; it returns a new system.
+        expression to a whole system.  A substitution is complete: it is made in the
+        derivatives, the initial conditions, the constraints, the same-unit requirements
+        and the parameter values, and it carries the system's records along.  Like sympy's,
+        it does not mutate; it returns a new system.
+
+        The pairs are applied **simultaneously**, as one map: the order they are given in
+        does not matter, and ``{x: y, y: x}`` swaps two names.
+
+        What a substitution may do:
+
+        - **Rename** any symbol to a name the system will not otherwise have, keeping its
+          place in the symbol order and its equation, initial condition, value and kind.
+          The independent variable can only be renamed.
+        - **Rewrite parameters** as expressions in parameters, which may be new symbols;
+          a new symbol is a parameter, placed at the end of the parameter block.  A
+          parameter may also be replaced by another parameter of the system, which merges
+          the two.
+        - **Replace a parameter by 0**, which no rescaling changes: a known zero, or a
+          special case of the model.
+
+        What it refuses, each with the reason:
+
+        - a dependent variable replaced by anything but a new name.  That is a change of
+          dependent variable, and its equation would have to change by the chain rule,
+          which a substitution into right-hand sides does not do;
+        - an expression that brings a dependent variable or the independent variable into
+          the place of a parameter, which would make a parameter equal to something that
+          moves;
+        - any number but 0.  A value such as ``a = 2`` holds only in one choice of units,
+          so substituting it fixes that choice and loses the symmetry that would have
+          rescaled it.  Record a value with :meth:`update_parameter_values` instead, which
+          keeps the symbol;
+        - a renaming onto a name the system keeps, and the independent variable in any
+          substitution but a renaming of itself.
 
         Args:
             to_sub: The substitutions, in any of the forms :meth:`sympy.core.basic.Basic.subs`
                 takes -- a dict `{old: new}`, an iterable of `(old, new)` pairs, or the two
                 arguments `old, new`.  A dict shows the old-new pairs in one object and is the
                 form the examples use.
-            expand_before (bool): Expand the sympy expression for each derivative before substitution.
-            expand_after (bool): Expand the sympy expression for each derivative after substitution.
-            factor_after (bool): Factorise the sympy expression for each derivative after substitution.
-            subs_constraints (bool): Perform the substitutions into the initial constraints.
-            new_symbols_are_parameters (bool): Treat newly encountered symbols as parameters. If a substitution is a variable renaming, this does not apply.  I have no idea what to do if this is false, so it will generate exceptions..
+            expand_before (bool): Expand each derivative before substituting, so that a
+                product written out in the substitution can be found.
+            expand_after (bool): Expand each derivative after substitution.
+            factor_after (bool): Factorise each derivative after substitution.
 
         Returns:
             ODESystem: System with substitutions carried out.
 
+        Raises:
+            ValueError: For a substitution of a kind listed above as refused.
+            ConflictingParameterValues: If the substitution contradicts a known value.
+
         >>> eqns = ['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)']
         >>> system = ODESystem.from_equations(eqns)
-        >>> system.subs({'1-x': 'z'}, expand_before=False, expand_after=False, factor_after=False)
-        Traceback (most recent call last):
-        ...
-        ValueError: unable to make substitution 1 - x -> z.
-        >>> system.subs({'1-x': 'z'}, expand_before=True, expand_after=False, factor_after=False)
-        Traceback (most recent call last):
-        ...
-        ValueError: unable to make substitution 1 - x -> z.
-
-        >>> system.subs({'x': '1-z'}, expand_before=True, expand_after=True, factor_after=False)
-        Traceback (most recent call last):
-        ...
-        ValueError: unable to make substitution x -> 1 - z.
-
-        >>> system.add_constraint('c_0', 'c_1**2')
-        >>> system.subs({'c_0': '1'}, subs_constraints=False)
+        >>> system.subs({'c_0': 'k', 'x': 'X'})
         dt/dt = 1
-        dx/dt = x*y
-        dy/dt = c_1*x*y - c_1*x - c_1*y + c_1
-        c_0 == c_1**2
+        dX/dt = X*k*y
+        dy/dt = X*c_1*y - X*c_1 - c_1*y + c_1
+        parameters: k, c_1
+
+        >>> system.subs({'x': 'y', 'y': 'x'})
+        dt/dt = 1
+        dy/dt = c_0*x*y
+        dx/dt = c_1*x*y - c_1*x - c_1*y + c_1
         parameters: c_0, c_1
-        >>> system.subs({'c_0': '1'}, subs_constraints=True)
-        dt/dt = 1
-        dx/dt = x*y
-        dy/dt = c_1*x*y - c_1*x - c_1*y + c_1
-        1 == c_1**2
-        parameters: c_1
+
+        >>> system.subs({'x': '1-z'})
+        Traceback (most recent call last):
+        ...
+        ValueError: unable to make substitution x -> 1 - z.  It replaces the dependent variable x by an expression, which is a change of dependent variable: its equation would have to change by the chain rule, and substitution does not do that.  A dependent variable can only be renamed.
+
+        >>> system.subs({'c_0': '2'})
+        Traceback (most recent call last):
+        ...
+        ValueError: unable to make substitution c_0 -> 2.  A value holds only in one choice of units, so substituting it would fix that choice and lose the symmetry that rescales it.  Record it with update_parameter_values, which keeps the symbol.  Only 0, which no rescaling changes, can be substituted.
 
         The sympy call shapes work too, and mean the same thing:
 
-        >>> system.subs('c_0', '1') == system.subs({'c_0': '1'})
+        >>> system.subs('c_0', '0') == system.subs({'c_0': '0'})
         True
-        >>> system.subs([('c_0', '1')]) == system.subs({'c_0': '1'})
+        >>> system.subs([('c_0', '0')]) == system.subs({'c_0': '0'})
         True
         '''
+        pairs = [(sympify_expression(lhs), sympify_expression(rhs))
+                 for lhs, rhs in _as_substitution_pairs(to_sub, args)]
+        mapping = {}
+        for lhs, rhs in pairs:
+            if lhs in mapping and mapping[lhs] != rhs:
+                raise ValueError('{} is given two replacements, {} and {}.  A substitution '
+                                 'is one map.'.format(lhs, mapping[lhs], rhs))
+            mapping[lhs] = rhs
+        renames = self._checked_renames(mapping)
 
-        # sympify the dict of things to substitute
-        to_sub = {sympify_expression(lhs): sympify_expression(rhs)
-                  for lhs, rhs in _as_substitution_pairs(to_sub, args)}
+        def substituted(expression):
+            return expression.subs(mapping, simultaneous=True)
 
-        variable_renamings = []
+        indep_var = renames.get(self.independent_variable, self.independent_variable)
+        variables = [renames.get(symbol, symbol) for symbol in self.symbols]
 
-        for lhs,rhs in to_sub.items():
-            lhs_vars = set(expressions_to_variables([lhs]))
-            rhs_vars = set(expressions_to_variables([rhs]))
-
-
-            lhs_dependent_vars = lhs_vars.intersection(set(self.dependents))
-
-            # make sure we can actually do the substitution
-            if lhs_dependent_vars:
-                # in this conditional, we're trying to substitute away a dependent variable.  can only do, if the substitution is just a renaming.  anything else must be done by the user
-
-                # if the right hand side is just the only symbol on the right hand side, then we CAN do it.  check by getting the first symbol and see if equal.
-                if (rhs!=list(rhs_vars)[0] or lhs != list(lhs_vars)[0]) and not self.is_reduced:
-                    # this is not a parameter substitution, nor is it a simple variable renaming.
-                    raise ValueError(f'unable to make substitution {lhs} -> {rhs}.')
-
-                # ok, we made it here so this substitution is a simple renaming.
-                # we will need to not only do the substitution in the rhs of the derivative, but also in the lhs.
-                if (rhs==list(rhs_vars)[0] and lhs == list(lhs_vars)[0]):
-                    variable_renamings.append(  (lhs, rhs) )
-
-
-        # copy so can do work on the derivatives, variables, initial conditions
-        new_derivs = self._derivatives
-        variables = list(self.symbols)
-        initial_conditions = self.initial_conditions
-        constraints = self.constraints
-
-        # expand, if desired by caller
+        new_derivs = list(self._derivatives)
         if expand_before:
             new_derivs = [d.expand() if d is not None else None for d in new_derivs]
-
-
-
-        # this is the main action of this function, really.
-        # do the substitutions!
-        new_derivs = [d.subs(to_sub) if d is not None else None for d in new_derivs]
-
-        # Now need to substitute in the symbol order and initial conditions
-
-
-        # An initial condition's *value* is an expression in the system's symbols, so a
-        # substitution applies to it like any other -- whether or not any dependent
-        # variable is being renamed.  This used to sit inside the loop below, so renaming
-        # only parameters left the initial conditions written in the old names: after a
-        # column operation `v(0)` is a monomial such as `kappa4/kappa0`, and it kept both
-        # stale symbols alive in the reduced system.
-        initial_conditions = {var: ics.subs(to_sub)
-                              for var, ics in initial_conditions.items()}
-
-        for renaming in variable_renamings: # i am sure there is a more elegant way of doing this
-            lhs, rhs = renaming # unpack
-
-            # replace in variables.  the derivatives are implicitly stored in this order, so this also renames the derivative
-            variables = [v if v!=lhs else rhs for v in variables]
-
-            # replace in initial conditions.  the key in the dict is the name of the
-            # variable that has an ICS, and only the key needs the renaming here.
-            initial_conditions = { (v if v!=lhs else rhs) : ics for v,ics in initial_conditions.items()}
-
-
-        # silviana says: why would we ever not want to do this?  if you make a sub, shouldn't it affect the entire system?!
-        if subs_constraints:
-            constraints = [eqn.subs(to_sub) for eqn in constraints]
-
-            # filter out the trivial constraints after doing the substitution
-            constraints = [c for c in constraints if not c==True]
-
-
-        # post-substitution actions
-
-        # expand, if desired by caller
+        # The independent variable's derivative is the number 1 and stays it.
+        new_derivs = [d if (d is None or symbol == self.independent_variable)
+                      else substituted(d)
+                      for symbol, d in zip(self.symbols, new_derivs)]
         if expand_after:
             new_derivs = [d.expand() if d is not None else None for d in new_derivs]
-
-        # factor, if desired by caller
         if factor_after:
             new_derivs = [sympy.factor(d) if d is not None else None for d in new_derivs]
 
+        # An initial condition belongs to a dependent, which a substitution can only
+        # rename, and its value is an expression like any other.
+        initial_conditions = {renames.get(variable, variable): substituted(value)
+                              for variable, value in self.initial_conditions.items()}
 
+        constraints = []
+        for constraint in self.constraints:
+            result = substituted(constraint)
+            if result == sympy.true:
+                continue
+            if result == sympy.false:
+                raise ValueError('The substitution makes the constraint {} false.'.format(
+                    constraint))
+            constraints.append(result)
 
-        # next, we add the new symbols from the substitution
-        known_vars = set(expressions_to_variables(variables + new_derivs + constraints + list(initial_conditions.values())))
-        missing_vars = sorted(list(set(known_vars) - set(variables)),key=str)
+        # A same-unit requirement is keyed by a symbol, so its key can be renamed but not
+        # rewritten.
+        same_units = {}
+        for symbol, expression in self._requires_same_unit.items():
+            if symbol in mapping and symbol not in renames:
+                raise ValueError(
+                    'unable to make substitution {} -> {}: {} is required to have the same '
+                    'unit as {}, and a requirement is about a symbol.'.format(
+                        symbol, mapping[symbol], symbol, expression))
+            same_units[renames.get(symbol, symbol)] = substituted(expression)
 
-        if not new_symbols_are_parameters:
-            raise NotImplementedError(f"don't want new symbols from substitution to be parameters, but don't know what else to do.  the new symbols: {missing_vars}")
+        parameter_values = self._substituted_parameter_values(mapping, renames)
 
-        # A symbol arriving from a substitution has no equation, so it is a parameter, and it
-        # belongs at the end of the parameter block -- before the independent variable, not at
-        # the end of the list, which would put it after the dependents and cost the parameter
-        # reduction scheme.  None rather than 0: giving it `0` would declare it a conserved
-        # dependent.  The derivatives are stored in the symbol order, so both lists are cut
-        # at the same point.
-        at = variables.index(self.independent_variable)
-        new_vars = variables[:at] + missing_vars + variables[at:]
-        new_derivs = new_derivs[:at] + [None] * len(missing_vars) + new_derivs[at:]
+        # New symbols are parameters, at the end of the parameter block: before the
+        # independent variable, so the parameter scheme keeps its layout.  None, not 0,
+        # since 0 would declare a conserved dependent.
+        mentioned = set(expressions_to_variables(
+            [d for d in new_derivs if d is not None] + constraints
+            + list(initial_conditions.values()) + list(same_units.values())))
+        new_symbols = sorted(mentioned - set(variables), key=str)
+        at = variables.index(indep_var)
+        variables = variables[:at] + new_symbols + variables[at:]
+        new_derivs = new_derivs[:at] + [None] * len(new_symbols) + new_derivs[at:]
 
+        # A symbol is kept when it has an equation -- every dependent, renamed or not, and
+        # the independent variable -- or when anything still mentions it: an expression,
+        # a requirement, a value, a declared dimension.  An auxiliary is kept even when it
+        # appears nowhere: under the general scheme it is often a monomial in the original
+        # parameters, with no equation of its own, and it is part of the record of how this
+        # system was reduced.
+        replaced = {symbol for symbol in mapping
+                    if isinstance(symbol, sympy.Symbol) and symbol not in renames}
+        physical_dimensions = {renames.get(symbol, symbol): dimension
+                               for symbol, dimension in self._physical_dimensions.items()
+                               if symbol not in replaced}
+        auxiliaries = [renames.get(aux, aux) for aux in self._auxiliary_names
+                       if aux not in replaced]
+        kept = (mentioned | set(initial_conditions) | set(same_units)
+                | set(parameter_values) | set(physical_dimensions) | set(auxiliaries))
+        keep = [derivative is not None or symbol in kept
+                for symbol, derivative in zip(variables, new_derivs)]
+        new_vars = [symbol for symbol, k in zip(variables, keep) if k]
+        new_derivs = [derivative for derivative, k in zip(new_derivs, keep) if k]
+        present = set(new_vars)
+        # The checks above make this impossible; it is here so that no path can give two
+        # symbols one name, each with its own equation.
+        if len(present) != len(new_vars):
+            raise ValueError('The substitution would name more than one symbol {}.'.format(
+                ', '.join(sorted({str(s) for s in new_vars if new_vars.count(s) > 1}))))
 
-        # remove symbols that don't appear in any expressions
+        def carried(record):
+            '''A record keyed by this system's symbols, through the renames.  A symbol the
+            substitution rewrote is no longer the quantity its entry described.'''
+            return {renames.get(name, name): entry for name, entry in record.items()
+                    if name not in replaced and renames.get(name, name) in present}
 
-        variables_to_inspect = new_vars # because we're about to modify `new_vars` in the loop below
-        extant_vars = set(expressions_to_variables( [d for d in new_derivs if d is not None] + constraints + list(initial_conditions.values()) + [self.independent_variable] + list(self.dependents)))
-        # An auxiliary is kept even when it appears in no equation.  Under the general
-        # scheme an auxiliary is often a monomial in the original parameters, so it has no
-        # equation of its own, and pruning it here would throw away part of the record of
-        # how this system was reduced -- which the system cannot reconstruct.
-        #
-        # Both names, because a substitution naming such a parameter does not rename it:
-        # `variable_renamings` only picks up a symbol that occurs in an expression, so a
-        # parameter with no equation keeps its old name.  Keeping both is what stops it
-        # being dropped instead; see ODESystem.subs' note on renaming an equation-less
-        # parameter.
-        extant_vars |= set(self._auxiliary_names)
-        extant_vars |= {to_sub.get(aux, aux) for aux in self._auxiliary_names}
+        symbol_kinds = None
+        if self._symbol_kinds is not None:
+            # Every symbol has a kind.  One the substitution introduced, or rewrote, is
+            # what the new system says it is.
+            known = carried(self._symbol_kinds)
+            symbol_kinds = {}
+            for symbol, derivative in zip(new_vars, new_derivs):
+                if symbol in known:
+                    symbol_kinds[symbol] = known[symbol]
+                elif symbol == indep_var:
+                    symbol_kinds[symbol] = 'independent'
+                else:
+                    symbol_kinds[symbol] = 'parameter' if derivative is None else 'dependent'
 
-        for v in variables_to_inspect:
-
-            if v not in extant_vars:
-                var_loc = new_vars.index(v)
-
-                # omit using list slicing.  must omit from both the symbol ordering and from the derivatives (which are stored implicitly in the order of the symbols)
-                new_vars = new_vars[:var_loc] + new_vars[var_loc+1:]
-                new_derivs = new_derivs[:var_loc] + new_derivs[var_loc+1:]
-
-        # we're finally ready to construct the new post-substitution System. Huzzah.
         # A substitution renames and rewrites; it does not change where the system came from,
-        # so the stored provenance travels with it.  Auxiliaries are filtered to those that
-        # survived: a substitution may rename one, or remove it by making it vanish from
-        # every expression.
+        # so the stored provenance travels with it.
         subs_system = ODESystem._from_variables(new_vars, new_derivs,
                                 initial_conditions=initial_conditions,
-                                parameter_values=self._substituted_parameter_values(
-                                    to_sub, new_vars),
-                                indep_var=self.independent_variable,
+                                same_units=same_units,
+                                parameter_values={symbol: value for symbol, value
+                                                  in parameter_values.items()
+                                                  if symbol in present},
+                                indep_var=indep_var,
                                 constraints=constraints,
                                 is_reduced = self.is_reduced,
                                 scheme=self._scheme,
                                 num_scaling_symmetries=self._num_scaling_symmetries,
-                                auxiliary_names=[
-                                    aux if aux in new_vars else to_sub.get(aux)
-                                    for aux in self._auxiliary_names
-                                    if aux in new_vars or to_sub.get(aux) in new_vars],
+                                auxiliary_names=[aux for aux in auxiliaries if aux in present],
                                 # Keyed by the *original* system's symbols, which a
                                 # substitution on the reduced system does not mention, so
                                 # it travels unchanged.
                                 normalisations=self._normalisations,
-                                # Keyed by *this* system's symbols, so a substitution that
-                                # renames one renames a key, and one that removes a symbol
-                                # removes its entry.  The monomials are in the original
-                                # system's symbols and are untouched either way.
-                                named_symbols=None if self._named_symbols is None else {
-                                    to_sub.get(name, name): monomial
-                                    for name, monomial in self._named_symbols.items()
-                                    if to_sub.get(name, name) in new_vars},
-                                symbol_kinds=None if self._symbol_kinds is None else {
-                                    to_sub.get(name, name): kind
-                                    for name, kind in self._symbol_kinds.items()
-                                    if to_sub.get(name, name) in new_vars},
+                                # Keyed by *this* system's symbols: a rename renames a key.
+                                # A symbol the substitution rewrote, or introduced, denotes
+                                # no monomial of the original system, so it has no entry.
+                                named_symbols=None if self._named_symbols is None
+                                else carried(self._named_symbols),
+                                symbol_kinds=symbol_kinds,
                                 original_system=self._original_system,
                                 # In the *original* system's symbols, so a
                                 # substitution on this one leaves them alone.
                                 forward_monomials=self._forward_monomials,
-                                # A dimension belongs to a symbol, so a rename
-                                # takes it along and a removal drops it.
-                                physical_dimensions={
-                                    to_sub.get(symbol, symbol): dimension
-                                    for symbol, dimension
-                                    in self._physical_dimensions.items()
-                                    if to_sub.get(symbol, symbol) in new_vars})
+                                physical_dimensions={symbol: dimension for symbol, dimension
+                                                     in physical_dimensions.items()
+                                                     if symbol in present})
 
         subs_system._variable_sanity_check()
         return subs_system
 
-    def _substituted_parameter_values(self, to_sub, new_vars):
+    def _checked_renames(self, mapping):
+        '''
+        Check a substitution against what a substitution may do, and find its renames.
+
+        See :meth:`subs` for the rules.  A **rename** gives a symbol of this system a name
+        it will not otherwise have: the new name is not a symbol of the system, or is one
+        the same substitution renames away (a swap).  A parameter replaced by another
+        parameter the system keeps is a merge, not a rename.
+
+        Args:
+            mapping (dict): ``{old: new}``, sympified.
+
+        Returns:
+            dict: ``{old symbol: new symbol}`` for every rename.
+
+        Raises:
+            ValueError: For a substitution :meth:`subs` refuses.
+        '''
+        symbols = set(self.symbols)
+        dependents = set(self.dependents)
+        clock = self.independent_variable
+        moving = dependents | {clock}
+
+        def refuse(lhs, rhs, why):
+            raise ValueError('unable to make substitution {} -> {}.  {}'.format(lhs, rhs, why))
+
+        renames = {}
+        for lhs, rhs in mapping.items():
+            lhs_symbols = lhs.free_symbols
+            rhs_symbols = rhs.free_symbols
+            is_symbol_pair = isinstance(lhs, sympy.Symbol) and isinstance(rhs, sympy.Symbol)
+
+            if clock in lhs_symbols:
+                if not (lhs == clock and is_symbol_pair):
+                    refuse(lhs, rhs, 'The independent variable {} can only be renamed.'.format(clock))
+            elif clock in rhs_symbols:
+                refuse(lhs, rhs, 'It brings the independent variable {} into the place of {}, '
+                       'which a substitution cannot do: a parameter does not vary, and a '
+                       'dependent variable has its own equation.'.format(clock, lhs))
+            elif lhs_symbols & dependents:
+                if not is_symbol_pair:
+                    what = ('a number' if rhs.is_number else 'an expression')
+                    refuse(lhs, rhs,
+                           'It replaces the dependent variable {} by {}, which is a change of '
+                           'dependent variable: its equation would have to change by the '
+                           'chain rule, and substitution does not do that.  A dependent '
+                           'variable can only be renamed.'.format(
+                               ', '.join(sorted(map(str, lhs_symbols & dependents))), what)
+                           if not rhs.is_number else
+                           'A dependent variable cannot be given a value: it moves.  Its '
+                           'starting value is set with update_initial_conditions.')
+            elif rhs_symbols & moving:
+                refuse(lhs, rhs,
+                       'It makes {} equal to an expression in the dependent variables {}, but '
+                       '{} is a parameter and they move.'.format(
+                           lhs, ', '.join(sorted(map(str, rhs_symbols & moving))), lhs))
+            elif rhs.is_number and rhs != 0:
+                refuse(lhs, rhs,
+                       'A value holds only in one choice of units, so substituting it would '
+                       'fix that choice and lose the symmetry that rescales it.  Record it '
+                       'with update_parameter_values, which keeps the symbol.  Only 0, which '
+                       'no rescaling changes, can be substituted.')
+
+            if is_symbol_pair and lhs in symbols and lhs != rhs:
+                renames[lhs] = rhs
+
+        # A rename's new name must be one the system will not otherwise have.  Renaming
+        # onto a kept parameter merges two parameters, which a substitution may do; onto
+        # any other kept symbol it would give the system two symbols of one name.
+        merges = {}
+        for old, new in list(renames.items()):
+            if new in symbols and new not in renames:
+                if old in dependents or old == clock or new in moving:
+                    refuse(old, new, '{} is already a symbol of this system, so the system '
+                           'would have two symbols called {}.'.format(new, new))
+                merges[old] = renames.pop(old)
+        targets = list(renames.values())
+        for new in set(targets):
+            sources = [old for old, target in renames.items() if target == new]
+            if len(sources) > 1:
+                if set(sources) & moving:
+                    refuse(sources[0], new, 'More than one symbol would be called {}: '
+                           '{}.'.format(new, ', '.join(sorted(map(str, sources)))))
+                # Several parameters onto one new name is a merge of them all.
+                for old in sources:
+                    merges[old] = renames.pop(old)
+        return renames
+
+    def _substituted_parameter_values(self, mapping, renames):
         '''
         Carry the known parameter values through a substitution.
 
-        A value belongs to a parameter, so where the substitution renames that parameter
-        the value follows the new name.  Where it replaces the parameter by a number, the
-        two statements are about the same quantity and must agree -- substituting
-        ``c_0 -> 1`` into a system that was told ``c_0 = 2`` is a contradiction, and the
-        quiet answer would be to drop one of them.
+        A value belongs to a parameter, so a renamed parameter takes its value along.  Where
+        a parameter is merged into another, or replaced by 0, the substitution says two
+        things about one quantity, and they must agree: merging ``a`` into ``b`` when
+        ``a = 2`` and ``b = 5`` is a contradiction, and so is ``c_0 -> 0`` when ``c_0 = 2``.
 
-        A parameter replaced by an expression, or pruned for appearing nowhere, keeps no
-        value: there is no symbol left to hold it.
+        A parameter replaced by an expression keeps no value: there is no symbol left to
+        hold it.
+
+        Args:
+            mapping (dict): The substitution, ``{old: new}``.
+            renames (dict): Its renames, from :meth:`_checked_renames`.
+
+        Returns:
+            dict: ``{symbol: value}`` in the substituted system's names.
 
         Raises:
-            ConflictingParameterValues: If a substitution contradicts a known value.
+            ConflictingParameterValues: If the substitution contradicts a known value.
         '''
-        new_vars = set(new_vars)
-        substituted = {}
+        def agree(first, second):
+            difference = abs(sympy.N(first - second))
+            return difference / max(abs(sympy.N(first)), 1) <= CONSISTENCY_TOLERANCE
+
+        values = {}
+        sources = {}
         for parameter, value in self._parameter_values.items():
-            replacement = parameter.subs(to_sub)
-
-            if replacement.is_number:
-                difference = abs(sympy.N(replacement - value))
-                scale = max(abs(sympy.N(value)), 1)
-                if difference / scale > CONSISTENCY_TOLERANCE:
-                    raise ConflictingParameterValues(
-                        'Substituting {} -> {} contradicts its known value {} = {}.  '
-                        'Change the value, or substitute the value it has.'.format(
-                            parameter, replacement, parameter, value))
-                continue
-
-            if replacement in new_vars:
-                substituted[replacement] = value
-
-        return substituted
+            if parameter in renames:
+                target = renames[parameter]
+            elif parameter in mapping:
+                replacement = mapping[parameter]
+                if replacement.is_number:
+                    if not agree(value, replacement):
+                        raise ConflictingParameterValues(
+                            'Substituting {} -> {} contradicts its known value {} = {}.  '
+                            'Change the value, or substitute the value it has.'.format(
+                                parameter, replacement, parameter, value))
+                    continue
+                if not isinstance(replacement, sympy.Symbol):
+                    continue
+                target = replacement
+            else:
+                target = parameter
+            if target in values and not agree(values[target], value):
+                raise ConflictingParameterValues(
+                    'The substitution makes {} and {} one parameter, {}, but their known '
+                    'values differ: {} and {}.'.format(
+                        sources[target], parameter, target, values[target], value))
+            values[target] = value
+            sources[target] = parameter
+        return values
 
     @classmethod
     def from_equations(cls, equations, indep_var=sympy.Symbol('t'), initial_conditions=None, is_reduced=False, parameters=None):
@@ -2262,7 +2363,19 @@ class ODESystem(object):
                                                                    sub_defns)
 
         if definitions:
-            system = system.subs(definitions)
+            # Eliminated before the system exists.  Built from the derivative lines alone,
+            # a defined symbol has no equation and is filed as a parameter, and replacing a
+            # parameter by an expression in dependent variables is what `subs` refuses; a
+            # defined symbol was never a parameter, only a name for an expression.  Into
+            # everything that can mention it: the equations and the initial conditions.
+            # Constraints and values cannot, since a line mentioning a defined symbol is
+            # itself a definition.
+            derivative_dict = {variable: rate.subs(definitions, simultaneous=True)
+                               for variable, rate in derivative_dict.items()}
+            initial_conditions = {variable: value.subs(definitions, simultaneous=True)
+                                  for variable, value in initial_conditions.items()}
+            system = cls.from_dict(deriv_dict=derivative_dict, is_reduced=is_reduced,
+                                   parameters=parameters)
 
         # Add the constraints.  These mention parameters only, so they cannot be refused.
         for lhs, rhs in constraints:
@@ -2289,12 +2402,15 @@ class ODESystem(object):
         Split the non-derivative lines of some tex into values, constraints and
         definitions.
 
-        A symbol given a number is a **value** -- `k_1 = 2` means what a paper means by
-        it.  Otherwise, a relation mentioning only parameters is a **constraint**: it says
-        something true of the parameters, and the system can carry it as one.
-        A relation mentioning a dependent variable is a **definition** -- it gives a
-        quantity in terms of things that move -- and :meth:`add_constraint` rightly refuses
-        those, so it is either substituted away or reported.
+        A relation mentioning something that moves -- a dependent variable, or a symbol
+        another line defines -- is a **definition**: it gives a symbol as an expression in
+        things that move.  Which symbols are defined is not known until every line has been
+        read, so the classification runs to a fixed point: `K = k y` defines `K`, and then
+        `L = K c` defines `L`.  A definition is resolved through the others it refers to,
+        which has one answer whatever the order unless the definitions refer to one another
+        in a cycle.  Of the rest, a symbol given a number is a **value** -- `k_1 = 2` means
+        what a paper means by it -- and a relation among parameters is a **constraint**: it
+        says something true of the parameters, and the system can carry it as one.
 
         Args:
             system (ODESystem): The system built from the derivative lines, which is what
@@ -2311,15 +2427,39 @@ class ODESystem(object):
             one definition and one value.
 
         Raises:
-            TexParseError: On a definition when `sub_defns` is False, or on a symbol given
-                two different definitions or two different values.
-            NotImplementedError: On a definition that refers to another definition.
+            TexParseError: On a definition when `sub_defns` is False; on a symbol given two
+                different definitions or two different values, or both a definition and a
+                value; on a definition whose left side is not a single symbol, or is a
+                dependent variable; on definitions that refer to one another in a cycle.
         '''
         dependent = set(system.dependents)
 
+        def mentions(lhs, rhs, symbols):
+            return expressions_to_variables([lhs, rhs]) & symbols
+
+        defined = set()
+        changed = True
+        while changed:
+            changed = False
+            for lhs, rhs in relations:
+                if not mentions(lhs, rhs, dependent | defined):
+                    continue
+                if not isinstance(lhs, sympy.Symbol):
+                    raise TexParseError(
+                        '{} = {} mentions something that moves, so it is a definition, and a '
+                        'definition gives a single symbol on its left.'.format(lhs, rhs))
+                if lhs in dependent:
+                    raise TexParseError(
+                        '{} = {} would define {}, which has an equation of its own.  A '
+                        'definition names a symbol with none; a starting value is written '
+                        '{}(0) = ....'.format(lhs, rhs, lhs, lhs))
+                if lhs not in defined:
+                    defined.add(lhs)
+                    changed = True
+
         constraints, definitions, values = [], {}, {}
         for lhs, rhs in relations:
-            if expressions_to_variables([lhs, rhs]) & dependent:
+            if mentions(lhs, rhs, dependent | defined):
                 if lhs in definitions and definitions[lhs] != rhs:
                     raise TexParseError(
                         '{} is defined twice, as {} and as {}, and substituting both is '
@@ -2358,21 +2498,19 @@ class ODESystem(object):
                     'it is' if len(definitions) == 1 else 'they are',
                     'it' if len(definitions) == 1 else 'them'))
 
-        # A definition whose right-hand side names another definition would have an answer
-        # that depended on the order the two were applied, and a pair that named each other
-        # would not have one at all.  Neither is guessed at.
-        defined = set(definitions)
-        for lhs, rhs in sorted(definitions.items(), key=str):
-            chained = expressions_to_variables([rhs]) & defined
-            if chained:
-                raise NotImplementedError(
-                    'The definition of {} refers to {}, which {} also defined.  '
-                    'Substituting definitions into one another is not implemented: the '
-                    'result would depend on the order they were applied in, and mutually '
-                    'referring definitions have no result at all.  Substitute by hand '
-                    'with subs, in the order you intend.'.format(
-                        lhs, ', '.join(sorted(map(str, chained))),
-                        'is' if len(chained) == 1 else 'are'))
+        # A definition that refers to others is resolved through them.  Without a cycle,
+        # substituting all of them at once, as many times as there are definitions, leaves
+        # none mentioned, and the answer does not depend on any order; with a cycle there
+        # is no answer, and the cycle is named.
+        for _ in range(len(definitions)):
+            definitions = {lhs: rhs.subs(definitions, simultaneous=True)
+                           for lhs, rhs in definitions.items()}
+        cyclic = sorted((lhs for lhs, rhs in definitions.items()
+                         if expressions_to_variables([rhs]) & set(definitions)), key=str)
+        if cyclic:
+            raise TexParseError(
+                'The definitions of {} refer to one another in a cycle, so none of them '
+                'has a value.'.format(', '.join(map(str, cyclic))))
 
         return constraints, definitions, values
 
