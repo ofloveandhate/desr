@@ -8,7 +8,7 @@ from desr.sympy_helper import (CONSISTENCY_TOLERANCE, expressions_to_variables,
                                unique_array_stable, monomial_to_powers,
                                sympify_expression, to_symbol)
 from desr.tex_tools import (TexParseError, expr_to_tex, var_to_tex, tex_to_sympy,
-                            variable_at_zero)
+                            tex_to_sympy_one_line, variable_at_zero)
 
 
 def _as_equation_sides(equation, what, method):
@@ -38,6 +38,12 @@ def _as_equation_sides(equation, what, method):
             'whole one.  Pass one string or sympy.Eq holding the {}.'.format(
                 method, type(equation).__name__, what))
 
+    if ':=' in equation:
+        raise ValueError(
+            '{!r} is a definition, written with :=, and {} takes {}.  A definition is '
+            'given with add_definition.'.format(equation, method, 'an ' + what if what[0] in
+                                                'aeiou' else 'a ' + what))
+
     # One or more `=` is one separator, so `=` and `==` read the same way -- the second is
     # how a constraint prints, and retyping what was printed should work.
     sides = [side.strip() for side in re.split(r'=+', equation)]
@@ -47,6 +53,72 @@ def _as_equation_sides(equation, what, method):
             'equation.'.format(equation, len(sides) - 1, what))
 
     return sides[0], sides[1]
+
+
+def _as_definition_sides(definition, method):
+    '''
+    Split a definition, ``name := expression``, into its two sides.
+
+    Args:
+        definition (str): One ``:=``, with a name on its left.
+        method (str): The method to name in the error messages.
+
+    Returns:
+        tuple: `(name, expression)`, still as strings.
+
+    Raises:
+        ValueError: If there is no ``:=``, or more than one.
+    '''
+    if not isinstance(definition, str):
+        raise ValueError(
+            '{} was given a single {}.  Pass one string, "name := expression", or the name '
+            'and the expression separately.'.format(method, type(definition).__name__))
+    sides = [side.strip() for side in definition.split(':=')]
+    if len(sides) != 2:
+        raise ValueError(
+            '{!r} is not one definition.  A definition is written "name := expression"; a '
+            'relation among symbols the system already has is a constraint, given with '
+            'add_constraint.'.format(definition))
+    return sides[0], sides[1]
+
+
+def _terms_scaling_differently(expression, symbols, scaling_matrix):
+    '''
+    Two terms of an expression that a scaling moves by different factors, if there are.
+
+    An expression has a single dimension when every term of its numerator scales alike, and
+    every term of its denominator does.
+
+    Args:
+        expression (sympy.Expr): In `symbols`.
+        symbols (list of sympy.Symbol): The columns of `scaling_matrix`.
+        scaling_matrix (sympy.Matrix): One row per scaling symmetry.
+
+    Returns:
+        tuple: Two terms that scale differently, or ``()`` if all agree.
+    '''
+    numerator, denominator = sympy.together(expression).as_numer_denom()
+    for part in (numerator, denominator):
+        terms = sympy.Add.make_args(sympy.expand(part))
+        reference = terms[0]
+        for term in terms[1:]:
+            powers = sympy.Matrix(monomial_to_powers(term / reference, symbols))
+            if not (scaling_matrix * powers).is_zero_matrix:
+                return (reference, term)
+    return ()
+
+
+def _is_introduction(old, new, names):
+    '''
+    Whether substituting `new` for `old` names an expression: `old` is not a single symbol,
+    and `new` is a symbol the system does not have.
+
+    Args:
+        old, new (sympy.Expr): One pair of a substitution.
+        names (set): The system's symbols and defined names.
+    '''
+    return (not isinstance(old, sympy.Symbol) and not old.is_number
+            and isinstance(new, sympy.Symbol) and new not in names)
 
 
 def _as_initial_condition_pairs(initial_conditions):
@@ -331,9 +403,12 @@ class ODESystem(object):
         return system
 
     def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_units=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
-               forward_monomials=None, physical_dimensions=None):
+               forward_monomials=None, physical_dimensions=None, definitions=None):
         self._variables = tuple(variables)
         self._derivatives = tuple(derivatives)
+        # Set first: the equations may be written with an abbreviation, and every check
+        # below has to know which names are abbreviations rather than unknown symbols.
+        self._definitions = dict(definitions or {})
 
         self._indep_var = to_symbol('t') if indep_var is None else indep_var
 
@@ -417,6 +492,15 @@ class ODESystem(object):
         if self._indep_var != other._indep_var:
             return False
 
+        # A definition is part of the model: the equations may be written with its name.
+        # Equal as add_definition takes a repeat to be: the same name, an expression that
+        # simplifies to the same thing.
+        if set(self._definitions) != set(other._definitions):
+            return False
+        if any(sympy.simplify(expression - other._definitions[name]) != 0
+               for name, expression in self._definitions.items()):
+            return False
+
         return True
 
     def copy(self):
@@ -434,7 +518,8 @@ class ODESystem(object):
                            symbol_kinds=self._symbol_kinds,
                            original_system=self._original_system,
                            forward_monomials=self._forward_monomials,
-                           physical_dimensions=self._physical_dimensions)
+                           physical_dimensions=self._physical_dimensions,
+                           definitions=self._definitions)
         system.update_initial_conditions(self.initial_conditions)
         for eqn in self.constraints:
             system.add_constraint(eqn.lhs, eqn.rhs)
@@ -1403,15 +1488,16 @@ class ODESystem(object):
             ...
         ValueError: c_0 + 1 is not a number, so it cannot be the value of c_1.  A relation among parameters is a constraint; add it with add_constraint.
 
-        Values are checked against the constraints, in whichever order the two arrive:
+        Values are checked against the definitions and the constraints, in whichever order
+        they arrive:
 
-        >>> system.add_constraint('c_2', 'c_0 + c_1')
+        >>> system.add_definition('c_2 := c_0 + c_1')
         >>> system.update_parameter_values({'c_1': 3, 'c_2': 5})
         >>> try:  # ConflictingParameterValues, which is a ValueError
         ...     system.update_parameter_values({'c_2': 6})
         ... except ValueError as caught:
         ...     print(caught)
-        The constraint c_2 == c_0 + c_1 reads 6 == 5 under the given values, which do not satisfy it.  Values involved: c_0 = 2, c_1 = 3, c_2 = 6.
+        The definition c_2 := c_0 + c_1 reads 6 == 5 under the given values, which do not satisfy it.  Values involved: c_0 = 2, c_1 = 3, c_2 = 6.
 
         The check is the same one whichever of the two arrives second, so a constraint
         added after the values is refused as well.  It has to relate parameters that are
@@ -1464,23 +1550,41 @@ class ODESystem(object):
         # All or nothing: a dict half applied before a later key raised would leave the
         # system in a state the caller did not ask for and cannot see.
         candidate = {**self._parameter_values, **new_values}
-        self._check_values_against_constraints(candidate, self.constraints)
+        self._check_values_against_relations(candidate, self.constraints)
+        self._check_values_against_relations(
+            candidate, self._defined_parameter_relations(), kind='definition')
         self._parameter_values = candidate
 
-    def _check_values_against_constraints(self, values, constraints):
+    def _defined_parameter_relations(self):
         '''
-        Refuse parameter values that contradict a constraint.
+        list: ``name == expression`` for each defined parameter.
+        '''
+        return [sympy.Eq(name, expression) for name, expression in self._definitions.items()
+                if name in self._variables]
 
-        Only a constraint whose every symbol has a value can be checked; the rest say
-        nothing yet and are left alone.  Both callers pass explicit arguments because each
-        is checking a state the system is not in yet -- :meth:`update_parameter_values` a
-        new set of values against the standing constraints, and :meth:`add_constraint` a
-        new constraint against the standing values.
+    def _check_values_against_relations(self, values, relations, kind='constraint'):
+        '''
+        Refuse parameter values that contradict a constraint, or a defined parameter's
+        definition.
+
+        Only a relation whose every symbol has a value can be checked; the rest say
+        nothing yet and are left alone.  The values and the relations are passed in because
+        each caller is checking a state the system is not in yet:
+        :meth:`update_parameter_values` new values against the standing relations,
+        :meth:`add_constraint` a new constraint against the standing values, and
+        :meth:`_settle_definitions` changed definitions against the standing values.
+
+        Args:
+            values (dict): ``{parameter: number}``.
+            relations (list of sympy.Eq): The constraints, or ``name == expression`` for
+                each defined parameter.
+            kind (str): ``'constraint'`` or ``'definition'``, which the error message names
+                and writes with ``==`` or ``:=`` accordingly.
 
         Raises:
-            ConflictingParameterValues: If a fully-valued constraint does not hold.
+            ConflictingParameterValues: If a fully-valued relation does not hold.
         '''
-        for eqn in constraints:
+        for eqn in relations:
             lhs, rhs = eqn.lhs.subs(values), eqn.rhs.subs(values)
             if lhs.free_symbols or rhs.free_symbols:
                 continue
@@ -1493,9 +1597,9 @@ class ODESystem(object):
             involved = sorted((symbol for symbol in expressions_to_variables([eqn.lhs, eqn.rhs])
                                if symbol in values), key=str)
             raise ConflictingParameterValues(
-                'The constraint {} == {} reads {} == {} under the given values, which do '
+                'The {} {} {} {} reads {} == {} under the given values, which do '
                 'not satisfy it.  Values involved: {}.'.format(
-                    eqn.lhs, eqn.rhs, lhs, rhs,
+                    kind, eqn.lhs, ':=' if kind == 'definition' else '==', eqn.rhs, lhs, rhs,
                     ', '.join('{} = {}'.format(symbol, values[symbol])
                               for symbol in involved)))
 
@@ -1540,60 +1644,56 @@ class ODESystem(object):
 
     def add_constraint(self, lhs, rhs=None):
         '''
-        Add constraint that must be obeyed by the system.
+        Add a constraint: a relation among parameters the system already has.
+
+        A constraint narrows the model -- the parameters are not independent -- so it narrows
+        the scaling symmetries to those that keep it true.  It introduces no name; to name an
+        expression, write a definition with :meth:`add_definition`.  A relation involving a
+        variable is a statement about trajectories, which a constraint cannot make.
 
         Args:
             lhs: The left hand side of the constraint, or -- with `rhs` left out -- the
                 whole of it, written the way it is written on paper: a single string
-                ``'K_m = (k_m1 + k_2) / k_1'``, or a :class:`sympy.Eq`.
+                ``'c_0 = c_1**2'``, or a :class:`sympy.Eq`.
             rhs (sympy.Expr, optional): The right hand side of the constraint.
 
-        Todo:
-            * Finish docstring and tests, here and for: finding scaling symmetries and also translation
-            * Check for 0 case
-
-        >>> eqns = ['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)']
-
-        >>> system = ODESystem.from_equations(eqns)
+        >>> system = ODESystem.from_equations(['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)'])
+        >>> system.add_constraint('c_0 = c_1**2')
         >>> system
         dt/dt = 1
         dx/dt = c_0*x*y
         dy/dt = c_1*(1 - x)*(1 - y)
+        c_0 == c_1**2
         parameters: c_0, c_1
 
-        >>> system.add_constraint('c_2', 'c_0 + c_1')
-        >>> system
-        dt/dt = 1
-        dx/dt = c_0*x*y
-        dy/dt = c_1*(1 - x)*(1 - y)
-        c_2 == c_0 + c_1
-        parameters: c_0, c_1, c_2
+        A new name is a definition:
 
-        >>> system.add_constraint('c_2', 'c_0 + x')
+        >>> system.add_constraint('c_2 = c_0 + c_1')
         Traceback (most recent call last):
             ...
-        ValueError: Cannot add constraints involving the dependent variables {x}.  Try to use substitution to incorporate the constraints directly into the system before construction.  (To do this automatically would be small project...
+        ValueError: c_2 is not a symbol of this system, and a constraint relates symbols the system has.  To name an expression, define it: add_definition('c_2 := c_0 + c_1').
+
+        >>> system.add_constraint('c_0 = c_1 + x')
+        Traceback (most recent call last):
+            ...
+        ValueError: c_0 = c_1 + x involves the variable x, and a constraint relates parameters.
 
         >>> system.add_constraint('c_0', 0)
         Traceback (most recent call last):
             ...
         ValueError: Cannot express equality constraint with 0. (c_0 == 0)
 
-        One string, written the way the constraint is written on paper, says the same
-        thing as the two sides passed separately:
+        One string says the same thing as the two sides passed separately, and ``==`` reads
+        the same as ``=``:
 
-        >>> system.add_constraint('c_3 = c_0 * c_1')
+        >>> system.add_constraint('c_1 == c_0**3')
         >>> system.constraints[-1]
-        Eq(c_3, c_0*c_1)
+        Eq(c_1, c_0**3)
 
-        >>> system.add_constraint('c_4 == c_0 - c_1')   # `==` reads the same way
-        >>> system.constraints[-1]
-        Eq(c_4, c_0 - c_1)
-
-        >>> system.add_constraint('c_5 = c_0 = c_1')
+        >>> system.add_constraint('c_0 = c_1 = 2')
         Traceback (most recent call last):
             ...
-        ValueError: 'c_5 = c_0 = c_1' has 2 equals signs, so it is not one constraint.  Write one equation.
+        ValueError: 'c_0 = c_1 = 2' has 2 equals signs, so it is not one constraint.  Write one equation.
         '''
         if rhs is None:
             lhs, rhs = _as_equation_sides(lhs, 'constraint', 'add_constraint')
@@ -1605,23 +1705,237 @@ class ODESystem(object):
         if (lhs == 0) or (rhs == 0):
             raise ValueError(f'Cannot express equality constraint with 0. ({lhs} == {rhs})')
 
-        # get the symbols from the constraint
-        all_constraint_vars, dependent_vars, new_vars = self.constraint_symbols(lhs, rhs)
-
-        # A constraint may only relate parameters.  One involving a dependent variable is a
-        # statement about the trajectory, which this library cannot act on.
-        if dependent_vars:
-            raise ValueError('Cannot add constraints involving the dependent variables {}. '.format(dependent_vars) +
-                             ' Try to use substitution to incorporate the constraints directly into the system before construction.  (To do this automatically would be small project...')
+        mentioned = expressions_to_variables([lhs, rhs])
+        variables_mentioned = sorted(mentioned & set(self.variables), key=str)
+        if variables_mentioned:
+            raise ValueError('{} = {} involves the variable{} {}, and a constraint relates '
+                             'parameters.'.format(
+                                 lhs, rhs, '' if len(variables_mentioned) == 1 else 's',
+                                 ', '.join(map(str, variables_mentioned))))
+        abbreviations_mentioned = sorted(mentioned & set(self.abbreviations), key=str)
+        if abbreviations_mentioned:
+            raise ValueError('{} = {} involves {}, an abbreviation for something that moves, '
+                             'and a constraint relates parameters.'.format(
+                                 lhs, rhs, ', '.join(map(str, abbreviations_mentioned))))
+        unknown = sorted(mentioned - set(self.symbols), key=str)
+        if unknown:
+            raise ValueError("{} {} not {} of this system, and a constraint relates "
+                             "symbols the system has.  To name an expression, define it: "
+                             "add_definition('{} := {}').".format(
+                                 ', '.join(map(str, unknown)),
+                                 'is' if len(unknown) == 1 else 'are',
+                                 'a symbol' if len(unknown) == 1 else 'symbols', lhs, rhs))
 
         # A constraint and the parameter values must agree, and the check is the same one
         # whichever of them arrives second.
         constraint = sympy.Eq(lhs, rhs)
-        self._check_values_against_constraints(self._parameter_values, [constraint])
-
-        # Only parameters involved, no problem.  update the recorded symbols
-        self._add_parameters(new_vars)
+        self._check_values_against_relations(self._parameter_values, [constraint])
         self._constraints.append(constraint)
+
+    @property
+    def definitions(self):
+        '''
+        The system's definitions, ``{name: expression}``, in the order they were given.
+
+        A definition names an expression.  Where the expression is in parameters alone, the
+        name is a **defined parameter**: one of :attr:`parameters`, with a dimension, usable
+        as any parameter is.  Where it involves a variable, directly or through another
+        definition, the name is an **abbreviation**: the equations may be written with it,
+        but it is neither a parameter nor a variable, and not one of :attr:`symbols`.  See
+        :attr:`abbreviations`.
+
+        Every computation sees the abbreviations written out, so the scaling symmetries are
+        those of the equations with every definition expanded.
+
+        Returns:
+            dict: ``{name: expression}``, a copy.
+        '''
+        return dict(self._definitions)
+
+    @property
+    def abbreviations(self):
+        '''
+        The defined names that stand for something that moves, in the order defined.
+
+        An abbreviation is notation: the equations may be written with it, and every
+        computation writes it out.  It is not one of :attr:`symbols`.
+
+        Returns:
+            tuple of sympy.Symbol
+        '''
+        symbols = set(self._variables)
+        return tuple(name for name in self._definitions if name not in symbols)
+
+    def add_definition(self, name, expression=None):
+        '''
+        Name an expression: ``K_m := (k_m1 + k_2)/k_1``.
+
+        A definition in parameters alone gives a parameter, which may be used as any
+        parameter is -- a unit, part of an invariant.  One involving a variable gives an
+        abbreviation, which the equations may be written with.  See :attr:`definitions`.
+
+        The order in which a system is put together does not matter.  A name used in the
+        equations before it is defined is a parameter until then, and defining it makes it
+        whatever its definition says; one defined first and used afterwards is the same.
+        What would contradict the definition is refused: a name with an equation of its own,
+        and a name for something that moves that the system already treats as constant.
+
+        Args:
+            name: The name, or -- with `expression` left out -- the whole definition as one
+                string, ``'K_m := (k_m1 + k_2)/k_1'``.
+            expression (optional): What the name stands for.
+
+        Raises:
+            ValueError: For a definition that contradicts the system, refers to itself, is
+                one of a cycle of definitions, or gives a defined name a different
+                expression.
+
+        >>> system = ODESystem.from_equations(['dx/dt = -k*w*x', 'dy/dt = k*w*x - y'])
+        >>> system.parameters
+        (k, w)
+        >>> system.add_definition('w := x + y')
+        >>> system.parameters, system.abbreviations
+        ((k,), (w,))
+        >>> system
+        dt/dt = 1
+        dx/dt = -k*w*x
+        dy/dt = k*w*x - y
+        w := x + y
+        parameters: k
+
+        >>> system.add_definition('K := 2*k')
+        >>> system.parameters
+        (k, K)
+
+        >>> system.add_definition('y := 3*x')
+        Traceback (most recent call last):
+            ...
+        ValueError: y has an equation of its own, so it cannot also be defined.
+        '''
+        if expression is None:
+            name, expression = _as_definition_sides(name, 'add_definition')
+        if isinstance(name, str):
+            name = sympify_expression(name)
+        expression = (sympify_expression(expression) if isinstance(expression, str)
+                      else sympy.sympify(expression))
+
+        if not isinstance(name, sympy.Symbol):
+            raise ValueError('A definition names one symbol, and {} is not one.'.format(name))
+        if name == self.independent_variable:
+            raise ValueError('{} is the independent variable, so it cannot be '
+                             'defined.'.format(name))
+        if name in self.dependents:
+            raise ValueError('{} has an equation of its own, so it cannot also be '
+                             'defined.'.format(name))
+        if name in expression.free_symbols:
+            raise ValueError('{} := {} defines {} in terms of itself.'.format(
+                name, expression, name))
+        if name in self._definitions:
+            if sympy.simplify(self._definitions[name] - expression) == 0:
+                return
+            raise ValueError('{} is already defined, as {}.'.format(
+                name, self._definitions[name]))
+
+        before = (self._variables, self._derivatives, dict(self._definitions))
+        self._definitions[name] = expression
+        try:
+            self._settle_definitions()
+        except ValueError:
+            self._variables, self._derivatives, self._definitions = before
+            raise
+
+    def _definitions_written_out(self):
+        '''
+        Every definition with the others it mentions written out, so each is in symbols
+        that are not defined.
+
+        Without a cycle, substituting all of them at once, as many times as there are
+        definitions, leaves none mentioned, and the result does not depend on any order.
+
+        Returns:
+            dict: ``{name: expression}``.
+
+        Raises:
+            ValueError: If the definitions refer to one another in a cycle.
+        '''
+        written_out = dict(self._definitions)
+        for _ in range(len(written_out)):
+            written_out = {name: expression.subs(written_out, simultaneous=True)
+                           for name, expression in written_out.items()}
+        cyclic = sorted((name for name, expression in written_out.items()
+                         if expression.free_symbols & set(written_out)), key=str)
+        if cyclic:
+            raise ValueError('The definitions of {} refer to one another in a cycle, so '
+                             'none of them has a value.'.format(', '.join(map(str, cyclic))))
+        return written_out
+
+    def _settle_definitions(self):
+        '''
+        Make the symbols agree with the definitions.
+
+        Each defined name is a defined parameter or an abbreviation, according to whether
+        its definition, written out, mentions something that moves.  An abbreviation is not
+        a symbol, so a name the equations had made a parameter before it was defined stops
+        being one; a defined parameter is a symbol, at the end of the parameter block; and
+        a symbol that a definition mentions and the system did not have is a parameter.
+        This is what makes the order of statements not matter.
+
+        Raises:
+            ValueError: For a cycle, or for an abbreviation the system treats as constant.
+        '''
+        written_out = self._definitions_written_out()
+        variables = set(self.variables)
+        abbreviations = {name for name, expression in written_out.items()
+                         if expression.free_symbols & variables}
+
+        # A name the equations made a parameter before it was defined stops being a symbol.
+        for name in abbreviations:
+            if name in self._variables:
+                self._refuse_if_held_a_parameter(name)
+                at = self._variables.index(name)
+                self._variables = self._variables[:at] + self._variables[at + 1:]
+                self._derivatives = self._derivatives[:at] + self._derivatives[at + 1:]
+
+        defined_parameters = [name for name in self._definitions
+                              if name not in abbreviations and name not in self._variables]
+        self._add_parameters(defined_parameters)
+
+        mentioned = set().union(*(expression.free_symbols
+                                  for expression in self._definitions.values()))
+        new_symbols = sorted(mentioned - set(self._variables) - set(self._definitions),
+                             key=str)
+        self._add_parameters(new_symbols)
+
+        self._check_values_against_relations(
+            self._parameter_values, self._defined_parameter_relations(), kind='definition')
+
+    def _refuse_if_held_a_parameter(self, name):
+        '''
+        Refuse to make `name` an abbreviation when the system already says it is a parameter.
+
+        Raises:
+            ValueError: Naming each statement that says so.
+        '''
+        statements = []
+        if name in self._parameter_values:
+            statements.append('it has the value {}'.format(self._parameter_values[name]))
+        if any(name in constraint.free_symbols for constraint in self._constraints):
+            statements.append('a constraint relates it')
+        if name in self._requires_same_unit or any(
+                name in expression.free_symbols
+                for expression in self._requires_same_unit.values()):
+            statements.append('a same-unit requirement names it')
+        if name in self._physical_dimensions:
+            statements.append('it is declared to have a dimension')
+        if any(name in value.free_symbols for value in self._initial_conditions.values()):
+            statements.append('an initial condition is written with it')
+        if name in self._auxiliary_names:
+            statements.append('it is an auxiliary of a reduction')
+        if statements:
+            raise ValueError(
+                '{} := {} involves a variable, so {} stands for something that moves; but '
+                '{}, which says it is a parameter.'.format(
+                    name, self._definitions[name], name, ', and '.join(statements)))
 
     def _add_parameters(self, new_vars):
         '''
@@ -1669,24 +1983,29 @@ class ODESystem(object):
 
         return all_vars, dependent_vars, new_vars
 
-    def subs(self, to_sub, *args, expand_before=False, expand_after=True, factor_after=False):
+    def subs(self, to_sub, *args):
         '''
         Make substitutions throughout the system, returning a new system.
 
         Named and shaped after :meth:`sympy.core.basic.Basic.subs`, which it extends from one
         expression to a whole system.  A substitution is complete: it is made in the
-        derivatives, the initial conditions, the constraints, the same-unit requirements
-        and the parameter values, and it carries the system's records along.  Like sympy's,
-        it does not mutate; it returns a new system.
+        equations as written, the definitions, the initial conditions, the constraints, the
+        same-unit requirements and the parameter values, and it carries the system's
+        records along.  It only substitutes: the equations are written as they were, and
+        :meth:`expanded` and :meth:`factored` rewrite them.  Like sympy's, it does not
+        mutate; it returns a new system.
 
         The pairs are applied **simultaneously**, as one map: the order they are given in
         does not matter, and ``{x: y, y: x}`` swaps two names.
 
         What a substitution may do:
 
-        - **Rename** any symbol to a name the system will not otherwise have, keeping its
-          place in the symbol order and its equation, initial condition, value and kind.
-          The independent variable can only be renamed.
+        - **Rename** any symbol, or defined name, to a name the system will not otherwise
+          have, keeping its place in the symbol order and its equation, initial condition,
+          value, kind and definition.  The independent variable can only be renamed.
+        - **Name an expression**: ``{a_2 + a_12: b_22}`` writes the equations with `b_22`
+          and records the definition ``b_22 := a_2 + a_12``, so the system remembers what
+          `b_22` stands for and its symmetries are still those of the model.
         - **Rewrite parameters** as expressions in parameters, which may be new symbols;
           a new symbol is a parameter, placed at the end of the parameter block.  A
           parameter may also be replaced by another parameter of the system, which merges
@@ -1707,17 +2026,15 @@ class ODESystem(object):
           rescaled it.  Record a value with :meth:`update_parameter_values` instead, which
           keeps the symbol;
         - a renaming onto a name the system keeps, and the independent variable in any
-          substitution but a renaming of itself.
+          substitution but a renaming of itself;
+        - a defined name replaced by anything but a new name, which would contradict its
+          definition.
 
         Args:
             to_sub: The substitutions, in any of the forms :meth:`sympy.core.basic.Basic.subs`
                 takes -- a dict `{old: new}`, an iterable of `(old, new)` pairs, or the two
                 arguments `old, new`.  A dict shows the old-new pairs in one object and is the
                 form the examples use.
-            expand_before (bool): Expand each derivative before substituting, so that a
-                product written out in the substitution can be found.
-            expand_after (bool): Expand each derivative after substitution.
-            factor_after (bool): Factorise each derivative after substitution.
 
         Returns:
             ODESystem: System with substitutions carried out.
@@ -1731,13 +2048,23 @@ class ODESystem(object):
         >>> system.subs({'c_0': 'k', 'x': 'X'})
         dt/dt = 1
         dX/dt = X*k*y
-        dy/dt = X*c_1*y - X*c_1 - c_1*y + c_1
+        dy/dt = c_1*(1 - X)*(1 - y)
         parameters: k, c_1
 
         >>> system.subs({'x': 'y', 'y': 'x'})
         dt/dt = 1
         dy/dt = c_0*x*y
-        dx/dt = c_1*x*y - c_1*x - c_1*y + c_1
+        dx/dt = c_1*(1 - x)*(1 - y)
+        parameters: c_0, c_1
+
+        Naming an expression writes the equations with the name, and remembers what it
+        stands for:
+
+        >>> system.subs({'1 - x': 'z'})
+        dt/dt = 1
+        dx/dt = c_0*x*y
+        dy/dt = c_1*z*(1 - y)
+        z := 1 - x
         parameters: c_0, c_1
 
         >>> system.subs({'x': '1-z'})
@@ -1771,19 +2098,24 @@ class ODESystem(object):
             return expression.subs(mapping, simultaneous=True)
 
         indep_var = renames.get(self.independent_variable, self.independent_variable)
-        variables = [renames.get(symbol, symbol) for symbol in self.symbols]
+        symbols = [renames.get(symbol, symbol) for symbol in self.symbols]
 
-        new_derivs = list(self._derivatives)
-        if expand_before:
-            new_derivs = [d.expand() if d is not None else None for d in new_derivs]
         # The independent variable's derivative is the number 1 and stays it.
-        new_derivs = [d if (d is None or symbol == self.independent_variable)
-                      else substituted(d)
-                      for symbol, d in zip(self.symbols, new_derivs)]
-        if expand_after:
-            new_derivs = [d.expand() if d is not None else None for d in new_derivs]
-        if factor_after:
-            new_derivs = [sympy.factor(d) if d is not None else None for d in new_derivs]
+        derivatives = [d if (d is None or symbol == self.independent_variable)
+                       else substituted(d)
+                       for symbol, d in zip(self.symbols, self._derivatives)]
+
+        # Definitions follow their names and are substituted into like everything else;
+        # a new name for an expression is a new definition, of the expression as the rest of
+        # this substitution leaves it.
+        names = set(self.symbols) | set(self._definitions)
+        definitions = {renames.get(name, name): substituted(expression)
+                       for name, expression in self._definitions.items()}
+        symbol_replacements = {old: new for old, new in mapping.items()
+                               if isinstance(old, sympy.Symbol)}
+        for old, new in mapping.items():
+            if _is_introduction(old, new, names):
+                definitions[new] = old.subs(symbol_replacements, simultaneous=True)
 
         # An initial condition belongs to a dependent, which a substitution can only
         # rename, and its value is an expression like any other.
@@ -1817,12 +2149,17 @@ class ODESystem(object):
         # independent variable, so the parameter scheme keeps its layout.  None, not 0,
         # since 0 would declare a conserved dependent.
         mentioned = set(expressions_to_variables(
-            [d for d in new_derivs if d is not None] + constraints
-            + list(initial_conditions.values()) + list(same_units.values())))
-        new_symbols = sorted(mentioned - set(variables), key=str)
-        at = variables.index(indep_var)
-        variables = variables[:at] + new_symbols + variables[at:]
-        new_derivs = new_derivs[:at] + [None] * len(new_symbols) + new_derivs[at:]
+            [d for d in derivatives if d is not None] + constraints
+            + list(initial_conditions.values()) + list(same_units.values())
+            + list(definitions.values())))
+        # A defined name is settled below: an abbreviation is not a symbol at all.
+        introduced = sorted(mentioned - set(symbols) - set(definitions), key=str)
+        at = symbols.index(indep_var)
+        # What each slot held before the substitution, so a slot can be traced back.
+        originals = list(self.symbols)
+        originals = originals[:at] + [None] * len(introduced) + originals[at:]
+        symbols = symbols[:at] + introduced + symbols[at:]
+        derivatives = derivatives[:at] + [None] * len(introduced) + derivatives[at:]
 
         # A symbol is kept when it has an equation -- every dependent, renamed or not, and
         # the independent variable -- or when anything still mentions it: an expression,
@@ -1837,18 +2174,23 @@ class ODESystem(object):
                                if symbol not in replaced}
         auxiliaries = [renames.get(aux, aux) for aux in self._auxiliary_names
                        if aux not in replaced]
-        kept = (mentioned | set(initial_conditions) | set(same_units)
-                | set(parameter_values) | set(physical_dimensions) | set(auxiliaries))
-        keep = [derivative is not None or symbol in kept
-                for symbol, derivative in zip(variables, new_derivs)]
-        new_vars = [symbol for symbol, k in zip(variables, keep) if k]
-        new_derivs = [derivative for derivative, k in zip(new_derivs, keep) if k]
-        present = set(new_vars)
+        referenced = (mentioned | set(initial_conditions) | set(same_units)
+                      | set(parameter_values) | set(physical_dimensions) | set(auxiliaries)
+                      | set(definitions))
+        # A symbol the substitution rewrote away loses its slot when its name has gone to
+        # another symbol: in {a: b, b: c + d}, `b` now names what `a` was.
+        names_given_away = replaced & set(renames.values())
+        is_kept = [original not in names_given_away
+                   and (derivative is not None or symbol in referenced)
+                   for symbol, derivative, original in zip(symbols, derivatives, originals)]
+        new_symbols = [symbol for symbol, kept in zip(symbols, is_kept) if kept]
+        new_derivatives = [derivative for derivative, kept in zip(derivatives, is_kept) if kept]
+        present = set(new_symbols)
         # The checks above make this impossible; it is here so that no path can give two
         # symbols one name, each with its own equation.
-        if len(present) != len(new_vars):
+        if len(present) != len(new_symbols):
             raise ValueError('The substitution would name more than one symbol {}.'.format(
-                ', '.join(sorted({str(s) for s in new_vars if new_vars.count(s) > 1}))))
+                ', '.join(sorted({str(s) for s in new_symbols if new_symbols.count(s) > 1}))))
 
         def carried(record):
             '''A record keyed by this system's symbols, through the renames.  A symbol the
@@ -1862,7 +2204,7 @@ class ODESystem(object):
             # what the new system says it is.
             known = carried(self._symbol_kinds)
             symbol_kinds = {}
-            for symbol, derivative in zip(new_vars, new_derivs):
+            for symbol, derivative in zip(new_symbols, new_derivatives):
                 if symbol in known:
                     symbol_kinds[symbol] = known[symbol]
                 elif symbol == indep_var:
@@ -1872,7 +2214,7 @@ class ODESystem(object):
 
         # A substitution renames and rewrites; it does not change where the system came from,
         # so the stored provenance travels with it.
-        subs_system = ODESystem._from_variables(new_vars, new_derivs,
+        subs_system = ODESystem._from_variables(new_symbols, new_derivatives,
                                 initial_conditions=initial_conditions,
                                 same_units=same_units,
                                 parameter_values={symbol: value for symbol, value
@@ -1900,10 +2242,57 @@ class ODESystem(object):
                                 forward_monomials=self._forward_monomials,
                                 physical_dimensions={symbol: dimension for symbol, dimension
                                                      in physical_dimensions.items()
-                                                     if symbol in present})
+                                                     if symbol in present},
+                                definitions=definitions)
 
+        # A defined name is a parameter or an abbreviation according to its definition,
+        # which may have changed: settle each, as add_definition does.
+        subs_system._settle_definitions()
         subs_system._variable_sanity_check()
         return subs_system
+
+    def expanded(self):
+        '''
+        The system with its abbreviations written out and its equations expanded: what
+        every computation sees.  This system is left as it is.
+
+        Returns:
+            ODESystem
+
+        >>> system = ODESystem.from_equations(['dx/dt = -k*w*x', 'dy/dt = k*w*x - y'])
+        >>> system.add_definition('w := x + y')
+        >>> system.expanded()
+        dt/dt = 1
+        dx/dt = -k*x**2 - k*x*y
+        dy/dt = k*x**2 + k*x*y - y
+        w := x + y
+        parameters: k
+        '''
+        written_out = self._abbreviations_written_out()
+        system = self.copy()
+        system._derivatives = tuple(
+            None if rate is None else sympy.expand(rate.subs(written_out, simultaneous=True))
+            for rate in system._derivatives)
+        return system
+
+    def factored(self):
+        '''
+        The system with each equation factorised, as written: abbreviations stay.  This
+        system is left as it is.
+
+        Returns:
+            ODESystem
+
+        >>> ODESystem.from_equations(['dx/dt = a*x*y - a*x', 'dy/dt = -y']).factored()
+        dt/dt = 1
+        dx/dt = a*x*(y - 1)
+        dy/dt = -y
+        parameters: a
+        '''
+        system = self.copy()
+        system._derivatives = tuple(None if rate is None else sympy.factor(rate)
+                                    for rate in system._derivatives)
+        return system
 
     def _checked_renames(self, mapping):
         '''
@@ -1924,9 +2313,11 @@ class ODESystem(object):
             ValueError: For a substitution :meth:`subs` refuses.
         '''
         symbols = set(self.symbols)
+        defined = set(self._definitions)
+        names = symbols | defined
         dependents = set(self.dependents)
         clock = self.independent_variable
-        moving = dependents | {clock}
+        variables = set(self.variables)
 
         def refuse(lhs, rhs, why):
             raise ValueError('unable to make substitution {} -> {}.  {}'.format(lhs, rhs, why))
@@ -1937,6 +2328,14 @@ class ODESystem(object):
             rhs_symbols = rhs.free_symbols
             is_symbol_pair = isinstance(lhs, sympy.Symbol) and isinstance(rhs, sympy.Symbol)
 
+            if _is_introduction(lhs, rhs, names):
+                # A new name for an expression: a definition, recorded by `subs`.
+                continue
+            if lhs in defined and not is_symbol_pair:
+                refuse(lhs, rhs, '{} is defined as {}, and replacing it would contradict '
+                       'that.  A defined name can be renamed, or its definition '
+                       'changed.'.format(lhs, self._definitions[lhs]))
+
             if clock in lhs_symbols:
                 if not (lhs == clock and is_symbol_pair):
                     refuse(lhs, rhs, 'The independent variable {} can only be renamed.'.format(clock))
@@ -1945,22 +2344,23 @@ class ODESystem(object):
                        'which a substitution cannot do: a parameter does not vary, and a '
                        'dependent variable has its own equation.'.format(clock, lhs))
             elif lhs_symbols & dependents:
-                if not is_symbol_pair:
-                    what = ('a number' if rhs.is_number else 'an expression')
+                if rhs.is_number:
                     refuse(lhs, rhs,
-                           'It replaces the dependent variable {} by {}, which is a change of '
-                           'dependent variable: its equation would have to change by the '
-                           'chain rule, and substitution does not do that.  A dependent '
-                           'variable can only be renamed.'.format(
-                               ', '.join(sorted(map(str, lhs_symbols & dependents))), what)
-                           if not rhs.is_number else
                            'A dependent variable cannot be given a value: it moves.  Its '
                            'starting value is set with update_initial_conditions.')
-            elif rhs_symbols & moving:
+                if not is_symbol_pair:
+                    refuse(lhs, rhs,
+                           'It replaces the dependent variable {} by an expression, which is '
+                           'a change of dependent variable: its equation would have to change '
+                           'by the chain rule, and substitution does not do that.  A '
+                           'dependent variable can only be renamed.'.format(
+                               ', '.join(sorted(map(str, lhs_symbols & dependents)))))
+            elif rhs_symbols & variables:
+                # The independent variable was refused above, so these are dependents.
                 refuse(lhs, rhs,
                        'It makes {} equal to an expression in the dependent variables {}, but '
                        '{} is a parameter and they move.'.format(
-                           lhs, ', '.join(sorted(map(str, rhs_symbols & moving))), lhs))
+                           lhs, ', '.join(sorted(map(str, rhs_symbols & variables))), lhs))
             elif rhs.is_number and rhs != 0:
                 refuse(lhs, rhs,
                        'A value holds only in one choice of units, so substituting it would '
@@ -1968,29 +2368,30 @@ class ODESystem(object):
                        'with update_parameter_values, which keeps the symbol.  Only 0, which '
                        'no rescaling changes, can be substituted.')
 
-            if is_symbol_pair and lhs in symbols and lhs != rhs:
+            if is_symbol_pair and lhs in names and lhs != rhs:
                 renames[lhs] = rhs
 
-        # A rename's new name must be one the system will not otherwise have.  Renaming
+        # A rename's new name must be one the system will not otherwise have: not one of
+        # its names, or one this same substitution renames or rewrites away.  Renaming
         # onto a kept parameter merges two parameters, which a substitution may do; onto
-        # any other kept symbol it would give the system two symbols of one name.
-        merges = {}
+        # any other kept name, or for a defined name, it would give the system two things
+        # of one name.  A merge is not a rename, so it leaves `renames`.
         for old, new in list(renames.items()):
-            if new in symbols and new not in renames:
-                if old in dependents or old == clock or new in moving:
-                    refuse(old, new, '{} is already a symbol of this system, so the system '
-                           'would have two symbols called {}.'.format(new, new))
-                merges[old] = renames.pop(old)
-        targets = list(renames.values())
-        for new in set(targets):
+            if new in names and new not in mapping:
+                if (old in dependents or old == clock or new in variables
+                        or old in defined or new in defined):
+                    refuse(old, new, '{} is already a name in this system, so the system '
+                           'would have two things called {}.'.format(new, new))
+                del renames[old]
+        for new in set(renames.values()):
             sources = [old for old, target in renames.items() if target == new]
             if len(sources) > 1:
-                if set(sources) & moving:
+                if set(sources) & variables:
                     refuse(sources[0], new, 'More than one symbol would be called {}: '
                            '{}.'.format(new, ', '.join(sorted(map(str, sources)))))
                 # Several parameters onto one new name is a merge of them all.
                 for old in sources:
-                    merges[old] = renames.pop(old)
+                    del renames[old]
         return renames
 
     def _substituted_parameter_values(self, mapping, renames):
@@ -2016,11 +2417,14 @@ class ODESystem(object):
             ConflictingParameterValues: If the substitution contradicts a known value.
         '''
         def agree(first, second):
+            # The rule the relations' check uses: relative to the larger, or to 1.
             difference = abs(sympy.N(first - second))
-            return difference / max(abs(sympy.N(first)), 1) <= CONSISTENCY_TOLERANCE
+            scale = max(abs(sympy.N(first)), abs(sympy.N(second)), 1)
+            return difference / scale <= CONSISTENCY_TOLERANCE
 
         values = {}
-        sources = {}
+        # Which of this system's parameters each value came from, for the error message.
+        value_source = {}
         for parameter, value in self._parameter_values.items():
             if parameter in renames:
                 target = renames[parameter]
@@ -2042,9 +2446,9 @@ class ODESystem(object):
                 raise ConflictingParameterValues(
                     'The substitution makes {} and {} one parameter, {}, but their known '
                     'values differ: {} and {}.'.format(
-                        sources[target], parameter, target, values[target], value))
+                        value_source[target], parameter, target, values[target], value))
             values[target] = value
-            sources[target] = parameter
+            value_source[target] = parameter
         return values
 
     @classmethod
@@ -2052,8 +2456,12 @@ class ODESystem(object):
         '''
         Instantiate from multiple equations.
 
+        The lines may be any of the statements a system is made of, in any order:
+        equations ``dx/dt = expr``; definitions ``name := expr``; initial conditions
+        ``x(0) = value``; values ``k = 2``; and constraints among parameters, ``a = b**2``.
+
         Args:
-            equations (str, iter of str): Equations of the form "dx/dt = expr", optionally separated by :code:`\\n`.
+            equations (str, iter of str): The lines, optionally separated by :code:`\\n`.
             indep_var (sympy.Symbol): The independent variable, usually :code:`t`.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
             parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
@@ -2087,12 +2495,53 @@ class ODESystem(object):
         dt/dt = 1
         dz/dt = a*z
         parameters: a, w
+
+        Definitions, initial conditions, values and constraints may be among the lines:
+
+        >>> ODESystem.from_equations(['dx/dt = -k*w*x', 'w := x + y', 'dy/dt = k*w*x - y',
+        ...                           'x(0) = x_0', 'k = 2'])
+        dt/dt = 1
+        dx/dt = -k*w*x
+        dy/dt = k*w*x - y
+        x(0) = x_0
+        w := x + y
+        parameters: k, x_0
+        parameter values: k = 2
         '''
         if isinstance(equations, str):
             equations = equations.strip().split('\n')
+        lines = [line for line in equations if line.strip()]
 
-        deriv_dict = dict(map(lambda x: parse_de(x, indep_var=str(indep_var)), equations))
+        derivative_pattern = re.compile(
+            r'^\s*d\s*\w+\s*/\s*d\s*{}\s*='.format(re.escape(str(indep_var))))
+        initial_condition_pattern = re.compile(r'^\s*\w+\s*\(\s*0\s*\)\s*=')
+        definitions = [_as_definition_sides(line, 'from_equations')
+                       for line in lines if ':=' in line]
+        equality_lines = [line for line in lines if ':=' not in line]
+        derivative_lines = [line for line in equality_lines if derivative_pattern.match(line)]
+        initial_condition_lines = [line for line in equality_lines
+                                   if initial_condition_pattern.match(line)]
+        relations = [_as_equation_sides(line, 'constraint or value', 'from_equations')
+                     for line in equality_lines if not derivative_pattern.match(line)
+                     and not initial_condition_pattern.match(line)]
+
+        deriv_dict = dict(parse_de(line, indep_var=str(indep_var)) for line in derivative_lines)
         system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, is_reduced=is_reduced, parameters=parameters)
+
+        # The definitions first: a constraint, a value or an initial condition may be about
+        # a defined parameter.
+        for name, expression in definitions:
+            system.add_definition(name, expression)
+        if initial_condition_lines:
+            system.update_initial_conditions(initial_condition_lines)
+        constraints, values = system._classify_relations(
+            [(sympify_expression(lhs), sympify_expression(rhs)) for lhs, rhs in relations],
+            refusal=ValueError)
+        for lhs, rhs in constraints:
+            system.add_constraint(lhs, rhs)
+        if values:
+            system.update_parameter_values(values)
+
         system.default_order_symbols()
 
         system._variable_sanity_check()
@@ -2175,6 +2624,8 @@ class ODESystem(object):
             init_cond = self.initial_conditions.get(v)
             if init_cond is not None:
                 lines.append('{}(0) = {}'.format(v, init_cond))
+        for name, expression in self._definitions.items():
+            lines.append('{} := {}'.format(name, expression))
         for eqn in self.constraints:
             lines.append('{} == {}'.format(eqn.lhs, eqn.rhs))
         if self.parameters:
@@ -2219,7 +2670,7 @@ class ODESystem(object):
         \\frac{dS}{dt} &= C k_{-1} - E S k_{1} \\\\
         C\\left(0\\right) &= C_{0}
 
-        >>> system.add_constraint('K_m', '(k_m1 + k_2) / k_1')
+        >>> system.add_definition('K_m', '(k_m1 + k_2) / k_1')
         >>> print(system.to_tex())
         \\frac{dt}{dt} &= 1 \\\\
         \\frac{dC}{dt} &= - C k_{2} - C k_{-1} + E S k_{1} \\\\
@@ -2227,7 +2678,7 @@ class ODESystem(object):
         \\frac{dP}{dt} &= C k_{2} \\\\
         \\frac{dS}{dt} &= C k_{-1} - E S k_{1} \\\\
         C\\left(0\\right) &= C_{0} \\\\
-        K_{m} &= \\frac{k_{2} + k_{-1}}{k_{1}}
+        K_{m} &:= \\frac{k_{2} + k_{-1}}{k_{1}}
 
         '''
         line_template = '\\frac{{d{}}}{{d{}}} &= {}'
@@ -2244,6 +2695,8 @@ class ODESystem(object):
             init_cond = self.initial_conditions.get(v)
             if init_cond is not None:
                 lines.append('{}\\left(0\\right) &= {}'.format(var_to_tex(v), expr_to_tex(init_cond)))
+        for name, expression in self._definitions.items():
+            lines.append('{} &:= {}'.format(var_to_tex(name), expr_to_tex(expression)))
         for eqn in self.constraints:
             lines.append('{} &= {}'.format(expr_to_tex(eqn.lhs), expr_to_tex(eqn.rhs)))
         # A known value is a stated fact about the system, like a constraint, so it is
@@ -2257,24 +2710,23 @@ class ODESystem(object):
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name',
-                 sub_defns=False):
+    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name'):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.
 
-        Every line of the tex is one of five things, and which one is decided by what the
-        line mentions rather than by where it sits:
+        Every line of the tex is one of five things:
 
         - a **derivative**, which is an equation of the system;
+        - a **definition**, written with ``:=`` or ``\\coloneqq``, which names an expression;
+          see :attr:`definitions`;
         - a variable **at zero** -- `C(0) = C_0`, or `C(0) = 0` -- which is an initial
           condition;
-        - a parameter given a **number** -- `k_1 = 2` -- which is its value.  A paper
-          means a value when it writes that, not a relation, and a constraint cannot hold
-          a number anyway;
-        - a relation among **parameters** only, which becomes a constraint;
-        - a **definition** of something in terms of a dependent variable, which cannot be
-          a constraint -- a constraint is a statement about parameters -- and so is either
-          substituted away or refused.
+        - a parameter given a **number** -- `k_1 = 2` -- which is its value;
+        - a relation among parameters the system has, which is a constraint.
+
+        A ``=`` line that mentions a variable, or a name the system does not have, is
+        refused: naming an expression is a definition, and is written with ``:=``.  The
+        lines may come in any order.
 
         Args:
             tex (str): LaTeX
@@ -2282,16 +2734,13 @@ class ODESystem(object):
                 parameters, discarding the zero equations they were given.
             primes (str): ``'name'`` (the default) or ``'derivative'``; see
                 :func:`desr.tex_tools.tex_to_sympy_one_line`.
-            sub_defns (bool): Substitute definitions away rather than refusing them.
-                :const:`False` by default, so that a system quietly different from the one
-                written down is not built by accident.
 
         Returns:
             ODESystem: System of ODEs.
 
         Raises:
-            TexParseError: If a line is a definition and `sub_defns` was not asked for.
-            NotImplementedError: If a definition refers to another definition.
+            TexParseError: For a ``=`` line that should be a definition, or a definition the
+                system refuses.
 
         >>> eqns = ['\\frac{dE}{dt} &= - k_1 E S + k_{-1} C + k_2 C \\\\',
         ... '\\frac{dS}{dt} &= - k_1 E S + k_{-1} C \\\\',
@@ -2305,8 +2754,8 @@ class ODESystem(object):
         dS/dt = C*k_m1 - E*S*k_1
         parameters: k_1, k_2, k_m1
 
-        Initial conditions are read from the tex too, which is what :meth:`to_tex` has
-        been writing all along, so a system now survives the round trip:
+        Initial conditions are read from the tex too, in the form :meth:`to_tex` writes
+        them, so a system survives the round trip:
 
         >>> eqns = eqns + ['\\\\\\\\ S\\\\left(0\\\\right) &= S_0 \\\\\\\\',
         ...                'C\\\\left(0\\\\right) &= 0']
@@ -2322,17 +2771,27 @@ class ODESystem(object):
         parameters: k_1, k_2, k_m1, S_0, C_0
         parameter values: C_0 = 0
         """
-        sympification = tex_to_sympy(tex, primes=primes)
         derivative_dict = {}
         indep_var = None
 
-        # A list, not a dict keyed by the left-hand side: `K_m = ...` and `K_m = 3` are
-        # both meaningful and both about K_m, and a dict silently kept only the later one.
+        # A list, not a dict keyed by the left-hand side: `K_m = 2` and `K_m = 3` are both
+        # about K_m, and a dict would silently keep only the later one.
         relations = []
+        definitions = []
         initial_conditions = {}
 
-        for eqn in sympification:
-            if isinstance(eqn.lhs, sympy.core.function.AppliedUndef):
+        # Line by line, as tex_to_sympy splits it, so that a definition is known by its
+        # `:=` before the line is read as an equation.
+        for line in re.split(r'\\\\|\n', tex):
+            if not line.strip():
+                continue
+            is_definition = ':=' in line or '\\coloneqq' in line
+            if is_definition:
+                line = line.replace('\\coloneqq', '=').replace(':=', '=')
+            eqn = tex_to_sympy_one_line(line, primes=primes)
+            if is_definition:
+                definitions.append((eqn.lhs, eqn.rhs))
+            elif isinstance(eqn.lhs, sympy.core.function.AppliedUndef):
                 # `C(0) = ...`.  A symbol evaluated at zero is an initial condition, and
                 # it cannot be applied until the system exists and knows which symbols
                 # are dependent.
@@ -2359,32 +2818,22 @@ class ODESystem(object):
         system = cls.from_dict(deriv_dict=derivative_dict, is_reduced=is_reduced,
                                parameters=parameters)
 
-        constraints, definitions, values = cls._classify_relations(system, relations,
-                                                                   sub_defns)
+        # The definitions first: a constraint or a value may be about a defined parameter.
+        for name, expression in definitions:
+            try:
+                system.add_definition(name, expression)
+            except ValueError as error:
+                raise TexParseError(str(error)) from error
 
-        if definitions:
-            # Eliminated before the system exists.  Built from the derivative lines alone,
-            # a defined symbol has no equation and is filed as a parameter, and replacing a
-            # parameter by an expression in dependent variables is what `subs` refuses; a
-            # defined symbol was never a parameter, only a name for an expression.  Into
-            # everything that can mention it: the equations and the initial conditions.
-            # Constraints and values cannot, since a line mentioning a defined symbol is
-            # itself a definition.
-            derivative_dict = {variable: rate.subs(definitions, simultaneous=True)
-                               for variable, rate in derivative_dict.items()}
-            initial_conditions = {variable: value.subs(definitions, simultaneous=True)
-                                  for variable, value in initial_conditions.items()}
-            system = cls.from_dict(deriv_dict=derivative_dict, is_reduced=is_reduced,
-                                   parameters=parameters)
-
-        # Add the constraints.  These mention parameters only, so they cannot be refused.
-        for lhs, rhs in constraints:
-            system.add_constraint(lhs, rhs)
-
-        # An initial condition names a dependent variable and may mint a parameter, so the
-        # system has to be built and its definitions substituted first.
+        # Then the initial conditions, which may introduce a parameter that a value is for:
+        # `C(0) = C_0` and then `C_0 = 0`.
         if initial_conditions:
             system.update_initial_conditions(initial_conditions)
+
+        constraints, values = system._classify_relations(relations)
+
+        for lhs, rhs in constraints:
+            system.add_constraint(lhs, rhs)
 
         # Last of all, because a value may be for a parameter an initial condition minted,
         # and because it is checked against the constraints already added.
@@ -2396,81 +2845,58 @@ class ODESystem(object):
 
         return system
 
-    @staticmethod
-    def _classify_relations(system, relations, sub_defns):
+    def _classify_relations(self, relations, refusal=TexParseError):
         '''
-        Split the non-derivative lines of some tex into values, constraints and
-        definitions.
+        Split the ``=`` lines that are neither equations nor initial conditions, of tex or
+        of plain equations, into values and constraints.
 
-        A relation mentioning something that moves -- a dependent variable, or a symbol
-        another line defines -- is a **definition**: it gives a symbol as an expression in
-        things that move.  Which symbols are defined is not known until every line has been
-        read, so the classification runs to a fixed point: `K = k y` defines `K`, and then
-        `L = K c` defines `L`.  A definition is resolved through the others it refers to,
-        which has one answer whatever the order unless the definitions refer to one another
-        in a cycle.  Of the rest, a symbol given a number is a **value** -- `k_1 = 2` means
-        what a paper means by it -- and a relation among parameters is a **constraint**: it
-        says something true of the parameters, and the system can carry it as one.
+        A symbol given a number is a **value** -- `k_1 = 2` means what a paper means by
+        it -- and a relation among parameters the system has is a **constraint**.  Anything
+        else on a ``=`` line is refused: a line mentioning a variable, or a name the system
+        does not have, names an expression, which is a definition and is written ``:=``.
+
+        Called on the system built from the derivative lines, with its definitions and
+        initial conditions added.
 
         Args:
-            system (ODESystem): The system built from the derivative lines, which is what
-                knows which symbols are dependent.
-            relations (list): `(lhs, rhs)` for each non-derivative line, in the order the
-                lines were written.  A list, because two lines may share a left-hand side
-                and mean different things -- `K_m = (k_2 + k_m1)/k_1` is a constraint and
-                `K_m = 3` is a value, and both are about `K_m`.
-            sub_defns (bool): Whether a definition may be substituted away.
+            relations (list): `(lhs, rhs)` for each ``=`` line, sympified, in the order
+                written.  A list, because two lines may share a left-hand side.
+            refusal (type): The exception to raise: :class:`TexParseError` for tex,
+                ``ValueError`` for plain equations.
 
         Returns:
-            tuple: (constraints, definitions, values).  `constraints` is a list of
-            `(lhs, rhs)`; the other two are dicts keyed by the symbol, since a symbol has
-            one definition and one value.
+            tuple: (constraints, values).  `constraints` is a list of `(lhs, rhs)`;
+            `values` is a dict keyed by the symbol.
 
         Raises:
-            TexParseError: On a definition when `sub_defns` is False; on a symbol given two
-                different definitions or two different values, or both a definition and a
-                value; on a definition whose left side is not a single symbol, or is a
-                dependent variable; on definitions that refer to one another in a cycle.
+            refusal: For a line that should be a definition, or a symbol given two
+                different values.
         '''
-        dependent = set(system.dependents)
+        moving = set(self.variables) | set(self.abbreviations)
+        known = set(self.symbols)
 
-        def mentions(lhs, rhs, symbols):
-            return expressions_to_variables([lhs, rhs]) & symbols
-
-        defined = set()
-        changed = True
-        while changed:
-            changed = False
-            for lhs, rhs in relations:
-                if not mentions(lhs, rhs, dependent | defined):
-                    continue
-                if not isinstance(lhs, sympy.Symbol):
-                    raise TexParseError(
-                        '{} = {} mentions something that moves, so it is a definition, and a '
-                        'definition gives a single symbol on its left.'.format(lhs, rhs))
-                if lhs in dependent:
-                    raise TexParseError(
-                        '{} = {} would define {}, which has an equation of its own.  A '
-                        'definition names a symbol with none; a starting value is written '
-                        '{}(0) = ....'.format(lhs, rhs, lhs, lhs))
-                if lhs not in defined:
-                    defined.add(lhs)
-                    changed = True
-
-        constraints, definitions, values = [], {}, {}
+        constraints, values = [], {}
         for lhs, rhs in relations:
-            if mentions(lhs, rhs, dependent | defined):
-                if lhs in definitions and definitions[lhs] != rhs:
-                    raise TexParseError(
-                        '{} is defined twice, as {} and as {}, and substituting both is '
-                        'not a thing that can be done.'.format(lhs, definitions[lhs], rhs))
-                definitions[lhs] = rhs
-                continue
+            mentioned = expressions_to_variables([lhs, rhs])
+            if mentioned & moving:
+                if lhs in self.dependents:
+                    raise refusal(
+                        '{} = {} gives {} a value, but it has an equation of its own; a '
+                        'starting value is written {}(0) = ....'.format(lhs, rhs, lhs, lhs))
+                raise refusal(
+                    '{} = {} mentions something that moves, so it is not a constraint.  To '
+                    'name an expression, write a definition with :=.'.format(lhs, rhs))
+            unknown = sorted(mentioned - known, key=str)
+            if unknown:
+                raise refusal(
+                    '{} = {} introduces {}, which the system does not have.  To name an '
+                    'expression, write a definition with :=.'.format(
+                        lhs, rhs, ', '.join(map(str, unknown))))
 
             # A symbol given a number is its **value**.  That is what a paper means by
             # `k_1 = 2`, and a constraint could not hold it anyway -- `add_constraint`
-            # refuses a side that is zero, so `C_0 = 0` had nowhere to go at all.  Either
-            # way round, since a paper may write the number first.
+            # refuses a side that is zero, so `C_0 = 0` would have nowhere else to go.
+            # Either way round, since a paper may write the number first.
             if isinstance(lhs, sympy.Symbol) and rhs.is_number:
                 symbol, value = lhs, rhs
             elif isinstance(rhs, sympy.Symbol) and lhs.is_number:
@@ -2480,62 +2906,45 @@ class ODESystem(object):
                 continue
 
             if symbol in values and values[symbol] != value:
-                raise TexParseError(
+                raise refusal(
                     '{} is given two values, {} and {}.'.format(symbol, values[symbol],
                                                                 value))
             values[symbol] = value
 
-        if definitions and not sub_defns:
-            raise TexParseError(
-                'The relation{} {} mention{} a dependent variable, so {} a definition '
-                'rather than a constraint -- a constraint is a statement about '
-                'parameters.  Pass sub_defns=True to substitute {} away, which is what a '
-                'definition is for.'.format(
-                    '' if len(definitions) == 1 else 's',
-                    ', '.join('{} = {}'.format(lhs, rhs)
-                              for lhs, rhs in sorted(definitions.items(), key=str)),
-                    's' if len(definitions) == 1 else '',
-                    'it is' if len(definitions) == 1 else 'they are',
-                    'it' if len(definitions) == 1 else 'them'))
-
-        # A definition that refers to others is resolved through them.  Without a cycle,
-        # substituting all of them at once, as many times as there are definitions, leaves
-        # none mentioned, and the answer does not depend on any order; with a cycle there
-        # is no answer, and the cycle is named.
-        for _ in range(len(definitions)):
-            definitions = {lhs: rhs.subs(definitions, simultaneous=True)
-                           for lhs, rhs in definitions.items()}
-        cyclic = sorted((lhs for lhs, rhs in definitions.items()
-                         if expressions_to_variables([rhs]) & set(definitions)), key=str)
-        if cyclic:
-            raise TexParseError(
-                'The definitions of {} refer to one another in a cycle, so none of them '
-                'has a value.'.format(', '.join(map(str, cyclic))))
-
-        return constraints, definitions, values
+        return constraints, values
 
     def _expressions(self):
         """
-        A helper function that produces a list of expressions combining all of the expression types
-
-        Args:
+        The expressions a scaling symmetry must leave invariant, with the abbreviations
+        written out: one for each equation, initial condition, constraint, defined
+        parameter and same-unit requirement.  Each term of each gives a column of
+        :meth:`exponent_matrix`.
 
         Returns:
-            List of sympy expressions
+            list of sympy.Expr
         """
+        written_out = self._abbreviations_written_out()
 
         # first, the derivatives.  The independent variable is excluded by being the
         # independent variable, not by its derivative happening to equal 1: a dependent
         # variable moving at unit rate has a real equation, and `t * 1 / x` is a real
         # constraint on the scaling.
-        exprs = [self._indep_var * expr / var for var, expr in self.derivative_dict.items()
+        exprs = [self._indep_var * expr.subs(written_out, simultaneous=True) / var
+                 for var, expr in self.derivative_dict.items()
                  if var != self.independent_variable]
 
         # next, initial conditions
-        exprs.extend([var / init_cond for var, init_cond in self.initial_conditions.items()])
+        exprs.extend([var / init_cond.subs(written_out, simultaneous=True)
+                      for var, init_cond in self.initial_conditions.items()])
 
         # then, the constraints on the parameters
         exprs.extend([eq.lhs / eq.rhs for eq in self.constraints])
+
+        # A defined parameter is a symbol, and its definition fixes how it scales.  The
+        # definition is checked to scale consistently first (see
+        # `_check_definitions_scale`), so this relation only gives the name its dimension.
+        exprs.extend([name / expression for name, expression in self._definitions.items()
+                      if name in self._variables])
 
         # finally, the things that are required to have the same unit
         exprs.extend([expr/var for var,expr in self._requires_same_unit.items()])
@@ -2556,6 +2965,15 @@ class ODESystem(object):
 
         if unlisted_vars:
             raise RuntimeError(f"there are symbols in the expressions that are not in the list of symbols: {unlisted_vars}")
+
+        # As written, the equations and definitions may also use the abbreviations.
+        known = set(self.symbols) | set(self.abbreviations)
+        written = [d for d in self._derivatives if d is not None] + list(
+            self._definitions.values())
+        unknown = expressions_to_variables(written) - known
+        if unknown:
+            raise RuntimeError('symbols used in the equations or definitions are neither '
+                               'symbols of the system nor abbreviations: {}'.format(unknown))
 
         for v in self.symbols:
             found_vars = expressions_to_variables([v]) # convert.  numbers don't make it through.
@@ -2625,9 +3043,11 @@ class ODESystem(object):
 
         A scaling leaves the system alone exactly when it leaves every term of every
         one of these alone, so between them they are the whole of what the scaling
-        matrix is computed from.  There are four sources and the equations are only
-        the first: an initial condition, a constraint and a same-unit requirement each
-        add a quantity that has to be left alone too, and each adds columns.
+        matrix is computed from.  There are five sources and the equations are only
+        the first: an initial condition, a constraint, a defined parameter's definition
+        and a same-unit requirement each add a quantity that has to be left alone too,
+        and each adds columns.  Abbreviations are written out, as everywhere the scaling
+        is computed.
 
         An equation contributes :math:`(t/x)\\,dx/dt`, expanded.  :math:`dx/dt` scales
         the way :math:`x/t` does, so that quantity scales not at all -- which is why
@@ -2638,8 +3058,8 @@ class ODESystem(object):
             tuple of dict: in column-block order, with keys
 
             ``kind``
-                ``'equation'``, ``'initial condition'``, ``'constraint'`` or
-                ``'same unit'``.
+                ``'equation'``, ``'initial condition'``, ``'constraint'``,
+                ``'definition'`` or ``'same unit'``.
             ``of``
                 the symbol it belongs to, or the constraint itself.
             ``expression``
@@ -2672,19 +3092,27 @@ class ODESystem(object):
         8
         '''
         clock = self.independent_variable
+        written_out = self._abbreviations_written_out()
+
+        def write_out(expression):
+            return expression.subs(written_out, simultaneous=True)
 
         rows = [{'kind': 'equation', 'of': symbol,
-                 'expression': sympy.expand(clock * derivative / symbol)}
+                 'expression': sympy.expand(clock * write_out(derivative) / symbol)}
                 for symbol, derivative in self.derivative_dict.items()
                 if derivative is not None and symbol != clock]
 
         rows.extend({'kind': 'initial condition', 'of': variable,
-                     'expression': variable / initial_condition}
+                     'expression': variable / write_out(initial_condition)}
                     for variable, initial_condition in self.initial_conditions.items())
 
         rows.extend({'kind': 'constraint', 'of': constraint,
                      'expression': constraint.lhs / constraint.rhs}
                     for constraint in self.constraints)
+
+        rows.extend({'kind': 'definition', 'of': relation.lhs,
+                     'expression': relation.lhs / relation.rhs}
+                    for relation in self._defined_parameter_relations())
 
         rows.extend({'kind': 'same unit', 'of': variable, 'expression': expr / variable}
                     for variable, expr in self._requires_same_unit.items())
@@ -2806,9 +3234,115 @@ class ODESystem(object):
         [0, -1, -1, -1, 1, 0, 0],
         [1, -1,  0,  0, 0, 1, 1]])
         '''
+        self._check_definitions_scale()
         exprs = self._expressions()
 
         return maximal_scaling_matrix(exprs, variables=self.symbols)
+
+    def _abbreviations_written_out(self):
+        '''
+        Each abbreviation as an expression in the system's symbols.
+
+        An abbreviation may mention another abbreviation, which is written out in turn, and
+        a defined parameter, which is a symbol and stays as it is.
+
+        Returns:
+            dict: ``{abbreviation: expression}``.
+        '''
+        written_out = {name: self._definitions[name] for name in self.abbreviations}
+        for _ in range(len(written_out)):
+            written_out = {name: expression.subs(written_out, simultaneous=True)
+                           for name, expression in written_out.items()}
+        return written_out
+
+    def _check_definitions_scale(self):
+        '''
+        Check that every definition scales consistently under the system's symmetries.
+
+        The symmetries are those of the system with every definition written out.  A
+        definition then gives its name a dimension only if all its terms have one
+        dimension; one whose terms differ -- ``w := z - y`` where nothing makes `z` and `y`
+        scale alike -- has no single dimension, and is refused.
+
+        Raises:
+            ValueError: Naming the definition and two of its terms that scale differently.
+        '''
+        if not self._definitions:
+            return
+        written_out = self._definitions_written_out()
+
+        def write_out(expression):
+            return expression.subs(written_out, simultaneous=True)
+
+        # The system in its undefined symbols alone, so that no definition takes part in
+        # fixing the symmetries it is checked against.
+        undefined_symbols = [symbol for symbol in self._variables
+                             if symbol not in self._definitions]
+        rates = [None if rate is None else write_out(rate)
+                 for symbol, rate in zip(self._variables, self._derivatives)
+                 if symbol not in self._definitions]
+        constraints = []
+        for constraint in self._constraints:
+            written = write_out(constraint)
+            if written == sympy.false:
+                raise ValueError('The definitions make the constraint {} == {} false.'.format(
+                    constraint.lhs, constraint.rhs))
+            if written != sympy.true:
+                constraints.append(written)
+        undefined_system = ODESystem._from_variables(
+            undefined_symbols, rates, indep_var=self.independent_variable,
+            initial_conditions={variable: write_out(value)
+                                for variable, value in self._initial_conditions.items()},
+            constraints=constraints,
+            same_units={symbol: write_out(expression)
+                        for symbol, expression in self._requires_same_unit.items()})
+        scaling_matrix = undefined_system.maximal_scaling_matrix()
+
+        for name, expression in written_out.items():
+            disagreeing = _terms_scaling_differently(expression, undefined_symbols,
+                                                     scaling_matrix)
+            if disagreeing:
+                raise ValueError(
+                    '{} := {} does not scale consistently: {} and {} scale differently '
+                    'under the scaling symmetries of the system, so {} has no single '
+                    'dimension.'.format(name, self._definitions[name], *disagreeing, name))
+
+    def _for_reduction(self):
+        '''
+        The system a reduction works on: the abbreviations written out, and each defined
+        parameter held by its definition, as a relation like a constraint.
+
+        Returns:
+            ODESystem: This system if it has no definitions; otherwise one without them.
+        '''
+        if not self._definitions:
+            return self
+        self._check_definitions_scale()
+        written_out = self._abbreviations_written_out()
+
+        def write_out(expression):
+            return expression.subs(written_out, simultaneous=True)
+
+        return ODESystem._from_variables(
+            self._variables,
+            [None if rate is None else write_out(rate) for rate in self._derivatives],
+            indep_var=self.independent_variable,
+            initial_conditions={variable: write_out(value)
+                                for variable, value in self._initial_conditions.items()},
+            constraints=list(self._constraints) + self._defined_parameter_relations(),
+            same_units=self._requires_same_unit,
+            parameter_values=self._parameter_values,
+            is_reduced=self.is_reduced,
+            physical_dimensions=self._physical_dimensions,
+            # A reduced system's records describe its symbols, which this keeps.
+            scheme=self._scheme,
+            num_scaling_symmetries=self._num_scaling_symmetries,
+            auxiliary_names=self._auxiliary_names,
+            normalisations=self._normalisations,
+            named_symbols=self._named_symbols,
+            symbol_kinds=self._symbol_kinds,
+            original_system=self._original_system,
+            forward_monomials=self._forward_monomials)
 
     def _dimension_names(self, scaling_matrix):
         '''

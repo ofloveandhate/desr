@@ -129,14 +129,14 @@ contains it, alone.
 Keeping the relation preserves the scaling symmetries
 ------------------------------------------------------
 
-The function :meth:`~desr.ode_system.ODESystem.add_constraint` attaches the relation to the substituted
-system.  The sum is then part of the system again, and the units it implies come back:
+The function :meth:`~desr.ode_system.ODESystem.add_definition` records what :math:`b_{22}`
+stands for.  The sum is then part of the system again, and the units it implies come back:
 
     >>> substituted_but_kept = ODESystem.from_tex(r'''
     ... \frac{dz_1}{dt} &= -a_1 z_1 + a_12 z_2\\
     ... \frac{dz_2}{dt} &= -b_22 z_2 + u_2
     ... ''')
-    >>> substituted_but_kept.add_constraint(lhs='b_22', rhs='a_2 + a_12')
+    >>> substituted_but_kept.add_definition('b_22', 'a_2 + a_12')
     >>> substituted_but_kept.reorder_symbols(['a_2', 'u_2', 'a_1', 'a_12', 'b_22', 't', 'z_1', 'z_2'])
     >>> translator = ODETranslator(substituted_but_kept)
     >>> translator.num_scaling_symmetries

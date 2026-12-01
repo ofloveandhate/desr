@@ -108,13 +108,12 @@ Two ways to keep the information
 One symmetry again, :math:`x` without a unit again, and one parameter left.
 
 **Option 2: Keep the original equation and state the relation.**
-:meth:`~desr.ode_system.ODESystem.add_constraint` attaches :math:`c = a + b` to the
-system without substituting it.   (This only works right now if all the symbols
-are parameters.) The sum is still expressed in the system, so the units are
-still related, and the constraint is carried through the reduction:
+:meth:`~desr.ode_system.ODESystem.add_definition` defines :math:`c := a + b` without
+substituting it.  The sum is still expressed in the system, so the units are
+still related, and the definition is carried through the reduction:
 
     >>> related = ODESystem.from_tex(r'\frac{dx}{dt} &= (a + b) x + b')
-    >>> related.add_constraint('c = a+b')
+    >>> related.add_definition('c := a+b')
     >>> translator = ODETranslator(related)
     >>> translator.num_scaling_symmetries
     1

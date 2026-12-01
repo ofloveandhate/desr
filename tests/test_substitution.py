@@ -76,6 +76,17 @@ class TestASubstitutionIsOneMap(TestCase):
                 result = system.subs(pairs)
                 self.assertEqual(result.derivative_dict[x], -b * x + c)
 
+    def test_a_rename_onto_a_name_the_same_substitution_rewrites_is_a_rename(self):
+        # Applied at once, {a: b, b: c + d} puts b where a was and writes the old b out:
+        # a keeps its place and its dimension under the new name.
+        system = ODESystem.from_equations(['dx/dt = -a*x + b'])
+        system.set_dimensions({'a': '1/time'})
+        result = system.subs({'a': 'b', 'b': 'c + d'})
+        x, b, c, d = symbols('x b c d')
+        self.assertEqual(result.derivative_dict[x], -b * x + c + d)
+        self.assertEqual(result.symbols.index(b), system.symbols.index(symbols('a')))
+        self.assertIn(b, result._physical_dimensions)
+
     def test_one_symbol_given_two_replacements_is_refused(self):
         system = ODESystem.from_equations(['dx/dt = -a*x'])
         with self.assertRaises(ValueError):
@@ -109,7 +120,7 @@ class TestConstantsStayConstant(TestCase):
             system.subs({'b': 'x'})
 
     def test_nor_through_a_constraint(self):
-        system = ODESystem.from_equations(['dx/dt = -a*x + b*y', 'dy/dt = x'])
+        system = ODESystem.from_equations(['dx/dt = -a*x + b*y', 'dy/dt = c*x'])
         system.add_constraint('a = b*c')
         with self.assertRaises(ValueError):
             system.subs({'b': 'y'})

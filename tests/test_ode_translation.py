@@ -303,8 +303,8 @@ class TestColumnLookup(TestCase):
             r'''\frac{ds}{dt} &= - k_1 e_0 s + k_1 c s + k_{-1} c \\
                 \frac{dc}{dt} &= k_1 e_0 s - k_1 c s - k_{-1} c - k_2 c''')
         system.update_initial_conditions({'s': 's_0'})
-        system.add_constraint('K_m', '(k_2 + k_m1) / k_1')
-        system.add_constraint('epsilon', 'e_0 / (s_0 + K_m)')
+        system.add_definition('K_m', '(k_2 + k_m1) / k_1')
+        system.add_definition('epsilon', 'e_0 / (s_0 + K_m)')
         system.reorder_symbols(['s_0', 'e_0', 'K_m', 'k_1', 'k_2', 'k_m1', 'epsilon',
                                   't', 's', 'c'])
         translator = ODETranslator(system, naming_scheme={
@@ -1507,7 +1507,7 @@ class TestMurraySixTwenty(TestCase):
         system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        system.add_constraint('Km', '(k_m1 + k_2) / k_1')
+        system.add_definition('Km', '(k_m1 + k_2) / k_1')
         system.update_initial_conditions({'s': 's0'})
         system.reorder_symbols(['s0', 'e_0', 'k_1', 'k_2', 'k_m1', 'Km',
                                   't', 'c', 's'])
@@ -1616,7 +1616,7 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
         system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        system.add_constraint('Km', '(k_m1 + k_2) / k_1')
+        system.add_definition('Km', '(k_m1 + k_2) / k_1')
         system.update_initial_conditions({'s': 's0', 'c': 0})
         system.reorder_symbols(['s0', 'e_0', 'k_1', 'k_2', 'k_m1', 'Km', 'c_0',
                                   't', 'c', 's'])
@@ -1847,7 +1847,7 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
         system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
-        system.add_constraint('K_m', '(k_m1 + k_2) / k_1')
+        system.add_definition('K_m', '(k_m1 + k_2) / k_1')
         system.update_initial_conditions({'s': 's_0', 'c': 0})
         system.reorder_symbols(['s_0', 'e_0', 'k_1', 'k_2', 'k_m1', 'K_m', 'c_0',
                                   't', 's', 'c'])

@@ -510,6 +510,9 @@ class ODETranslator(object):
                 'An ODETranslator is built from the system it reduces: '
                 'ODETranslator(system), or ODETranslator(system, scaling_matrix=A) for a '
                 'scaling of your own.  It was given {}.'.format(type(system).__name__))
+        # The reduction works on the system with its abbreviations written out, each
+        # defined parameter held by its definition.
+        system = system._for_reduction()
         symbols = tuple(system.symbols)
         if scaling_matrix is None:
             scaling_matrix = system.maximal_scaling_matrix()
