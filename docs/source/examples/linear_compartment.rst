@@ -129,14 +129,14 @@ contains it, alone.
 Keeping the relation preserves the scaling symmetries
 ------------------------------------------------------
 
-The function :meth:`~desr.ode_system.ODESystem.add_constraint` attaches the relation to the substituted
-system.  The sum is then part of the system again, and the units it implies come back:
+The function :meth:`~desr.ode_system.ODESystem.add_definition` records what :math:`b_{22}`
+stands for.  The sum is then part of the system again, and the units it implies come back:
 
     >>> substituted_but_kept = ODESystem.from_tex(r'''
     ... \frac{dz_1}{dt} &= -a_1 z_1 + a_12 z_2\\
     ... \frac{dz_2}{dt} &= -b_22 z_2 + u_2
     ... ''')
-    >>> substituted_but_kept.add_constraint(lhs='b_22', rhs='a_2 + a_12')
+    >>> substituted_but_kept.add_definition('b_22', 'a_2 + a_12')
     >>> substituted_but_kept.reorder_symbols(['a_2', 'u_2', 'a_1', 'a_12', 'b_22', 't', 'z_1', 'z_2'])
     >>> translator = ODETranslator(substituted_but_kept)
     >>> translator.num_scaling_symmetries
@@ -147,13 +147,14 @@ system.  The sum is then part of the system again, and the units it implies come
     dtau/dtau = 1
     dnu0/dtau = -kappa0*nu0 + kappa1*nu1
     dnu1/dtau = -kappa2*nu1 + 1
-    kappa2 == kappa1 + 1
+    kappa2 := kappa1 + 1
     parameters: kappa0, kappa1, kappa2
 
 Two symmetries, one unit of material.  The units are those of the model as written,
 :math:`1/a_2` for time and :math:`u_2/a_2` for material.  The reduced system has three
-parameters and a relation among them, which is the constraint written in the reduced
-symbols; two of the three are free, as in the model as written.
+parameters, and the definition of :math:`b_{22}` comes through as the definition of
+:math:`\kappa_2`, written in the reduced symbols; two of the three are free, as in the
+model as written.
 
 If you don't want to keep the relation itself, then merely saying that the two have the same unit is
 enough:

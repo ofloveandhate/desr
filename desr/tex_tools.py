@@ -72,6 +72,30 @@ def var_to_tex(var):
     """
     return expr_to_tex(var)
 
+#: The name suffixes typeset as an accent on the symbol, and the accent each one is.
+_ACCENT_SUFFIXES = {'_tilde': '\\tilde', '_hat': '\\hat', '_bar': '\\bar'}
+
+
+def _accent_of(name):
+    '''The suffix of `name` that is typeset as an accent, or None.'''
+    for suffix in _ACCENT_SUFFIXES:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            return suffix
+    return None
+
+
+def _accented_tex(symbol):
+    '''
+    TeX for a symbol whose name ends in an accent suffix: the accent over the name, and any
+    subscript after it, so ``k_25_tilde`` is :math:`\\tilde{k}_{25}` rather than an accent
+    on the subscript.
+    '''
+    suffix = _accent_of(symbol.name)
+    base = sympy.latex(sympy.Symbol(symbol.name[:-len(suffix)]))
+    head, underscore, subscript = base.partition('_')
+    return '{}{{{}}}{}{}'.format(_ACCENT_SUFFIXES[suffix], head, underscore, subscript)
+
+
 def expr_to_tex(expr):
     """
     Given a sympy expression, write out the TeX.
@@ -83,8 +107,17 @@ def expr_to_tex(expr):
 
     >>> print(list(map(expr_to_tex, map(lambda x: sympy.sympify(x,rational=True), ['(x + y - 1.5)**2', '(x + y_m1)**1', 'k_m1*t']))))
     ['\\\\left(x + y - \\\\frac{3}{2}\\\\right)^{2}', 'x + y_{-1}', 'k_{-1} t']
+
+    A name ending in ``_tilde``, ``_hat`` or ``_bar`` -- how a reduction names an
+    abbreviation in its own units -- carries the accent on the symbol, over the name
+    rather than its subscript:
+
+    >>> print(expr_to_tex(sympy.sympify('1 - Cdk_tilde + k_25_tilde*x')))
+    - \\tilde{Cdk} + \\tilde{k}_{25} x + 1
     """
-    tex = sympy.latex(expr)
+    accented = {symbol: _accented_tex(symbol) for symbol in getattr(expr, 'free_symbols', ())
+                if isinstance(symbol, sympy.Symbol) and _accent_of(symbol.name)}
+    tex = sympy.latex(expr, symbol_names=accented)
     # Substitute _{m...} for _{-...}
     tex = re.sub(r'\_\{?m([^\}]+)\}?', r'_{-\1}', tex)
     return tex

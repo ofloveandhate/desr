@@ -13,9 +13,9 @@ silent:
     derivative).  `primes='derivative'` opts into the other reading, where a prime is
     meaningful only on the left-hand side, and a double prime -- a second derivative --
     raises, because this library is first-order only.
-  - A non-derivative line relating only parameters is a constraint.  One involving a
-    dependent variable is a definition, and raises unless `sub_defns=True` asks for it to
-    be substituted away.
+  - A ``:=`` line is a definition.  A ``=`` line relating parameters the system has is a
+    constraint, and one giving a symbol a number is a value; a ``=`` line that mentions a
+    dependent variable or a new name is refused, pointing to ``:=``.
 '''
 from unittest import TestCase
 
@@ -224,71 +224,83 @@ class TestLineClassification(TestCase):
         self.assertEqual(set(map(str, system.dependents)), {'x', 'y'})
         self.assertEqual(set(map(str, system.parameters)), {'k_1', 'k_2', 'k_3'})
 
-    def test_a_relation_among_parameters_only_is_a_constraint(self):
-        tex = self.DYNAMIC + '\\\\\n' + r'k_4 &= k_1 + k_2'
+    def test_a_relation_among_parameters_the_system_has_is_a_constraint(self):
+        tex = self.DYNAMIC + '\\\\\n' + r'k_3 &= k_1 + k_2'
         system = ODESystem.from_tex(tex)
         self.assertEqual(len(system.constraints), 1)
-        self.assertIn(sympy.Symbol('k_4'), system.parameters)
 
-    def test_a_definition_involving_a_dependent_raises_by_default(self):
+    def test_a_new_name_written_with_equals_is_refused_and_pointed_to_coloneq(self):
+        tex = self.DYNAMIC + '\\\\\n' + r'k_4 &= k_1 + k_2'
+        with self.assertRaises(TexParseError) as caught:
+            ODESystem.from_tex(tex)
+        self.assertIn(':=', str(caught.exception))
+
+    def test_a_new_name_written_with_coloneq_is_a_defined_parameter(self):
+        for definition in (r'k_4 &:= k_1 + k_2', r'k_4 &\coloneqq k_1 + k_2'):
+            with self.subTest(definition=definition):
+                system = ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + definition)
+                self.assertIn(sympy.Symbol('k_4'), system.parameters)
+                self.assertEqual(system.constraints, [])
+
+    def test_a_relation_with_a_dependent_written_with_equals_is_refused(self):
         tex = self.DYNAMIC + '\\\\\n' + r'z &= k_1 - x'
         with self.assertRaises(TexParseError) as caught:
             ODESystem.from_tex(tex)
         message = str(caught.exception)
         self.assertIn('z', message)
-        self.assertIn('sub_defns', message)
+        self.assertIn(':=', message)
 
-    def test_sub_defns_substitutes_the_definition_away(self):
-        tex = self.DYNAMIC + '\\\\\n' + r'z &= k_1 - x'
-        system = ODESystem.from_tex(tex, sub_defns=True)
+    def test_a_definition_with_a_dependent_is_an_abbreviation(self):
+        tex = self.DYNAMIC + '\\\\\n' + r'z &:= k_1 - x'
+        system = ODESystem.from_tex(tex)
         self.assertNotIn(sympy.Symbol('z'), system.symbols)
+        self.assertEqual(system.abbreviations, (sympy.Symbol('z'),))
 
     CHAINED = [r'\frac{d}{dt}x &= k_1 - k_2 w \\',
                r'\frac{d}{dt}y &= k_2 x - k_3 y \\']
 
-    def test_a_definition_referring_to_another_is_resolved_through_it(self):
-        # w = z + y and z = k_1 - x mean w = k_1 - x + y, in whichever order they are
+    def test_a_definition_referring_to_another_is_written_out_through_it(self):
+        # w := z + y and z := k_1 - x mean w = k_1 - x + y, in whichever order they are
         # written: without a cycle the answer does not depend on the order.
         x, k_1, k_2, y = sympy.symbols('x k_1 k_2 y')
         expected = k_1 - k_2 * (k_1 - x + y)
-        for definitions in ([r'w &= z + y \\', r'z &= k_1 - x'],
-                            [r'z &= k_1 - x \\', r'w &= z + y']):
+        for definitions in ([r'w &:= z + y \\', r'z &:= k_1 - x'],
+                            [r'z &:= k_1 - x \\', r'w &:= z + y']):
             with self.subTest(order=definitions):
-                system = ODESystem.from_tex('\n'.join(self.CHAINED + definitions),
-                                            sub_defns=True)
-                self.assertEqual(sympy.expand(system.derivative_dict[x] - expected), 0)
+                system = ODESystem.from_tex('\n'.join(self.CHAINED + definitions))
+                self.assertEqual(
+                    sympy.expand(system.expanded().derivative_dict[x] - expected), 0)
                 self.assertFalse({sympy.Symbol('w'), sympy.Symbol('z')}
                                  & set(system.symbols))
 
     def test_definitions_in_a_cycle_are_refused_by_name(self):
-        tex = '\n'.join(self.CHAINED + [r'w &= z + y \\', r'z &= w - x'])
+        tex = '\n'.join(self.CHAINED + [r'w &:= z + y \\', r'z &:= w - x'])
         with self.assertRaises(TexParseError) as caught:
-            ODESystem.from_tex(tex, sub_defns=True)
+            ODESystem.from_tex(tex)
         message = str(caught.exception)
         self.assertIn('cycle', message)
         self.assertIn('w', message)
         self.assertIn('z', message)
 
-    def test_a_line_mentioning_a_defined_symbol_is_a_definition_too(self):
-        # K = k y moves, so L = K c moves too: a definition, not a constraint, and neither
-        # K nor L is left behind as a parameter.
+    def test_a_definition_through_an_abbreviation_is_an_abbreviation(self):
+        # K := k y moves, so L := K c moves too, and neither is left behind as a parameter.
         tex = '\n'.join([r'\frac{d}{dt}x &= -L x \\',
                          r'\frac{d}{dt}y &= x - y \\',
-                         r'K &= k y \\',
-                         r'L &= K c'])
-        system = ODESystem.from_tex(tex, sub_defns=True)
+                         r'K &:= k y \\',
+                         r'L &:= K c'])
+        system = ODESystem.from_tex(tex)
         x, y, k, c = sympy.symbols('x y k c')
         self.assertEqual(system.constraints, [])
-        self.assertFalse({sympy.Symbol('K'), sympy.Symbol('L')} & set(system.symbols))
-        self.assertEqual(sympy.expand(system.derivative_dict[x] + k * y * c * x), 0)
+        self.assertEqual(set(system.abbreviations), {sympy.Symbol('K'), sympy.Symbol('L')})
+        self.assertEqual(sympy.expand(system.expanded().derivative_dict[x] + k * y * c * x), 0)
 
-    def test_a_defined_symbol_given_a_value_is_refused(self):
+    def test_an_abbreviation_given_a_value_is_refused(self):
         tex = '\n'.join([r'\frac{d}{dt}x &= -K x \\',
                          r'\frac{d}{dt}y &= x - y \\',
-                         r'K &= k y \\',
+                         r'K &:= k y \\',
                          r'K &= 3'])
         with self.assertRaises(TexParseError) as caught:
-            ODESystem.from_tex(tex, sub_defns=True)
+            ODESystem.from_tex(tex)
         self.assertIn('K', str(caught.exception))
 
 
@@ -307,10 +319,10 @@ class TestTheTysonCellCycleSystem(TestCase):
 \frac{d}{dt}\textrm{[IEP]} &= \frac{k_g \textrm{[MPF]}\left( \textrm{[total IE]} - \textrm{[IEP]} \right)}{K_g + \textrm{[total IE]} - \textrm{[IEP]}} - \frac{k_h \textrm{[PPase]} \textrm{[IEP]}}{K_h + \textrm{[IEP]}} \\
 \frac{d}{dt}\textrm{[APC]} &= \frac{k_c \textrm{[IEP]}\left( \textrm{[total APC]} - \textrm{[APC]} \right)}{K_c + \textrm{[total APC]} - \textrm{[APC]}} - \frac{k_d \textrm{[PPase]} \textrm{[APC]}}{K_d + \textrm{[APC]}}'''
 
-    DEFINITION_LINES = r'''\textrm{[Cdk]} &= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
-k_{25} &= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
-k_{\textrm{wee}} &= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
-k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}'''
+    DEFINITION_LINES = r'''\textrm{[Cdk]} &:= \textrm{[total Cdk]} - \textrm{[MPF]} - \textrm{[preMPF]} \\
+k_{25} &:= V_{25}' \left( \textrm{[total Cdc25]} - \textrm{[Cdc25P]} \right) + V_{25}'' \textrm{[Cdc25P]} \\
+k_{\textrm{wee}} &:= V_{\textrm{wee}}' \textrm{[Wee1P]} + V_{\textrm{wee}}'' \left( \textrm{[total Wee1]} - \textrm{[Wee1P]} \right) \\
+k_2 &:= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm{[APC]}'''
 
     TEX = DERIVATIVE_LINES + ' \\\\\n' + DEFINITION_LINES
 
@@ -337,19 +349,23 @@ k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm
             with self.subTest(name=expected):
                 self.assertIn(expected, names)
 
-    def test_every_definition_is_recognised_as_one(self):
-        # All four mention a dependent variable, so none of them can be a constraint.
-        with self.assertRaises(TexParseError) as caught:
-            ODESystem.from_tex(self.TEX)
-        message = str(caught.exception)
-        for defined in ('Cdk', 'k_25', 'k_wee', 'k_2'):
-            with self.subTest(name=defined):
-                self.assertIn(defined, message)
+    def test_every_definition_is_an_abbreviation(self):
+        # All four mention a dependent variable, so each names something that moves.
+        system = ODESystem.from_tex(self.TEX)
+        self.assertEqual(set(map(str, system.abbreviations)),
+                         {'Cdk', 'k_25', 'k_wee', 'k_2'})
 
-    def test_the_whole_thing_with_definitions_substituted(self):
-        system = ODESystem.from_tex(self.TEX, sub_defns=True)
-        gone = {sympy.Symbol(n) for n in ('Cdk', 'k_25', 'k_wee', 'k_2')}
-        self.assertFalse(gone & set(system.symbols))
+    def test_written_with_equals_they_are_refused_and_pointed_to_coloneq(self):
+        with self.assertRaises(TexParseError) as caught:
+            ODESystem.from_tex(self.TEX.replace('&:=', '&='))
+        self.assertIn(':=', str(caught.exception))
+
+    def test_the_whole_thing_as_written(self):
+        system = ODESystem.from_tex(self.TEX)
+        abbreviations = {sympy.Symbol(n) for n in ('Cdk', 'k_25', 'k_wee', 'k_2')}
+        self.assertFalse(abbreviations & set(system.symbols))
+        # The equations keep the paper's names.
+        self.assertTrue(system.derivative_dict[sympy.Symbol('Cyclin')].has(sympy.Symbol('Cdk')))
         self.assertEqual(set(map(str, system.dependents)), set(self.SPECIES))
         # The primes are names here, so both forms of each enzyme survive as parameters.
         for expected in ('V_25prime', 'V_25primeprime', 'V_weeprime', 'V_2primeprime'):
@@ -358,7 +374,7 @@ k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm
 
     def test_it_reduces(self):
         from desr import ODETranslator
-        system = ODESystem.from_tex(self.TEX, sub_defns=True)
+        system = ODESystem.from_tex(self.TEX)
         translator = ODETranslator(system)
         self.assertTrue(translator.translate().symbols)
 
@@ -379,7 +395,7 @@ k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm
             with self.subTest(species=name):
                 self.assertTrue(any(rate.has(sympy.Symbol(name))
                                     for other, rate in ODESystem.from_tex(
-                                        self.TEX, sub_defns=True).derivative_dict.items()
+                                        self.TEX).expanded().derivative_dict.items()
                                     if str(other) not in (name, 't')))
 
     # What docs/source/examples/cell_cycle.rst says about this model.
@@ -400,14 +416,14 @@ k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm
 
     def reduction(self):
         from desr import ODETranslator
-        system = ODESystem.from_tex(self.TEX, sub_defns=True)
+        system = ODESystem.from_tex(self.TEX)
         system.reorder_symbols(
             self.USED_AS_UNITS + self.REMAINING_PARAMETERS + ('t',) + self.SPECIES)
         translator = ODETranslator(system)
         return system, translator, translator.translate()
 
     def test_the_order_names_every_variable_once(self):
-        system = ODESystem.from_tex(self.TEX, sub_defns=True)
+        system = ODESystem.from_tex(self.TEX)
         order = self.USED_AS_UNITS + self.REMAINING_PARAMETERS + ('t',) + self.SPECIES
         self.assertEqual(len(order), len(set(order)))
         self.assertEqual(set(order), set(map(str, system.symbols)))
@@ -501,13 +517,27 @@ k_2 &= V_2' \left( \textrm{[total APC]} - \textrm{[APC]} \right) + V_2'' \textrm
         ratio = reduced_symbol('V_2prime/V_2primeprime')
         expected = (synthesis - (ratio * (1 - apc) + apc) * cyclin
                     - binding * cyclin * (1 - mpf - pre))
-        self.assertEqual(0, sympy.expand(reduced.derivative_dict[cyclin] - expected))
+        self.assertEqual(0, sympy.expand(reduced.expanded().derivative_dict[cyclin] - expected))
+
+    def test_the_reduced_equations_are_written_with_the_abbreviations(self):
+        # As the paper writes them: the reduced Cyclin equation uses Cdk_tilde and
+        # k_2_tilde, which stand for the free Cdk and the degradation rate in the
+        # reduction's units.
+        _, _, reduced = self.reduction()
+        denotes = {image: symbol for symbol, image in reduced.named_symbols.items()}
+        cyclin = denotes[sympy.sympify('Cyclin/totalCdk')]
+        rate = reduced.derivative_dict[cyclin]
+        for name in ('Cdk_tilde', 'k_2_tilde'):
+            with self.subTest(name=name):
+                self.assertTrue(rate.has(sympy.Symbol(name)))
+        self.assertEqual(set(map(str, reduced.abbreviations)),
+                         {'Cdk_tilde', 'k_25_tilde', 'k_wee_tilde', 'k_2_tilde'})
 
     def test_the_default_order_removes_as_many_parameters_with_other_units(self):
         from desr import ODETranslator
         from oracles import false_equations
         _, translator, _ = self.reduction()
-        default = ODESystem.from_tex(self.TEX, sub_defns=True)
+        default = ODESystem.from_tex(self.TEX)
         other = ODETranslator(default)
         reduced = other.translate()
         self.assertEqual(7, other.num_scaling_symmetries)
@@ -625,7 +655,7 @@ class TestParameterValueLines(TestCase):
         self.assertEqual(system.parameter_values[sympy.Symbol('k_1')], sympy.Integer(2))
 
     def test_a_relation_among_parameters_is_still_a_constraint(self):
-        system = ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + r'k_4 &= k_1 + k_2')
+        system = ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + r'k_3 &= k_1 + k_2')
         self.assertEqual(len(system.constraints), 1)
         self.assertEqual(system.parameter_values, {})
 
@@ -633,16 +663,23 @@ class TestParameterValueLines(TestCase):
         # It says something about the trajectory, not about a parameter.  x has an equation
         # of its own, so it cannot be defined; the message says how a starting value is
         # written.
-        for sub_defns in (False, True):
-            with self.subTest(sub_defns=sub_defns):
+        for definition in (r'x &= 2', r'x &:= 2'):
+            with self.subTest(line=definition):
                 with self.assertRaises(TexParseError) as caught:
-                    ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + r'x &= 2',
-                                       sub_defns=sub_defns)
-                self.assertIn('x(0)', str(caught.exception))
+                    ODESystem.from_tex(self.DYNAMIC + '\\\\\n' + definition)
+                self.assertTrue('x(0)' in str(caught.exception)
+                                or 'equation of its own' in str(caught.exception))
 
     def test_values_are_checked_against_the_constraints_in_the_same_tex(self):
         tex = self.DYNAMIC + '\\\\\n' + '\\\\\n'.join(
-            [r'k_4 &= k_1 + k_2', r'k_1 &= 1', r'k_2 &= 1', r'k_4 &= 3'])
+            [r'k_3 &= k_1 + k_2', r'k_1 &= 1', r'k_2 &= 1', r'k_3 &= 3'])
+        with self.assertRaises(ValueError) as caught:
+            ODESystem.from_tex(tex)
+        self.assertIn('do not satisfy it', str(caught.exception))
+
+    def test_values_are_checked_against_the_definitions_in_the_same_tex(self):
+        tex = self.DYNAMIC + '\\\\\n' + '\\\\\n'.join(
+            [r'k_4 &:= k_1 + k_2', r'k_1 &= 1', r'k_2 &= 1', r'k_4 &= 3'])
         with self.assertRaises(ValueError) as caught:
             ODESystem.from_tex(tex)
         self.assertIn('do not satisfy it', str(caught.exception))
@@ -662,7 +699,8 @@ class TestTexRoundTrip(TestCase):
     def system(self):
         system = ODESystem.from_tex(self.TEX)
         system.update_initial_conditions({'S': 'S_0', 'E': 'E_0', 'C': 0, 'P': 0})
-        system.add_constraint('K_m = (k_m1 + k_2) / k_1')
+        system.add_definition('K_m := (k_m1 + k_2) / k_1')
+        system.add_constraint('k_m1 = 2*k_2')
         return system
 
     def test_the_equations_survive(self):
@@ -679,6 +717,11 @@ class TestTexRoundTrip(TestCase):
         system = self.system()
         self.assertEqual(ODESystem.from_tex(system.to_tex()).constraints,
                          system.constraints)
+
+    def test_the_definitions_survive(self):
+        system = self.system()
+        self.assertEqual(ODESystem.from_tex(system.to_tex()).definitions,
+                         system.definitions)
 
     def test_the_values_survive(self):
         system = self.system()

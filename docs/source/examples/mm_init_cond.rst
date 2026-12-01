@@ -43,9 +43,9 @@ First we must create the system in Python.  We start with the same system, repre
     ...          c(0) &= 0'''
     >>> system = ODESystem.from_tex(system_tex)
 
-Add the constraint with the Michaelis-Menten constant :math:`K_m = (k_{-1} + k_2)/k_1`, :cite:`murray` (6.58).
+Define the Michaelis-Menten constant :math:`K_m := (k_{-1} + k_2)/k_1`, :cite:`murray` (6.58).
 
-    >>> system.add_constraint('K_m = (k_m1 + k_2) / k_1')
+    >>> system.add_definition('K_m := (k_m1 + k_2) / k_1')
 
 To match the analysis in Murray, we need our initial conditions.  Both of them: the
 substrate starts at :math:`s_0`, and the complex starts at nothing.  Note that initial
@@ -123,7 +123,7 @@ Just for curiosity, here's what we get if we translate the system at this point:
     ds/dt = c*kappa2 + c*s - kappa0*s
     c(0) = kappa4
     s(0) = 1
-    kappa3 == kappa1 + kappa2
+    kappa3 := kappa1 + kappa2
     parameters: kappa0, kappa1, kappa2, kappa3, kappa4
     parameter values: kappa4 = 0
 
@@ -141,7 +141,7 @@ Returning back to the original system with initial conditions,
     dc/dt = -c*k_1*s - c*k_2 - c*k_m1 + e_0*k_1*s
     s(0) = s_0
     c(0) = c_0
-    K_m == (k_2 + k_m1)/k_1
+    K_m := (k_2 + k_m1)/k_1
     parameters: s_0, e_0, k_1, k_2, k_m1, K_m, c_0
     parameter values: c_0 = 0
     >>> translator = ODETranslator(system, naming_scheme={'parameters': 'kappa', 'independent': 'tau', 'dependents': ['u','v']})
@@ -180,7 +180,7 @@ Once we're done manipulating the multiplier, we finally translate.
     dv/dtau = -kappa1*v/kappa0 - kappa2*v/kappa0 - u*v/kappa0 + u/kappa0
     u(0) = 1
     v(0) = kappa4/kappa0
-    kappa3 == kappa1 + kappa2
+    kappa3 := kappa1 + kappa2
     parameters: kappa0, kappa1, kappa2, kappa3, kappa4
     parameter values: kappa4 = 0
 
@@ -246,7 +246,7 @@ hold.  Drawing needs :mod:`matplotlib`, which `desr` does not install --
         r'\frac{ds}{dt} &= - k_1 e_0 s + k_1 c s + k_{-1} c \\'
         '\n'
         r'\frac{dc}{dt} &= k_1 e_0 s - k_1 c s - k_{-1} c - k_2 c')
-    system.add_constraint('K_m', '(k_m1 + k_2) / k_1')
+    system.add_definition('K_m', '(k_m1 + k_2) / k_1')
     system.update_initial_conditions(['s(0) = s_0', 'c(0) = 0'])
     system.reorder_symbols(
         ['s_0', 'e_0', 'k_1', 'k_2', 'k_m1', 'K_m', 'c_0', 't', 's', 'c'])
@@ -302,7 +302,7 @@ Murray has no name for :math:`\kappa_4`, because he sets it to zero; we'll call 
 we do the same.
 
     >>> to_sub =  {'kappa0': 'epsilon', 'kappa1': 'L', 'kappa2':'K-L', 'kappa3':'K', 'kappa4': 'gamma'}
-    >>> reduced_system = reduced_system.subs(to_sub)
+    >>> reduced_system = reduced_system.subs(to_sub).expanded()
     >>> reduced_system
     dtau/dtau = 1
     du/dtau = K*v - L*v + u*v - u
