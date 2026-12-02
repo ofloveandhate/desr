@@ -80,12 +80,13 @@ On the branch being released:
 
 1. Set `__version__` to a development version, `3.0.0.dev1`, and commit.
 2. Tag and push the tag: `git tag -a v3.0.0.dev1 -m "desr 3.0.0.dev1"` and `git push origin v3.0.0.dev1`.
-3. When the workflow has run, read https://test.pypi.org/project/desr/ and install from there into a fresh environment. The dependencies are not on TestPyPI, so the real index is given as well:
+3. When the workflow has run, read https://test.pypi.org/project/desr/, and try what was uploaded:
 
    ```bash
-   python -m venv try-desr
-   try-desr/bin/pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ desr==3.0.0.dev1
+   python .github/scripts/try_testpypi.py 3.0.0.dev1
    ```
+
+   It installs that version into a fresh environment, taking only desr from TestPyPI and its requirements, read from the package's own metadata, from PyPI; runs `pip check`; and runs the tests of the uploaded source distribution against the installed package. It needs `packaging`, and exits with the tests' status.
 
 4. If something needs fixing, fix it and repeat with `3.0.0.dev2`.
 5. Set `__version__` back to `3.0.0`, merge, and tag `v3.0.0` on `main` as in section 2. That tag goes to PyPI.

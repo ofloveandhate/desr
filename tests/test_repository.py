@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / '.github' / 'scripts'))
 
 from changelog_section import changelog_section              # noqa: E402
 from release_index import package_version, release_index    # noqa: E402
+from try_testpypi import requirements_to_install            # noqa: E402
 
 import desr    # noqa: E402
 
@@ -127,3 +128,25 @@ Scaling symmetry reduction.
         changelog = (pathlib.Path(__file__).resolve().parents[1] / 'CHANGELOG.md').read_text(
             encoding='utf-8')
         self.assertTrue(changelog_section(Version(desr.__version__).base_version, changelog))
+
+
+class TestTryingAVersion(TestCase):
+    '''
+    `try_testpypi.py` installs desr's requirements from PyPI as a plain `pip install desr`
+    would act on them, read from the package's own metadata: what an extra asks for is
+    left out, and an environment marker is honoured.
+    '''
+
+    def test_a_plain_requirement_is_kept(self):
+        self.assertEqual(['sympy', 'python-flint>=0.7'],
+                         requirements_to_install(['sympy', 'python-flint>=0.7']))
+
+    def test_an_extra_is_left_out(self):
+        self.assertEqual(['sympy'], requirements_to_install(['sympy', 'pytest; extra == "test"']))
+
+    def test_a_marker_that_holds_is_kept_without_it_and_one_that_does_not_is_left_out(self):
+        self.assertEqual(['numpy'], requirements_to_install([
+            'numpy; python_version >= "3"', 'oldthing; python_version < "3"']))
+
+    def test_no_requirements_is_none(self):
+        self.assertEqual([], requirements_to_install(None))
