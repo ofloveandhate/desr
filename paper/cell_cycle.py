@@ -127,9 +127,7 @@ system_translated = translator.translate()
 system_translated.simplify_derivatives()
 
 print('\nReduced system:')
-print(system_translated.to_tex())#.to_tex()
-
-
+print(system_translated.to_tex())
 
 
 
@@ -140,11 +138,3 @@ print(f'{len(system_translated.parameters)}  parameters')
 print(f'{system_translated.dependents=}')
 print(f'{len(system_translated.dependents)}  dependent variables')
 
-
-
-
-# notes for work to do
-
-# make when init cond is 0 and have divide by 0, raise and say to use a different variable order
-# forbid to make substitutions with variables -- this will cause a bunch of unit tests to fail..
-# assume all new symbols are constants
