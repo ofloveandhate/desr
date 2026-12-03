@@ -97,14 +97,14 @@ substitutions: {totalWee1: 1, totalCdk: 1, totalAPC: 1, totalIE: 1, totalCdc25: 
 
 Reduced system:
 \frac{d\tau}{d\tau} &= 1 \\
-\frac{d\nu_{1}}{d\tau} &= \kappa_{10} + \nu_{1} \left(- \tilde{Cdk} \kappa_{11} - \tilde{k}_{2}\right) \\
-\frac{d\nu_{2}}{d\tau} &= \tilde{Cdk} \kappa_{11} \nu_{1} + \tilde{k}_{25} \nu_{3} + \nu_{2} \left(- \tilde{k}_{2} - \tilde{k}_{wee}\right) \\
+\frac{d\nu_{1}}{d\tau} &= \kappa_{10} + \nu_{1} \left(- \widetilde{Cdk} \kappa_{11} - \tilde{k}_{2}\right) \\
+\frac{d\nu_{2}}{d\tau} &= \widetilde{Cdk} \kappa_{11} \nu_{1} + \tilde{k}_{25} \nu_{3} + \nu_{2} \left(- \tilde{k}_{2} - \tilde{k}_{wee}\right) \\
 \frac{d\nu_{3}}{d\tau} &= \tilde{k}_{wee} \nu_{2} + \nu_{3} \left(- \tilde{k}_{25} - \tilde{k}_{2}\right) \\
 \frac{d\nu_{4}}{d\tau} &= - \frac{\kappa_{1} \kappa_{13} \nu_{4}}{\kappa_{3} + \nu_{4}} + \frac{\kappa_{12} \nu_{2} \left(1 - \nu_{4}\right)}{\kappa_{2} - \nu_{4} + 1} \\
 \frac{d\nu_{5}}{d\tau} &= - \frac{\kappa_{1} \kappa_{17} \nu_{5}}{\kappa_{7} + \nu_{5}} + \frac{\kappa_{16} \nu_{2} \left(1 - \nu_{5}\right)}{\kappa_{6} - \nu_{5} + 1} \\
 \frac{d\nu_{6}}{d\tau} &= - \frac{\kappa_{1} \nu_{6}}{\kappa_{9} + \nu_{6}} + \frac{\kappa_{18} \nu_{2} \left(1 - \nu_{6}\right)}{\kappa_{8} - \nu_{6} + 1} \\
 \frac{d\nu_{7}}{d\tau} &= - \frac{\kappa_{1} \kappa_{15} \nu_{7}}{\kappa_{5} + \nu_{7}} + \frac{\kappa_{14} \nu_{6} \left(1 - \nu_{7}\right)}{\kappa_{4} - \nu_{7} + 1} \\
-\tilde{Cdk} &:= - \nu_{2} - \nu_{3} + 1 \\
+\widetilde{Cdk} &:= - \nu_{2} - \nu_{3} + 1 \\
 \tilde{k}_{25} &:= \kappa_{19} \left(1 - \nu_{4}\right) + \kappa_{20} \nu_{4} \\
 \tilde{k}_{wee} &:= \kappa_{21} \nu_{5} + \kappa_{22} \left(1 - \nu_{5}\right) \\
 \tilde{k}_{2} &:= \kappa_{23} \left(1 - \nu_{7}\right) + \nu_{7}
