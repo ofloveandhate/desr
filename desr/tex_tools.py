@@ -72,8 +72,11 @@ def var_to_tex(var):
     """
     return expr_to_tex(var)
 
-#: The name suffixes typeset as an accent on the symbol, and the accent each one is.
-_ACCENT_SUFFIXES = {'_tilde': '\\tilde', '_hat': '\\hat', '_bar': '\\bar'}
+#: The name suffixes typeset as an accent on the symbol, and the accent each one is:
+#: narrow over one glyph, wide over more.
+_ACCENT_SUFFIXES = {'_tilde': ('\\tilde', '\\widetilde'),
+                    '_hat': ('\\hat', '\\widehat'),
+                    '_bar': ('\\bar', '\\overline')}
 
 
 def _accent_of(name):
@@ -88,12 +91,15 @@ def _accented_tex(symbol):
     '''
     TeX for a symbol whose name ends in an accent suffix: the accent over the name, and any
     subscript after it, so ``k_25_tilde`` is :math:`\\tilde{k}_{25}` rather than an accent
-    on the subscript.
+    on the subscript.  Over a name of more than one glyph the accent is the wide one, so
+    ``Cdk_tilde`` is :math:`\\widetilde{Cdk}`; a Greek letter is one glyph.
     '''
     suffix = _accent_of(symbol.name)
     base = sympy.latex(sympy.Symbol(symbol.name[:-len(suffix)]))
     head, underscore, subscript = base.partition('_')
-    return '{}{{{}}}{}{}'.format(_ACCENT_SUFFIXES[suffix], head, underscore, subscript)
+    one_glyph = len(head) == 1 or re.fullmatch(r'\\[A-Za-z]+', head) is not None
+    narrow, wide = _ACCENT_SUFFIXES[suffix]
+    return '{}{{{}}}{}{}'.format(narrow if one_glyph else wide, head, underscore, subscript)
 
 
 def expr_to_tex(expr):
@@ -110,10 +116,10 @@ def expr_to_tex(expr):
 
     A name ending in ``_tilde``, ``_hat`` or ``_bar`` -- how a reduction names an
     abbreviation in its own units -- carries the accent on the symbol, over the name
-    rather than its subscript:
+    rather than its subscript, and wide over a name of more than one letter:
 
     >>> print(expr_to_tex(sympy.sympify('1 - Cdk_tilde + k_25_tilde*x')))
-    - \\tilde{Cdk} + \\tilde{k}_{25} x + 1
+    - \\widetilde{Cdk} + \\tilde{k}_{25} x + 1
     """
     accented = {symbol: _accented_tex(symbol) for symbol in getattr(expr, 'free_symbols', ())
                 if isinstance(symbol, sympy.Symbol) and _accent_of(symbol.name)}

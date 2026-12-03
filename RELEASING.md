@@ -5,7 +5,7 @@ The steps for cutting a release, in order. Nothing here happens on a merge: a re
 ## 1. Before the tag
 
 1. **The version.** It is written in one place, `__version__` in `desr/__init__.py`. `setup.py` and `docs/source/conf.py` read it from there.
-2. **The changelog.** `CHANGELOG.md` has a section for the version. Its last paragraph gives test counts; update them to what `main` runs now. The section is what goes into the GitHub release.
+2. **The changelog.** `CHANGELOG.md` has a section for the version. Its last line links every change since the previous release, `v<previous>...v<version>`, which resolves once the tag exists. The section is what goes into the GitHub release.
 3. **The milestone.** No open issues on the milestone for this version.
 4. **CI is green on `main`** for the commit to be tagged. The `tests` workflow runs the unit tests on Python 3.10 to 3.14, the module doctests, a bare install without the optional dependencies, the Sphinx doctests, the HTML build with warnings as errors, and coverage.
 
@@ -80,12 +80,13 @@ On the branch being released:
 
 1. Set `__version__` to a development version, `3.0.0.dev1`, and commit.
 2. Tag and push the tag: `git tag -a v3.0.0.dev1 -m "desr 3.0.0.dev1"` and `git push origin v3.0.0.dev1`.
-3. When the workflow has run, read https://test.pypi.org/project/desr/ and install from there into a fresh environment. The dependencies are not on TestPyPI, so the real index is given as well:
+3. When the workflow has run, read https://test.pypi.org/project/desr/, and try what was uploaded:
 
    ```bash
-   python -m venv try-desr
-   try-desr/bin/pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ desr==3.0.0.dev1
+   python .github/scripts/try_testpypi.py 3.0.0.dev1
    ```
+
+   It installs that version into a fresh environment, taking only desr from TestPyPI and its requirements, read from the package's own metadata, from PyPI; runs `pip check`; and runs the tests of the uploaded source distribution against the installed package. It needs `packaging`, and exits with the tests' status.
 
 4. If something needs fixing, fix it and repeat with `3.0.0.dev2`.
 5. Set `__version__` back to `3.0.0`, merge, and tag `v3.0.0` on `main` as in section 2. That tag goes to PyPI.

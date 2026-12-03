@@ -66,7 +66,7 @@ class ReductionScheme(str, enum.Enum):
 #:
 #: ``definitions`` is a suffix rather than a name: an abbreviation of the original system is
 #: stated again in the reduction's units under its own name with the suffix added, so
-#: ``Cdk`` becomes ``Cdk_tilde``, typeset :math:`\tilde{Cdk}`.
+#: ``Cdk`` becomes ``Cdk_tilde``, typeset :math:`\widetilde{Cdk}`.
 #:
 #: The last key is not a name but a switch.  An invariant that is one of the original
 #: symbols -- a dimensionless parameter, a clock the reduction does not rescale, every

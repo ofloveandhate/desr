@@ -22,7 +22,8 @@ from unittest import TestCase
 import sympy
 
 from desr.ode_system import ODESystem
-from desr.tex_tools import TexParseError, tex_to_sympy, tex_to_sympy_one_line
+from desr.ode_translation import ODETranslator
+from desr.tex_tools import TexParseError, expr_to_tex, tex_to_sympy, tex_to_sympy_one_line
 
 
 class TestTextMode(TestCase):
@@ -734,3 +735,34 @@ class TestTexRoundTrip(TestCase):
     def test_a_second_pass_changes_nothing(self):
         once = self.system().to_tex()
         self.assertEqual(ODESystem.from_tex(once).to_tex(), once)
+
+
+class TestAccents(TestCase):
+    '''
+    A name ending in `_tilde`, `_hat` or `_bar` is typeset with that accent over the name,
+    not its subscript: wide over a base of more than one glyph, as a multi-letter name is
+    one, and narrow over a single letter or a single Greek letter.
+    '''
+
+    def tex(self, name):
+        return expr_to_tex(sympy.Symbol(name))
+
+    def test_a_multi_letter_name_takes_the_wide_accent(self):
+        self.assertEqual(self.tex('Cdk_tilde'), '\\widetilde{Cdk}')
+        self.assertEqual(self.tex('Cdk_hat'), '\\widehat{Cdk}')
+        self.assertEqual(self.tex('Cdk_bar'), '\\overline{Cdk}')
+
+    def test_a_single_letter_takes_the_narrow_accent_and_keeps_its_subscript(self):
+        self.assertEqual(self.tex('k_25_tilde'), '\\tilde{k}_{25}')
+        self.assertEqual(self.tex('k_wee_hat'), '\\hat{k}_{wee}')
+        self.assertEqual(self.tex('x_bar'), '\\bar{x}')
+
+    def test_a_greek_letter_is_one_glyph(self):
+        self.assertEqual(self.tex('nu_tilde'), '\\tilde{\\nu}')
+        self.assertEqual(self.tex('kappa_1_hat'), '\\hat{\\kappa}_{1}')
+
+    def test_the_reduced_cell_cycle_states_its_abbreviations_with_them(self):
+        system = ODESystem.from_tex(TestTheTysonCellCycleSystem.TEX)
+        reduced = ODETranslator(system).translate().to_tex()
+        self.assertIn('\\widetilde{Cdk} &:= ', reduced)
+        self.assertIn('\\tilde{k}_{25} &:= ', reduced)

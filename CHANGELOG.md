@@ -187,8 +187,9 @@ each can be turned off.
     with the naming scheme's new `definitions` suffix, `_tilde` by default
     (`Cdk_tilde := 1 - nu2 - nu3`).  Under the parameter scheme the reduced equations
     are written with them, each checked against the expanded reduction.
-  - `to_tex` typesets a name ending in `_tilde`, `_hat` or `_bar` with that accent:
-    `k_25_tilde` is `\tilde{k}_{25}`.
+  - `to_tex` typesets a name ending in `_tilde`, `_hat` or `_bar` with that accent,
+    wide over a name of more than one letter: `k_25_tilde` is `\tilde{k}_{25}` and
+    `Cdk_tilde` is `\widetilde{Cdk}`.
 
 ### Dimensions
 
@@ -284,8 +285,5 @@ each can be turned off.
     a bare install.
   - `desr.figures` ships with the package.
 
-Tested on 809 unit tests over 1271 subtests, 133 module doctests, 1509
-documentation doctests, an HTML documentation build with warnings as errors,
-the example scripts, and both figures rendered for four systems each.
-
-See pull requests #40, #41 and #44 through #56 for what this is made of.
+Every change since 2.0.3:
+[v2.0.3...v3.0.0](https://github.com/ofloveandhate/desr/compare/v2.0.3...v3.0.0).
