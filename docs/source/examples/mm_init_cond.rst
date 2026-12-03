@@ -273,24 +273,24 @@ hold.  Drawing needs :mod:`matplotlib`, which `desr` does not install --
 What the figure says about this system:
 
 - the reduction divides by :math:`s_0`, :math:`e_0` and :math:`k_1` -- the heavy
-  borders -- and does not divide by :math:`c_0`, which is why a zero initial condition
-  is allowed in :math:`c_0` but not in :math:`s_0`;
+  borders, so they must not be 0.  but it does not divide by :math:`c_0`, which is why a zero initial condition
+  is allowed in :math:`c_0`;
 - :math:`c_0` has a single edge, positive, into an invariant rather than an auxiliary,
   so that invariant is simply zero: :math:`\kappa_4 = c_0/s_0 = 0`;
-- coming back, :math:`c_0 = \kappa_4 x_1`, so the zero returns the way it came;
-- the two auxiliaries are hatched.  Going out they are normalised to 1, which is how
+- in the reverse translation, :math:`c_0 = \kappa_4 x_1`, so the zero returns the way it came;
+- the two auxiliaries are hatched.  Going out they are "normalised to 1", which is how
   :math:`s_0` and :math:`k_1` are absorbed; coming back they are the two values a
   reverse translation has to be told.
 
-The source is on the left in both panels, and the reduced column ends the first and
+The source system is on the left in both panels, and the reduced column ends the first and
 begins the second at the same heights, so the round trip
-:math:`c_0 \rightarrow \kappa_4 \rightarrow c_0` reads as one path across the pair.  Shape
-says what a symbol is, and a heavy border marks what must not be zero.
+:math:`c_0 \rightarrow \kappa_4 \rightarrow c_0` reads as one path across the pair, composed as the forward and reverse translations.
+The shape of a node indicates symbol kind, and a heavy border marks symbols that must not be zero.
 
-The hatched shapes are the auxiliaries, and they are the one thing the two panels
-disagree about.  In the forward translation they are normalised to 1, which is how :math:`s_0` and
-:math:`k_1` are "absorbed".  Coming back they are unknowns: recovering the original values
-needs two of them supplied from somewhere, which is what
+The hatched shapes are the auxiliaries.  In the forward translation they are normalised to 1, which is how :math:`s_0` and
+:math:`k_1` are "absorbed".  In the reverse translation they appear in the source system as unknowns:
+recovering original parameter values
+requires them supplied from somewhere, which is what
 :class:`desr.numerics.InsufficientKnownValues` is raised about, discussed elsewhere in the documentation.
 
 

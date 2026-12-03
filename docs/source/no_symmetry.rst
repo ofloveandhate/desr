@@ -41,7 +41,7 @@ The scaling matrix has no rows.  It still has one column per symbol:
     >>> system.scaling_symmetries()
     []
 
-A structural dimension is a symbol's weight under the scaling, so with no scaling every
+A dimension is a symbol's weight under the scaling, so with no scaling every
 symbol has dimension 1:
 
     >>> system.dimensions_of()
@@ -73,7 +73,7 @@ symbol's name, since the reduction did nothing to it, and here that is every sym
 The scheme that applies is the parameter scheme.  Its condition is that every auxiliary
 is a monomial in the parameters, and with no auxiliaries that holds.
 
-To have generated names throughout, set ``rename_unchanged_symbols`` in the naming
+To have generated names throughout, set ``rename_unchanged_symbols`` to ``True`` in the naming
 scheme.  The equations are the same ones in different letters:
 
     >>> renaming = ODETranslator(system, naming_scheme={'rename_unchanged_symbols': True})
