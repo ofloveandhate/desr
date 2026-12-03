@@ -2,8 +2,10 @@
 # so that someone who unpacks it can run them.  README.md and LICENSE are included by
 # setuptools itself.
 #
-# Not tests/test_repository.py: it tests the repository's own tooling and reads files the
+# Not tests/test_repository.py, which tests the repository's own tooling, nor
+# tests/test_paper_scripts.py, which runs the scripts in paper/: both read files the
 # archive does not carry, and every test shipped has to run from the archive alone.
 include CHANGELOG.md
 recursive-include tests *.py
 exclude tests/test_repository.py
+exclude tests/test_paper_scripts.py
