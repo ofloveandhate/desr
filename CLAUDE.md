@@ -139,6 +139,12 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   To typeset what a page computes, do not copy a doctest's TeX output into a math block:
   `.. math-from-doctest:: reduced.to_tex()` (`docs/source/_ext/`) runs the page's
   examples above it and sets the string as an `align` block, so it cannot go stale.
+- `paper/` holds one script for each example in the paper that describes the library.
+  Each prints what is copied into the paper, and `paper/expected/` holds that output.
+  `tests/test_paper_scripts.py` compares them, so a change that moves a result in the
+  paper fails a test. When the change is meant, run `python paper/regenerate_expected.py`,
+  read the difference to `paper/expected/`, and commit both. Two of the scripts have no
+  code of their own and print the computations of a documentation page.
 - The figures are library code, in `desr/figures/`, and need matplotlib:
   `flowchart_figure` draws a reduction as nine boxes of matrices, `symbol_map_figure`
   draws it as a chain of systems. Neither computes anything — every matrix, monomial,
