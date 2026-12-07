@@ -1,6 +1,6 @@
 # Scripts for the paper
 
-Each script here reproduces one example of the paper that describes this library, *Nondimensionalization is more science than art* (Tanburn, Hendron, Maini, Amethyst, Dufresne and Harrington; [arXiv:2512.13455](https://arxiv.org/abs/2512.13455)), and prints the matrices, invariants, substitutions and reduced systems that the paper shows. A revision of the paper is in preparation, and these scripts follow the revision.
+These scripts reproduce examples from *Nondimensionalization is more science than art* (Tanburn, Hendron, Maini, Amethyst, Dufresne and Harrington. [arXiv:2512.13455](https://arxiv.org/abs/2512.13455)), and prints the matrices, invariants, substitutions and reduced systems that the paper shows. A revision of the paper is in preparation, and these scripts follow the revision.
 
 | script | example | source of the model |
 |---|---|---|
