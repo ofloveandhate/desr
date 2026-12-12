@@ -1395,7 +1395,7 @@ class ODETranslator(object):
         return tuple(scale_action(self.names_per_column(),
                                   self.inv_herm_mult))
 
-    def names_per_column(self):
+    def names_per_column(self, scheme=None):
         '''
         One name for every column of :attr:`herm_mult`, in column order.
 
@@ -1408,6 +1408,10 @@ class ODETranslator(object):
         Anything reading the multiplier column by column wants this rather than
         :meth:`column_names`, which is one short and would pair the wrong column with
         the wrong symbol.
+
+        Args:
+            scheme (desr.ode_translation.ReductionScheme, optional): As for
+                :meth:`column_names`.
 
         Returns:
             tuple of sympy.Symbol: one per column of the multiplier.
@@ -1437,7 +1441,7 @@ class ODETranslator(object):
         True
         '''
         system = self._own_system()
-        names = list(self.column_names())
+        names = list(self.column_names(scheme=scheme))
         columns = self.herm_mult.shape[1]
         if len(names) == columns:
             return tuple(names)
@@ -1727,7 +1731,7 @@ class ODETranslator(object):
         Both companions are indexed *by column*, so the whole table -- which is what a
         write-up wants, column number beside what the column is -- is one zip:
 
-        >>> for column, (name, monomial) in enumerate(zip(translator.column_names(),
+        >>> for column, (name, monomial) in enumerate(zip(translator.names_per_column(),
         ...                                               translator.forward_monomials())):
         ...     print(column, name, '=', monomial)
         0 x0 = 1/(e_0*k_1)
@@ -1747,7 +1751,7 @@ class ODETranslator(object):
                 return column
 
         if monomial_or_name.is_Symbol:
-            for column, name in enumerate(self.column_names(scheme=scheme)):
+            for column, name in enumerate(self.names_per_column(scheme=scheme)):
                 if name == monomial_or_name:
                     return column
 

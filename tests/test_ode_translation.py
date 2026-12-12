@@ -256,6 +256,17 @@ class TestColumnLookup(TestCase):
             with self.subTest(column=column):
                 self.assertEqual(column, self.translator.column_of(name))
 
+    def test_column_lookup_keeps_the_clock_under_the_dependent_variable_scheme(self):
+        translator = ODETranslator(ODESystem.from_equations(
+            ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z']))
+        self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
+        for scheme in (None, ReductionScheme.DEP_VAR):
+            for column, name in enumerate(translator.names_per_column()):
+                with self.subTest(scheme=scheme, name=name):
+                    monomial = translator.forward_monomials()[column]
+                    self.assertEqual(column, translator.column_of(monomial, scheme=scheme))
+                    self.assertEqual(column, translator.column_of(str(name), scheme=scheme))
+
     def test_the_auxiliary_columns_come_first(self):
         ''' V_i then V_n, which is the multiplier's own column order. '''
         names = self.translator.column_names()
