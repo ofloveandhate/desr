@@ -493,11 +493,12 @@ def _parse_normalised(tex, primes):
 
         if primes == 'derivative':
             return _parse_prime_equation(lhs, rhs)
-        return _equation(_parse_side(lhs, primes), _parse_side(rhs, primes), tex)
+        return _equation(_parse_side(lhs, primes, derivative=True),
+                         _parse_side(rhs, primes), tex)
     if len(sides) != 1:
         raise TexParseError('Too many = in {}.'.format(tex))
 
-    return _parse_side(tex, primes)
+    return _parse_side(tex, primes, derivative=True)
 
 
 def _as_initial_condition(lhs, rhs, primes, tex):
@@ -578,8 +579,8 @@ def _parse_prime_equation(lhs, rhs):
             raise TexParseError(
                 "primes='derivative' can only read a prime on a bare variable, not in "
                 "{!r}.".format(lhs.strip()))
-        return _equation(_parse_side(lhs, 'derivative'), _parse_side(rhs, 'derivative'),
-                         '='.join((lhs, rhs)))
+        return _equation(_parse_side(lhs, 'derivative', derivative=True),
+                         _parse_side(rhs, 'derivative'), '='.join((lhs, rhs)))
 
     name, marks = match.groups()
     if len(marks) > 1:
@@ -592,8 +593,29 @@ def _parse_prime_equation(lhs, rhs):
                      _parse_side(rhs, 'derivative'), '='.join((lhs, rhs)))
 
 
-def _parse_side(tex, primes):
-    '''One side of an equation, or a whole line that is not one.'''
+#: ``\frac{d<name>}{d<name>}`` and nothing else: a derivative, when it is the whole of a
+#: left-hand side.  Matched before the backslashes are dropped, so that the ``d`` is a
+#: letter d and not the start of ``\delta``.  The form feed is what ``'\f'`` becomes in a
+#: string that was not written raw, and it is white space, so stripping a line leaves a
+#: bare ``rac``.
+_DERIVATIVE = re.compile(
+    r'\s*(?:\\f|\f)?rac\s*\{\s*d\s*(\\?[A-Za-z_][A-Za-z0-9_]*)\s*\}\s*'
+    r'\{\s*d\s*(\\?[A-Za-z_][A-Za-z0-9_]*)\s*\}\s*\Z')
+
+
+def _parse_side(tex, primes, derivative=False):
+    '''
+    One side of an equation, or a whole line that is not one.
+
+    Args:
+        tex (str): The side, normalised.
+        primes (str): How a prime is read.
+        derivative (bool): Whether the side may be a derivative, ``\\frac{dx}{dt}``.  Only
+            a left-hand side, or a line that is not an equation, may; and it is one only
+            if the fraction is the whole of it.  Anywhere else a ``\\frac`` is a fraction,
+            so on a right-hand side ``\\frac{da}{db}`` is the ratio of the symbols `da`
+            and `db`.
+    '''
     if primes == 'name':
         tex = tex.replace("'", 'prime')
     elif "'" in tex:
@@ -601,14 +623,14 @@ def _parse_side(tex, primes):
             "primes='derivative' found a prime in {!r}, where it can only mean a "
             "derivative on the left of an equation.".format(tex.strip()))
 
+    if derivative:
+        whole = _DERIVATIVE.match(tex)
+        if whole:
+            return sympy.Derivative(*[to_symbol(name.lstrip('\\')) for name in whole.groups()])
+
     # Past normalisation, the only backslashes left belong to \frac, whose name the
     # patterns below match with or without it.
     tex = tex.replace('\\', '')
-
-    # Turn \frac{d }{d } into sympy.Derivatives
-    diff_match = re.match(r'\s*[\\f\ff]?rac\{d(.+)\}\{d(.+)\}', tex)
-    if diff_match:
-        return sympy.Derivative(*[to_symbol(group.strip()) for group in diff_match.groups()])
 
     # Turn \frac into ratios. Consume the shortest amount possible
     tex = re.sub(r'[\\f\ff]?rac{(.*?)}{(.*?)}', '((\\1) / (\\2))', tex)

@@ -2739,6 +2739,29 @@ class ODESystem(object):
                       (sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate))
                       for symbol, rate in deriv_dict.items()}
 
+        # A system is first order and explicit: each rate is an expression in the symbols.
+        for symbol, rate in deriv_dict.items():
+            if rate.has(sympy.Derivative):
+                raise ValueError(
+                    'The rate d{}/d{} = {} contains a derivative.  A system is first '
+                    'order and explicit: each rate is an expression in the symbols, with '
+                    'no derivative in it.'.format(symbol, indep_var, rate))
+            # A derivative written out in a rate is read as two symbols, `dy` and `dt`.
+            # Where y is a dependent variable of this system and t its independent
+            # variable, the two together are what the derivative of y looks like.
+            named = {str(mentioned) for mentioned in rate.free_symbols}
+            if 'd{}'.format(indep_var) in named:
+                for dependent in deriv_dict:
+                    if dependent != indep_var and 'd{}'.format(dependent) in named:
+                        raise ValueError(
+                            'The rate d{0}/d{1} = {2} has the symbols d{3} and d{1}, and '
+                            '{3} is a dependent variable of this system and {1} its '
+                            'independent variable, so it reads as the derivative of {3} '
+                            'with respect to {1}.  A system is first order and explicit: a '
+                            'rate cannot contain a derivative.  If d{3} and d{1} are '
+                            'symbols of their own, give them other names.'.format(
+                                symbol, indep_var, rate, dependent))
+
         # Make a tuple of all symbols.  A symbol that appears only in an initial
         # condition is added by `update_initial_conditions`, which the constructor calls
         # and which reads every way an initial condition may be written.

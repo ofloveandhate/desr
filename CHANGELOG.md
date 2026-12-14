@@ -36,6 +36,18 @@ replaces it.
     in the variable the other lines or `indep_var` give, and in `t`
     otherwise.  An `indep_var` that is not the variable the TeX is written
     in is refused.  (#90)
+  - In TeX, `\frac{dx}{dt}` is a derivative only as the whole left-hand
+    side of a line.  Everywhere else a `\frac` is a fraction: on a
+    right-hand side `\frac{da}{db}` is the ratio of the symbols `da` and
+    `db`, and `\frac{d k}{d + n}` is `d*k/(d + n)` with `d` a parameter.
+    It was read as a derivative wherever it began a side, and the rest of
+    the side was dropped.  `\frac{\delta}{\delta_2}` is a ratio too, where
+    it was read as a derivative of `elta`.  (#99)
+  - A rate that contains a derivative is refused, however the system is
+    given: a system is first order and explicit.  A derivative written out
+    in a rate reads as two symbols, so `dx/dt = -k*dy/dt` is refused where
+    `y` is a dependent variable of the system and `t` its independent
+    variable.  Symbols named `dy` and `dt` are ordinary otherwise.  (#99)
 
 ## 3.0.0
 

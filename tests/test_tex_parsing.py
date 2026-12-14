@@ -178,6 +178,137 @@ class TestDerivativeNotation(TestCase):
                          sympy.Derivative(sympy.Symbol('Cyclin'), t))
 
 
+class TestAFractionIsADerivativeOnlyAsAWholeLeftHandSide(TestCase):
+    '''
+    `\\frac{dx}{dt}` standing as the whole left-hand side of a line is the derivative of
+    x.  Everywhere else a `\\frac` is a fraction: on a right-hand side `\\frac{da}{db}` is
+    the ratio of the symbols da and db, and `\\frac{d k}{d + n}` is d*k over d + n.  A
+    symbol named d, or one whose name begins with d, is an ordinary symbol.
+
+    The systems are compared against the dict form, which is not parsed.
+    '''
+
+    def setUp(self):
+        self.a, self.b, self.d, self.k, self.n, self.x = sympy.symbols('a b d k n x')
+        self.da, self.db = sympy.symbols('da db')
+
+    def test_a_right_hand_side_with_a_symbol_named_d(self):
+        d, k, n, x = self.d, self.k, self.n, self.x
+        system = ODESystem.from_tex(r'\frac{dx}{dt} = \frac{d k}{d + n}')
+        self.assertEqual(ODESystem({x: d*k/(d + n)}), system)
+        self.assertEqual({d, k, n}, set(system.parameters))
+        self.assertEqual(system, ODESystem(equations=['dx/dt = d*k/(d + n)']))
+
+    def test_on_the_right_it_is_a_ratio_wherever_it_stands(self):
+        da, db, k, x = self.da, self.db, self.k, self.x
+        expected = ODESystem({x: k*x*da/db})
+        for rhs in (r'\frac{da}{db} k x', r'k \frac{da}{db} x', r'k x \frac{da}{db}'):
+            with self.subTest(rhs=rhs):
+                self.assertEqual(expected, ODESystem.from_tex(r'\frac{dx}{dt} = ' + rhs))
+
+    def test_on_the_right_a_space_is_a_product_as_everywhere(self):
+        # d*a over d*b, which is a/b whether the fraction comes first or last.
+        a, b, x = self.a, self.b, self.x
+        expected = ODESystem({x: a*x/b})
+        for rhs in (r'\frac{d a}{d b} x', r'x \frac{d a}{d b}'):
+            with self.subTest(rhs=rhs):
+                self.assertEqual(expected, ODESystem.from_tex(r'\frac{dx}{dt} = ' + rhs))
+
+    def test_nothing_on_a_right_hand_side_is_a_derivative(self):
+        for rhs in (r'\frac{da}{db}', r'\frac{d a}{d b}', r'\frac{dy}{dt}',
+                    r'\frac{d k}{d + n}'):
+            with self.subTest(rhs=rhs):
+                parsed = tex_to_sympy_one_line(r'\frac{dx}{dt} = ' + rhs)
+                self.assertFalse(parsed.rhs.has(sympy.Derivative))
+                self.assertIsInstance(parsed.lhs, sympy.Derivative)
+
+    def test_the_whole_left_hand_side_is_a_derivative_however_it_is_written(self):
+        k = self.k
+        for lhs, of, in_ in ((r'\frac{dx}{dt}', 'x', 't'), (r'\frac{d x}{d t}', 'x', 't'),
+                             (r'\frac{d}{dt} x', 'x', 't'), (r'\frac{dx_{1}}{d\tau}', 'x_1', 'tau'),
+                             (r'\frac{d\delta}{dt}', 'delta', 't'),
+                             (r'\frac{dd}{dt}', 'd', 't'), (r'\frac{dx}{dd}', 'x', 'd')):
+            with self.subTest(lhs=lhs):
+                variable, clock = sympy.Symbol(of), sympy.Symbol(in_)
+                self.assertEqual(ODESystem({variable: -k*variable}, indep_var=clock),
+                                 ODESystem.from_tex(lhs + ' = -k ' + of.replace('delta', r'\delta')))
+
+    def test_tex_in_a_string_that_was_not_written_raw(self):
+        # '\f' is a form feed there, and a form feed is white space: at the start of the
+        # text it is stripped, and \frac arrives as `rac`.
+        raw = r'\frac{dx}{dt} = -k \frac{x}{n} \\ \frac{dn}{dt} = -n'
+        cooked = '\frac{dx}{dt} = -k \frac{x}{n} \\\\ \frac{dn}{dt} = -n'
+        self.assertIn('\x0c', cooked)
+        self.assertEqual(ODESystem.from_tex(raw), ODESystem.from_tex(cooked))
+        self.assertEqual(2, len(ODESystem.from_tex(cooked).dependents))
+
+    def test_a_ratio_of_symbols_whose_names_begin_with_d_is_not_a_derivative(self):
+        # \delta over \delta_2 relates two parameters.  With the backslashes gone it
+        # would look like d(elta)/d(elta_2).
+        delta, delta_2, x = sympy.symbols('delta delta_2 x')
+        system = ODESystem.from_tex(
+            r'\frac{dx}{dt} = \delta x - \delta_2 x \\ \frac{\delta}{\delta_2} = 3')
+        self.assertEqual({delta, delta_2}, set(system.parameters))
+        self.assertEqual((x,), tuple(system.dependents))
+        self.assertEqual(1, len(system.constraints))
+
+    def test_a_left_hand_side_that_is_more_than_the_derivative_is_not_one(self):
+        # The line is not `derivative = rate`, and nothing of it is dropped to make it so.
+        with self.assertRaises(TexParseError):
+            ODESystem.from_tex(r'\frac{dx}{dt} + y = -k x')
+        parsed = tex_to_sympy_one_line(r'\frac{dx}{dt} + y = -k x')
+        self.assertIn(sympy.Symbol('y'), parsed.lhs.free_symbols)
+
+    def test_a_rate_in_dy_and_dt_where_y_and_t_are_the_systems_own_is_refused(self):
+        # On a right-hand side \frac{dy}{dt} is the ratio of the symbols dy and dt.  When
+        # y is a dependent variable of this system and t its independent variable, that
+        # ratio is what the derivative of y looks like, and a rate cannot contain one.
+        refused = (
+            dict(tex=r'\frac{dx}{dt} = -k \frac{dy}{dt} \\ \frac{dy}{dt} = -y'),
+            dict(tex=r'\frac{dy}{dt} = -y \\ \frac{dx}{dt} = -k x \frac{dy}{dt}'),
+            dict(tex=r'\frac{dx}{ds} = -k \frac{dy}{ds} \\ \frac{dy}{ds} = -y'),
+            dict(equations=['dx/dt = -k*dy/dt', 'dy/dt = -y']),
+            dict(equations=['dx/dt = -k*dt*dy', 'dy/dt = -y']),
+            dict(derivative_dict={'x': '-k*dy/dt', 'y': '-y'}),
+            dict(derivative_dict={'x': '-k*dx/dt'}),
+        )
+        for options in refused:
+            with self.subTest(**options):
+                with self.assertRaises(ValueError) as caught:
+                    ODESystem(**options)
+                message = str(caught.exception)
+                self.assertIn('derivative of', message)
+                self.assertIn('first order', message)
+
+    def test_the_same_symbols_are_ordinary_when_they_are_not_the_systems_own(self):
+        dy, dt, ds, k, x, y = sympy.symbols('dy dt ds k x y')
+        t, s = sympy.symbols('t s')
+        accepted = (
+            # y is not a variable of the system.
+            (dict(tex=r'\frac{dx}{dt} = -k x \frac{dy}{dt}'), {x: -k*x*dy/dt}, t),
+            # dt alone, a time step, and dy alone.
+            (dict(tex=r'\frac{dx}{dt} = -k x dt \\ \frac{dy}{dt} = -y dy'),
+             {x: -k*x*dt, y: -y*dy}, t),
+            # dy and dt in a system whose independent variable is s.
+            (dict(tex=r'\frac{dx}{ds} = -k \frac{dy}{dt} \\ \frac{dy}{ds} = -y'),
+             {x: -k*dy/dt, y: -y}, s),
+            # dy and ds apart, in different rates, in a system in s.
+            (dict(equations=['dx/ds = -k*dy', 'dy/ds = -y*ds']), {x: -k*dy, y: -y*ds}, s),
+        )
+        for options, rates, clock in accepted:
+            with self.subTest(**options):
+                self.assertEqual(ODESystem(rates, indep_var=clock), ODESystem(**options))
+
+    def test_a_rate_that_is_a_derivative_is_refused(self):
+        # However it is given: a system is first order and explicit, so each rate is an
+        # expression in the symbols.
+        x, y, t = sympy.symbols('x y t')
+        with self.assertRaises(ValueError) as caught:
+            ODESystem({x: -x*sympy.Derivative(y, t), y: -y})
+        self.assertIn('derivative', str(caught.exception))
+        self.assertIn('dx/dt', str(caught.exception))
+
+
 class TestPrimes(TestCase):
     ''' A prime is a name unless asked otherwise, and never a second derivative. '''
 
