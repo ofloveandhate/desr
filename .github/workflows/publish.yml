@@ -7,6 +7,10 @@ name: publish
 # section of CHANGELOG.md as its notes and the two files attached.  A development version
 # gets no GitHub release: its tag exists only to try the upload.
 #
+# A final version is published only from a commit on main, which takes a change only by
+# pull request with every check passed.  A development version may be tagged anywhere,
+# and is tagged on the branch being released.
+#
 # Uploads use trusted publishing: PyPI and TestPyPI each know this repository, this file
 # and the environment named below, and no token is stored anywhere.  The one-time setup
 # is in RELEASING.md.
@@ -29,7 +33,11 @@ jobs:
     outputs:
       index: ${{ steps.which.outputs.index }}
     steps:
+      # With the history: release_index.py asks whether main contains the tagged commit,
+      # and the default checkout holds that one commit and no branch.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:
@@ -42,7 +50,7 @@ jobs:
           python -m build
           python -m twine check dist/*
 
-      - name: The tag is the version, and says which index
+      - name: The tag is the version, says which index, and a final version is on main
         id: which
         run: python .github/scripts/release_index.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
 
