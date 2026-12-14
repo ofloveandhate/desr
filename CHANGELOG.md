@@ -10,6 +10,48 @@ removals those fixes call for.  Not source-compatible with 3.x: a public name
 that was renamed or removed has no alias, and its entry here says what
 replaces it.
 
+### Building a system
+
+  - An equation for the independent variable other than `dt/dt = 1` is
+    refused with a `ValueError` that names the symbol and quotes the
+    equation, in a dict, in `equations=` and in `tex=`.  That covers a
+    dependent variable named as `indep_var`.  It was an `AssertionError`
+    with no message.  `dt/dt = 1.0` is accepted as `dt/dt = 1` is.  (#95)
+  - `from_equations` reads the independent variable from the equations:
+    `ODESystem(equations=['dx/ds = -k*x'])` is a system in `s`, and the lines
+    a system prints read back as that system.  A line written in `t` settles
+    that it is `t`, so `da/db = 3` beside `dx/dt = ...` is still a relation
+    between the parameters `da` and `db`.  Lines in more than one variable,
+    none of them `t`, are refused by name, and `indep_var` says which it is.
+    A line refused as a relation that is shaped like a derivative in another
+    variable says so.  (#91)
+  - A derivative line may be spaced, `d space / d time = ...`.  It was
+    recognised as a derivative and then refused as an invalid equation.
+  - `from_tex` builds the system in the independent variable the TeX is
+    written in: `\frac{dz}{ds} = \frac{z}{s}` is a system in `s`, where it
+    was a system in `t` with `s` a parameter, and a system's own `to_tex()`
+    reads back as that system.  Every derivative is written in the one
+    variable, or the TeX is refused, naming them.  `from_tex` takes
+    `indep_var`, for TeX that does not say: a prime read as a derivative is
+    in the variable the other lines or `indep_var` give, and in `t`
+    otherwise.  An `indep_var` that is not the variable the TeX is written
+    in is refused.  (#90)
+  - In TeX, `\frac{dx}{dt}` is a derivative only as the whole left-hand
+    side of a line.  Everywhere else a `\frac` is a fraction: on a
+    right-hand side `\frac{da}{db}` is the ratio of the symbols `da` and
+    `db`, and `\frac{d k}{d + n}` is `d*k/(d + n)` with `d` a parameter.
+    It was read as a derivative wherever it began a side, and the rest of
+    the side was dropped.  `\frac{\delta}{\delta_2}` is a ratio too, where
+    it was read as a derivative of `elta`.  (#99)
+  - A rate that contains a derivative is refused, however the system is
+    given: a system is first order and explicit.  A derivative written out
+    in a rate reads as two symbols, so `dx/dt = -k*dy/dt` is refused where
+    `y` is a dependent variable of the system and `t` its independent
+    variable.  Symbols named `dy` and `dt` are ordinary otherwise.  (#99)
+  - `\dfrac`, `\tfrac` and `\cfrac` are read as `\frac`.  `\dfrac{a x}{b}`
+    on a right-hand side was `a*d*x/b`, with a parameter `d` that nobody
+    wrote; `\tfrac` multiplied by `t` and `\cfrac` by `c`.
+
 ## 3.0.0
 
 Scaling symmetry reduction of ODE systems, after Hubert & Labahn (2013).

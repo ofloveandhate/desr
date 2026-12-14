@@ -11,6 +11,15 @@ from desr.tex_tools import (TexParseError, expr_to_tex, var_to_tex, tex_to_sympy
                             tex_to_sympy_one_line, variable_at_zero)
 
 
+#: A derivative line of plain equations, ``d<name>/d<name> = rate``, with the two names
+#: and the rate as its groups.  Spaces may stand around every part, so
+#: ``d space / d time = ...`` is one.  A name begins with a letter or an underscore, so
+#: ``d1/d2 = 3`` is not one, and neither is anything with a ``*`` in it: a symbol named
+#: ``d`` is an ordinary symbol.
+_DERIVATIVE_LINE = re.compile(
+    r'^\s*d\s*([A-Za-z_]\w*)\s*/\s*d\s*([A-Za-z_]\w*)\s*=+\s*(.*)$', re.DOTALL)
+
+
 def _as_equation_sides(equation, what, method):
     '''
     Split a whole equation into its two sides.
@@ -2512,7 +2521,7 @@ class ODESystem(object):
         return values
 
     @classmethod
-    def from_equations(cls, equations, indep_var=sympy.Symbol('t'), initial_conditions=None, is_reduced=False, parameters=None):
+    def from_equations(cls, equations, indep_var=None, initial_conditions=None, is_reduced=False, parameters=None):
         '''
         Instantiate from multiple equations.
 
@@ -2522,7 +2531,10 @@ class ODESystem(object):
 
         Args:
             equations (str, iter of str): The lines, optionally separated by :code:`\\n`.
-            indep_var (sympy.Symbol): The independent variable, usually :code:`t`.
+            indep_var (sympy.Symbol or str, optional): The independent variable.  Left out,
+                it is read from the equations: :code:`t` if any line is written in
+                :code:`t` or there are no equations, and otherwise the one variable the
+                lines ``d<name>/d<name> = ...`` are written in.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
             parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
                 discarding the zero equations they were given.
@@ -2530,18 +2542,41 @@ class ODESystem(object):
         Returns:
             ODESystem: System of equations.
 
+        Raises:
+            ValueError: If no line is written in :code:`t`, the lines are written in more
+                than one variable, and `indep_var` does not say which it is.
+
         >>> eqns = ['dx/dt = c_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)']
         >>> ODESystem.from_equations(eqns)
         dt/dt = 1
         dx/dt = c_0*x*y
         dy/dt = c_1*(1 - x)*(1 - y)
         parameters: c_0, c_1
-        >>> eqns = '\\n'.join(['dy/dx = c_0*x*y', 'dz/dx = c_1*(1-y)*z**2'])
-        >>> ODESystem.from_equations(eqns, indep_var=sympy.Symbol('x'))
+
+        The equations say which variable is the independent one, and spaces may stand
+        around every part of a derivative:
+
+        >>> eqns = '\\n'.join(['dy/dx = c_0*x*y', 'd z / d x = c_1*(1-y)*z**2'])
+        >>> ODESystem.from_equations(eqns)
         dx/dx = 1
         dy/dx = c_0*x*y
         dz/dx = c_1*z**2*(1 - y)
         parameters: c_0, c_1
+
+        A line written in :code:`t` settles that it is :code:`t`, and then a line shaped
+        like a derivative in another variable is a relation among parameters, as
+        ``da/db = 3`` is here.  `indep_var` says which it is when the lines do not:
+
+        >>> ODESystem.from_equations(['dx/dt = da*x - db*x', 'da/db = 3'])
+        dt/dt = 1
+        dx/dt = da*x - db*x
+        da/db == 3
+        parameters: da, db
+        >>> ODESystem.from_equations(['dx/ds = da*x - db*x', 'da/db = 3'], indep_var='s')
+        ds/ds = 1
+        dx/ds = da*x - db*x
+        da/db == 3
+        parameters: da, db
 
         A variable written down with a zero equation is conserved, and stays a dependent
         variable; `parameters` is how to ask for it to be a parameter instead.
@@ -2572,20 +2607,55 @@ class ODESystem(object):
             equations = equations.strip().split('\n')
         lines = [line for line in equations if line.strip()]
 
-        derivative_pattern = re.compile(
-            r'^\s*d\s*\w+\s*/\s*d\s*{}\s*='.format(re.escape(str(indep_var))))
         initial_condition_pattern = re.compile(r'^\s*\w+\s*\(\s*0\s*\)\s*=')
         definitions = [_as_definition_sides(line, 'from_equations')
                        for line in lines if ':=' in line]
         equality_lines = [line for line in lines if ':=' not in line]
-        derivative_lines = [line for line in equality_lines if derivative_pattern.match(line)]
-        initial_condition_lines = [line for line in equality_lines
-                                   if initial_condition_pattern.match(line)]
-        relations = [_as_equation_sides(line, 'constraint or value', 'from_equations')
-                     for line in equality_lines if not derivative_pattern.match(line)
-                     and not initial_condition_pattern.match(line)]
 
-        deriv_dict = dict(parse_de(line, indep_var=str(indep_var)) for line in derivative_lines)
+        # Each line with its reading as a derivative, if it has the shape of one, and the
+        # variables those are written in, in the order met.
+        shaped = [(line, _DERIVATIVE_LINE.match(line)) for line in equality_lines]
+        written_in = []
+        for line, match in shaped:
+            if match and match.group(2) not in written_in:
+                written_in.append(match.group(2))
+
+        said = indep_var is not None
+        if said:
+            if isinstance(indep_var, str):
+                indep_var = to_symbol(indep_var)
+        elif not written_in or 't' in written_in:
+            # t is the default, and a line written in t settles that it is t.
+            indep_var = to_symbol('t')
+        elif len(written_in) == 1:
+            indep_var = to_symbol(written_in[0])
+        else:
+            first = [next(line.strip() for line, match in shaped
+                          if match and match.group(2) == name) for name in written_in]
+            raise ValueError(
+                'These equations are written in more than one independent variable, {} and '
+                '{}: {}.  Say which it is with indep_var.'.format(
+                    ', '.join(written_in[:-1]), written_in[-1], '; '.join(first)))
+        clock = str(indep_var)
+
+        derivative_lines = [line for line, match in shaped
+                            if match and match.group(2) == clock]
+        initial_condition_lines = [line for line, match in shaped
+                                   if not match and initial_condition_pattern.match(line)]
+        # Everything else is a relation.  That includes a line shaped like a derivative
+        # in some other variable: `da/db = 3` relates the parameters da and db.  Spaces do
+        # not change which symbols those are.
+        relations = []
+        for line, match in shaped:
+            if (match and match.group(2) == clock) or (
+                    not match and initial_condition_pattern.match(line)):
+                continue
+            lhs, rhs = _as_equation_sides(line, 'constraint or value', 'from_equations')
+            if match:
+                lhs = 'd{}/d{}'.format(match.group(1), match.group(2))
+            relations.append((line, match, lhs, rhs))
+
+        deriv_dict = dict(parse_de(line, indep_var=clock) for line in derivative_lines)
         system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, is_reduced=is_reduced, parameters=parameters)
 
         # The definitions first: a constraint, a value or an initial condition may be about
@@ -2594,9 +2664,24 @@ class ODESystem(object):
             system.add_definition(name, expression)
         if initial_condition_lines:
             system.update_initial_conditions(initial_condition_lines)
-        constraints, values = system._classify_relations(
-            [(sympify_expression(lhs), sympify_expression(rhs)) for lhs, rhs in relations],
-            refusal=ValueError)
+
+        sides = [(sympify_expression(lhs), sympify_expression(rhs))
+                 for line, match, lhs, rhs in relations]
+        # A line shaped like a derivative is asked about on its own first, so that a
+        # refusal of it can say what it looks like and which variable the system is in.
+        for (line, match, lhs, rhs), relation in zip(relations, sides):
+            if match is None:
+                continue
+            try:
+                system._classify_relations([relation], refusal=ValueError)
+            except ValueError as refused:
+                raise ValueError(
+                    '{} is written as a derivative with respect to {}, and the independent '
+                    'variable is {}, as {} says.  Read as a relation instead, it is '
+                    'refused: {}'.format(
+                        line.strip(), match.group(2), clock,
+                        'indep_var' if said else 'a line written in t', refused)) from None
+        constraints, values = system._classify_relations(sides, refusal=ValueError)
         for lhs, rhs in constraints:
             system.add_constraint(lhs, rhs)
         if values:
@@ -2626,6 +2711,10 @@ class ODESystem(object):
         Returns:
             ODESystem: System of ODEs.
 
+        Raises:
+            ValueError: If the independent variable is given a derivative other than 1,
+                which includes naming one of the dependent variables as ``indep_var``.
+
         >>> _input = {'x': 'c_0*x*y', 'y': 'c_1*(1-x)*(1-y)'}
         >>> _input = {sympy.Symbol(k): sympy.sympify(v) for k, v in _input.items()}
         >>> ODESystem.from_dict(_input)
@@ -2650,13 +2739,44 @@ class ODESystem(object):
                       (sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate))
                       for symbol, rate in deriv_dict.items()}
 
+        # A system is first order and explicit: each rate is an expression in the symbols.
+        for symbol, rate in deriv_dict.items():
+            if rate.has(sympy.Derivative):
+                raise ValueError(
+                    'The rate d{}/d{} = {} contains a derivative.  A system is first '
+                    'order and explicit: each rate is an expression in the symbols, with '
+                    'no derivative in it.'.format(symbol, indep_var, rate))
+            # A derivative written out in a rate is read as two symbols, `dy` and `dt`.
+            # Where y is a dependent variable of this system and t its independent
+            # variable, the two together are what the derivative of y looks like.
+            named = {str(mentioned) for mentioned in rate.free_symbols}
+            if 'd{}'.format(indep_var) in named:
+                for dependent in deriv_dict:
+                    if dependent != indep_var and 'd{}'.format(dependent) in named:
+                        raise ValueError(
+                            'The rate d{0}/d{1} = {2} has the symbols d{3} and d{1}, and '
+                            '{3} is a dependent variable of this system and {1} its '
+                            'independent variable, so it reads as the derivative of {3} '
+                            'with respect to {1}.  A system is first order and explicit: a '
+                            'rate cannot contain a derivative.  If d{3} and d{1} are '
+                            'symbols of their own, give them other names.'.format(
+                                symbol, indep_var, rate, dependent))
+
         # Make a tuple of all symbols.  A symbol that appears only in an initial
         # condition is added by `update_initial_conditions`, which the constructor calls
         # and which reads every way an initial condition may be written.
         variables = set(expressions_to_variables(deriv_dict.values())).union(set(deriv_dict.keys()))
         variables = tuple(variables.union(set([indep_var])))
 
-        assert ((deriv_dict.get(indep_var) is None) or (deriv_dict.get(indep_var) == 1))
+        # The independent variable's derivative is 1.  Stating that is allowed, as 1 or as
+        # 1.0, which is the same value; any other rate for it contradicts it, and that is
+        # also what naming a dependent variable as the independent variable amounts to.
+        stated = deriv_dict.get(indep_var)
+        if stated is not None and not (stated - 1).is_zero:
+            raise ValueError(
+                '{0} is the independent variable, and was given the equation d{0}/d{0} = {1}.  '
+                'Its derivative is 1 and need not be stated.  If {0} is a dependent variable, '
+                'the independent variable has to be another symbol.'.format(indep_var, stated))
         # A copy, so that the caller's dict does not gain an entry for the clock.
         deriv_dict = dict(deriv_dict)
         deriv_dict[indep_var] = sympy.sympify(1)
@@ -2770,7 +2890,7 @@ class ODESystem(object):
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name'):
+    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name', indep_var=None):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.
 
@@ -2794,13 +2914,19 @@ class ODESystem(object):
                 parameters, discarding the zero equations they were given.
             primes (str): ``'name'`` (the default) or ``'derivative'``; see
                 :func:`desr.tex_tools.tex_to_sympy_one_line`.
+            indep_var (sympy.Symbol or str, optional): The independent variable, for tex
+                that does not say.  The tex says it wherever a derivative is written
+                ``\\frac{dx}{ds}``, and then this is not needed.  A prime read as a
+                derivative does not say; it is in the variable the other lines or this
+                argument give, and in :code:`t` otherwise.
 
         Returns:
             ODESystem: System of ODEs.
 
         Raises:
             TexParseError: For a ``=`` line that should be a definition, or a definition the
-                system refuses.
+                system refuses; for derivatives written in more than one independent
+                variable; and for an `indep_var` that is not the one the tex is written in.
 
         >>> eqns = ['\\frac{dE}{dt} &= - k_1 E S + k_{-1} C + k_2 C \\\\',
         ... '\\frac{dS}{dt} &= - k_1 E S + k_{-1} C \\\\',
@@ -2832,7 +2958,8 @@ class ODESystem(object):
         parameter values: C_0 = 0
         """
         derivative_dict = {}
-        indep_var = None
+        # The variable each derivative line is written in, with the first line that is.
+        written_in = {}
 
         # A list, not a dict keyed by the left-hand side: `K_m = 2` and `K_m = 3` are both
         # about K_m, and a dict would silently keep only the later one.
@@ -2867,16 +2994,34 @@ class ODESystem(object):
                 # add to the dict from which we will construct the system
                 derivative_dict[eqn.lhs.args[0]] = eqn.rhs
 
-                # Check we always have the same independent variable.
-                if indep_var is None:
-                    indep_var = eqn.lhs.args[1]
-                else:
-                    if indep_var != eqn.lhs.args[1]:
-                        raise ValueError('Must be ordinary differential equation, but found two independent variables {} and {}.'.format(indep_var, eqn.lhs.args[1]))
+                # A prime read as a derivative does not name the variable it is in; every
+                # other derivative does.
+                primed = primes == 'derivative' and "'" in line.split('=')[0]
+                if not primed:
+                    written_in.setdefault(eqn.lhs.variables[0], line.replace('&', '').strip())
+
+        # Every derivative is written in the one independent variable.
+        if len(written_in) > 1:
+            names = [str(variable) for variable in written_in]
+            raise TexParseError(
+                'The derivatives are written in more than one independent variable, {} and '
+                '{}: {}.  A system of ordinary differential equations has one.'.format(
+                    ', '.join(names[:-1]), names[-1], ';  '.join(written_in.values())))
+        if isinstance(indep_var, str):
+            indep_var = to_symbol(indep_var)
+        for variable, line in written_in.items():
+            if indep_var is None:
+                indep_var = variable
+            elif indep_var != variable:
+                raise TexParseError(
+                    'indep_var says the independent variable is {}, and the tex is written '
+                    'in {}: {}.'.format(indep_var, variable, line))
+        if indep_var is None:
+            indep_var = to_symbol('t')
 
         # make the system which we will eventually return.
-        system = cls.from_dict(deriv_dict=derivative_dict, is_reduced=is_reduced,
-                               parameters=parameters)
+        system = cls.from_dict(deriv_dict=derivative_dict, indep_var=indep_var,
+                               is_reduced=is_reduced, parameters=parameters)
 
         # The definitions first: a constraint or a value may be about a defined parameter.
         for name, expression in definitions:
@@ -4234,7 +4379,7 @@ def parse_de(diff_eq, indep_var='t'):
         (p, sp(-hp/n + 1))
     '''
     diff_eq = diff_eq.strip()
-    match = re.match(r'd([a-zA-Z0-9_]*)/d([a-zA-Z0-9_]*)\s*=*\s*(.*)', diff_eq)
+    match = _DERIVATIVE_LINE.match(diff_eq)
     if match is None:
         raise ValueError("Invalid differential equation: {}".format(diff_eq))
     if match.group(2) != indep_var:
