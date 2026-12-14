@@ -27,6 +27,15 @@ replaces it.
     variable says so.  (#91)
   - A derivative line may be spaced, `d space / d time = ...`.  It was
     recognised as a derivative and then refused as an invalid equation.
+  - `from_tex` builds the system in the independent variable the TeX is
+    written in: `\frac{dz}{ds} = \frac{z}{s}` is a system in `s`, where it
+    was a system in `t` with `s` a parameter, and a system's own `to_tex()`
+    reads back as that system.  Every derivative is written in the one
+    variable, or the TeX is refused, naming them.  `from_tex` takes
+    `indep_var`, for TeX that does not say: a prime read as a derivative is
+    in the variable the other lines or `indep_var` give, and in `t`
+    otherwise.  An `indep_var` that is not the variable the TeX is written
+    in is refused.  (#90)
 
 ## 3.0.0
 

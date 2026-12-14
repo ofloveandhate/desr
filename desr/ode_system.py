@@ -2867,7 +2867,7 @@ class ODESystem(object):
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name'):
+    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name', indep_var=None):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.
 
@@ -2891,13 +2891,19 @@ class ODESystem(object):
                 parameters, discarding the zero equations they were given.
             primes (str): ``'name'`` (the default) or ``'derivative'``; see
                 :func:`desr.tex_tools.tex_to_sympy_one_line`.
+            indep_var (sympy.Symbol or str, optional): The independent variable, for tex
+                that does not say.  The tex says it wherever a derivative is written
+                ``\\frac{dx}{ds}``, and then this is not needed.  A prime read as a
+                derivative does not say; it is in the variable the other lines or this
+                argument give, and in :code:`t` otherwise.
 
         Returns:
             ODESystem: System of ODEs.
 
         Raises:
             TexParseError: For a ``=`` line that should be a definition, or a definition the
-                system refuses.
+                system refuses; for derivatives written in more than one independent
+                variable; and for an `indep_var` that is not the one the tex is written in.
 
         >>> eqns = ['\\frac{dE}{dt} &= - k_1 E S + k_{-1} C + k_2 C \\\\',
         ... '\\frac{dS}{dt} &= - k_1 E S + k_{-1} C \\\\',
@@ -2929,7 +2935,8 @@ class ODESystem(object):
         parameter values: C_0 = 0
         """
         derivative_dict = {}
-        indep_var = None
+        # The variable each derivative line is written in, with the first line that is.
+        written_in = {}
 
         # A list, not a dict keyed by the left-hand side: `K_m = 2` and `K_m = 3` are both
         # about K_m, and a dict would silently keep only the later one.
@@ -2964,16 +2971,34 @@ class ODESystem(object):
                 # add to the dict from which we will construct the system
                 derivative_dict[eqn.lhs.args[0]] = eqn.rhs
 
-                # Check we always have the same independent variable.
-                if indep_var is None:
-                    indep_var = eqn.lhs.args[1]
-                else:
-                    if indep_var != eqn.lhs.args[1]:
-                        raise ValueError('Must be ordinary differential equation, but found two independent variables {} and {}.'.format(indep_var, eqn.lhs.args[1]))
+                # A prime read as a derivative does not name the variable it is in; every
+                # other derivative does.
+                primed = primes == 'derivative' and "'" in line.split('=')[0]
+                if not primed:
+                    written_in.setdefault(eqn.lhs.variables[0], line.replace('&', '').strip())
+
+        # Every derivative is written in the one independent variable.
+        if len(written_in) > 1:
+            names = [str(variable) for variable in written_in]
+            raise TexParseError(
+                'The derivatives are written in more than one independent variable, {} and '
+                '{}: {}.  A system of ordinary differential equations has one.'.format(
+                    ', '.join(names[:-1]), names[-1], ';  '.join(written_in.values())))
+        if isinstance(indep_var, str):
+            indep_var = to_symbol(indep_var)
+        for variable, line in written_in.items():
+            if indep_var is None:
+                indep_var = variable
+            elif indep_var != variable:
+                raise TexParseError(
+                    'indep_var says the independent variable is {}, and the tex is written '
+                    'in {}: {}.'.format(indep_var, variable, line))
+        if indep_var is None:
+            indep_var = to_symbol('t')
 
         # make the system which we will eventually return.
-        system = cls.from_dict(deriv_dict=derivative_dict, is_reduced=is_reduced,
-                               parameters=parameters)
+        system = cls.from_dict(deriv_dict=derivative_dict, indep_var=indep_var,
+                               is_reduced=is_reduced, parameters=parameters)
 
         # The definitions first: a constraint or a value may be about a defined parameter.
         for name, expression in definitions:

@@ -766,3 +766,83 @@ class TestAccents(TestCase):
         reduced = ODETranslator(system).translate().to_tex()
         self.assertIn('\\widetilde{Cdk} &:= ', reduced)
         self.assertIn('\\tilde{k}_{25} &:= ', reduced)
+
+
+class TestTheTexSaysItsIndependentVariable(TestCase):
+    '''
+    The independent variable of a system is the variable its derivatives are taken with
+    respect to, and `\\frac{dz}{ds}` says that it is `s`.  The dict form says it without
+    any parsing, so it is what the TeX is compared against.
+
+    In TeX every derivative is written in the one independent variable, or the TeX is
+    refused.  A prime under `primes='derivative'` does not name a variable, so it is in
+    whichever one the other lines or `indep_var` say, and in `t` if nothing says.
+    '''
+
+    def setUp(self):
+        self.x, self.y, self.k = sympy.symbols('x y k')
+        self.s, self.t, self.u = sympy.symbols('s t u')
+
+    def in_the_variable(self, clock):
+        x, y, k = self.x, self.y, self.k
+        return ODESystem({x: -k*x, y: k*x - y}, indep_var=clock)
+
+    def test_the_variable_written_is_the_systems(self):
+        z, s = sympy.symbols('z s')
+        system = ODESystem.from_tex(r'\frac{dz}{ds} = \frac{z}{s}')
+        self.assertEqual(s, system.independent_variable)
+        self.assertEqual(ODESystem({z: z/s}, indep_var=s), system)
+        self.assertEqual(self.in_the_variable(self.s), ODESystem(
+            tex=r'\frac{dx}{ds} = -k x \\ \frac{dy}{ds} = k x - y'))
+
+    def test_t_is_still_read_and_is_the_default(self):
+        self.assertEqual(self.in_the_variable(self.t), ODESystem(
+            tex=r'\frac{dx}{dt} = -k x \\ \frac{dy}{dt} = k x - y'))
+
+    def test_a_systems_own_tex_reads_back_as_the_system(self):
+        for name in ('t', 's', 'tau', 'x_1'):
+            with self.subTest(independent_variable=name):
+                system = self.in_the_variable(sympy.Symbol(name))
+                self.assertEqual(system, ODESystem.from_tex(system.to_tex()))
+
+    def test_two_variables_are_refused_by_name(self):
+        with self.assertRaises(ValueError) as caught:
+            ODESystem.from_tex(r'\frac{dx}{ds} = -k x \\ \frac{dy}{du} = k x - y')
+        message = str(caught.exception)
+        self.assertIn('s and u', message)
+        # The symbols, not the pairs sympy keeps them in.
+        self.assertNotIn('(s, 1)', message)
+        # A line in t settles nothing in TeX: a derivative in b beside one in t is two.
+        with self.assertRaises(ValueError) as caught:
+            ODESystem.from_tex(r'\frac{dx}{dt} = da x - db x \\ \frac{da}{db} = 3')
+        self.assertIn('t and b', str(caught.exception))
+
+    def test_indep_var_says_it_for_tex_that_does_not(self):
+        x, k = self.x, self.k
+        primed = r"x' = -k x"
+        self.assertEqual(ODESystem({x: -k*x}),
+                         ODESystem.from_tex(primed, primes='derivative'))
+        for given in ('s', self.s):
+            with self.subTest(indep_var=given):
+                self.assertEqual(ODESystem({x: -k*x}, indep_var=self.s),
+                                 ODESystem.from_tex(primed, primes='derivative',
+                                                    indep_var=given))
+        self.assertEqual(ODESystem({x: -k*x}, indep_var=self.s),
+                         ODESystem(tex=primed, primes='derivative', indep_var='s'))
+
+    def test_a_prime_is_in_the_variable_the_other_lines_say(self):
+        mixed = "x' = -k x \\\\ \\frac{dy}{ds} = k x - y"
+        self.assertEqual(self.in_the_variable(self.s),
+                         ODESystem.from_tex(mixed, primes='derivative'))
+
+    def test_indep_var_that_agrees_with_the_tex_changes_nothing(self):
+        tex = r'\frac{dx}{ds} = -k x \\ \frac{dy}{ds} = k x - y'
+        self.assertEqual(ODESystem.from_tex(tex), ODESystem.from_tex(tex, indep_var='s'))
+
+    def test_indep_var_that_contradicts_the_tex_is_refused(self):
+        with self.assertRaises(ValueError) as caught:
+            ODESystem.from_tex(r'\frac{dx}{ds} = -k x', indep_var='t')
+        message = str(caught.exception)
+        self.assertIn('indep_var', message)
+        self.assertIn('t', message)
+        self.assertIn('written in s', message)
