@@ -3,6 +3,13 @@
 Notes for releases before 3.0.0 are on the
 [releases page](https://github.com/ofloveandhate/desr/releases).
 
+## 4.0.0
+
+In development.  The defects found after 3.0.0, fixed, with the renames and
+removals those fixes call for.  Not source-compatible with 3.x: a public name
+that was renamed or removed has no alias, and its entry here says what
+replaces it.
+
 ## 3.0.0
 
 Scaling symmetry reduction of ODE systems, after Hubert & Labahn (2013).
