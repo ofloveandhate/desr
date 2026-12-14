@@ -10,6 +10,14 @@ removals those fixes call for.  Not source-compatible with 3.x: a public name
 that was renamed or removed has no alias, and its entry here says what
 replaces it.
 
+### Building a system
+
+  - An equation for the independent variable other than `dt/dt = 1` is
+    refused with a `ValueError` that names the symbol and quotes the
+    equation, in a dict, in `equations=` and in `tex=`.  That covers a
+    dependent variable named as `indep_var`.  It was an `AssertionError`
+    with no message.  `dt/dt = 1.0` is accepted as `dt/dt = 1` is.  (#95)
+
 ## 3.0.0
 
 Scaling symmetry reduction of ODE systems, after Hubert & Labahn (2013).

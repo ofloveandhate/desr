@@ -91,6 +91,81 @@ class TestSystemRefusals(TestCase):
         self.assertEqual(('t', 'z2', 'z1'), tuple(map(str, system.symbols)))
 
 
+class TestTheIndependentVariablesOwnEquation(TestCase):
+    '''
+    The derivative of the independent variable with respect to itself is 1.  A system that
+    states `dt/dt = 1` has said something true and is the system that does not state it.
+    A system that states any other rate for it contradicts itself, and so does one whose
+    independent variable is also given as a dependent variable, which is the same
+    statement: an equation for the independent variable.  Each is refused by name.
+    '''
+
+    def setUp(self):
+        self.x, self.k, self.t, self.s = sympy.symbols('x k t s')
+        self.unstated = ODESystem({self.x: -self.k*self.x})
+
+    def assert_refused(self, build, clock='t'):
+        with self.assertRaises(ValueError) as caught:
+            build()
+        message = str(caught.exception)
+        self.assertIn('{} is the independent variable'.format(clock), message)
+        self.assertIn('d{0}/d{0}'.format(clock), message)
+
+    def test_stating_that_it_is_1_changes_nothing(self):
+        x, k, t = self.x, self.k, self.t
+        stated = {
+            'a dict, 1': ODESystem({x: -k*x, t: 1}),
+            'a dict, 1.0': ODESystem({x: -k*x, t: 1.0}),
+            'a dict of strings': ODESystem({'x': '-k*x', 't': '1'}),
+            'equations, 1': ODESystem(equations=['dx/dt = -k*x', 'dt/dt = 1']),
+            'equations, 1.0': ODESystem(equations=['dx/dt = -k*x', 'dt/dt = 1.0']),
+            'tex': ODESystem(tex=r'\frac{dx}{dt} = -k x \\ \frac{dt}{dt} = 1'),
+        }
+        for form, system in stated.items():
+            with self.subTest(form=form):
+                self.assertEqual(self.unstated, system)
+                # The rate kept is the integer, whichever way 1 was written.
+                rate = system.derivatives[system.independent_variable_index]
+                self.assertIs(sympy.S.One, rate)
+
+    def test_any_other_rate_is_refused_in_a_dict(self):
+        x, k, t = self.x, self.k, self.t
+        for rate in (0, 2, 1.5, -1, k, t, x):
+            with self.subTest(rate=rate):
+                self.assert_refused(lambda: ODESystem({x: -k*x, t: rate}))
+                self.assert_refused(lambda: ODESystem.from_dict({x: -k*x, t: rate}))
+
+    def test_any_other_rate_is_refused_in_equations_and_in_tex(self):
+        self.assert_refused(lambda: ODESystem(equations=['dx/dt = -k*x', 'dt/dt = 2']))
+        self.assert_refused(
+            lambda: ODESystem.from_equations(['dx/dt = -k*x', 'dt/dt = 0']))
+        self.assert_refused(
+            lambda: ODESystem(tex=r'\frac{dx}{dt} = -k x \\ \frac{dt}{dt} = 2'))
+
+    def test_the_independent_variable_given_as_a_dependent_variable(self):
+        x, k = self.x, self.k
+        self.assert_refused(lambda: ODESystem({x: -k*x}, indep_var=x), clock='x')
+        self.assert_refused(lambda: ODESystem({x: -k*x}, indep_var='x'), clock='x')
+
+    def test_an_independent_variable_that_is_not_t(self):
+        x, k, s = self.x, self.k, self.s
+        self.assert_refused(lambda: ODESystem({x: -k*x, s: 0}, indep_var=s), clock='s')
+        self.assertEqual(ODESystem({x: -k*x}, indep_var=s),
+                         ODESystem({x: -k*x, s: 1}, indep_var=s))
+
+    def test_a_zero_rate_does_not_make_it_a_parameter(self):
+        # `parameters=` discards the zero equation of a symbol that is to be a parameter.
+        # The independent variable is not one, so its zero equation is still refused.
+        x, k, t = self.x, self.k, self.t
+        self.assert_refused(lambda: ODESystem({x: -k*x, t: 0}, parameters=[t]))
+
+    def test_the_callers_dict_is_left_as_it_was(self):
+        x, k, t = self.x, self.k, self.t
+        given = {x: -k*x, t: 1.0}
+        ODESystem(given)
+        self.assertEqual({x: -k*x, t: 1.0}, given)
+
+
 class TestSystemsThatAreNotEqual(TestCase):
     ''' `==` had only ever been asked of systems that were equal. '''
 

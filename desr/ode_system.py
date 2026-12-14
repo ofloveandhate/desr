@@ -2626,6 +2626,10 @@ class ODESystem(object):
         Returns:
             ODESystem: System of ODEs.
 
+        Raises:
+            ValueError: If the independent variable is given a derivative other than 1,
+                which includes naming one of the dependent variables as ``indep_var``.
+
         >>> _input = {'x': 'c_0*x*y', 'y': 'c_1*(1-x)*(1-y)'}
         >>> _input = {sympy.Symbol(k): sympy.sympify(v) for k, v in _input.items()}
         >>> ODESystem.from_dict(_input)
@@ -2656,7 +2660,15 @@ class ODESystem(object):
         variables = set(expressions_to_variables(deriv_dict.values())).union(set(deriv_dict.keys()))
         variables = tuple(variables.union(set([indep_var])))
 
-        assert ((deriv_dict.get(indep_var) is None) or (deriv_dict.get(indep_var) == 1))
+        # The independent variable's derivative is 1.  Stating that is allowed, as 1 or as
+        # 1.0, which is the same value; any other rate for it contradicts it, and that is
+        # also what naming a dependent variable as the independent variable amounts to.
+        stated = deriv_dict.get(indep_var)
+        if stated is not None and not (stated - 1).is_zero:
+            raise ValueError(
+                '{0} is the independent variable, and was given the equation d{0}/d{0} = {1}.  '
+                'Its derivative is 1 and need not be stated.  If {0} is a dependent variable, '
+                'the independent variable has to be another symbol.'.format(indep_var, stated))
         # A copy, so that the caller's dict does not gain an entry for the clock.
         deriv_dict = dict(deriv_dict)
         deriv_dict[indep_var] = sympy.sympify(1)
