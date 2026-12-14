@@ -17,6 +17,16 @@ replaces it.
     equation, in a dict, in `equations=` and in `tex=`.  That covers a
     dependent variable named as `indep_var`.  It was an `AssertionError`
     with no message.  `dt/dt = 1.0` is accepted as `dt/dt = 1` is.  (#95)
+  - `from_equations` reads the independent variable from the equations:
+    `ODESystem(equations=['dx/ds = -k*x'])` is a system in `s`, and the lines
+    a system prints read back as that system.  A line written in `t` settles
+    that it is `t`, so `da/db = 3` beside `dx/dt = ...` is still a relation
+    between the parameters `da` and `db`.  Lines in more than one variable,
+    none of them `t`, are refused by name, and `indep_var` says which it is.
+    A line refused as a relation that is shaped like a derivative in another
+    variable says so.  (#91)
+  - A derivative line may be spaced, `d space / d time = ...`.  It was
+    recognised as a derivative and then refused as an invalid equation.
 
 ## 3.0.0
 

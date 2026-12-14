@@ -2451,3 +2451,125 @@ class TestTheConstructor(TestCase):
         with self.assertRaises(TypeError) as caught:
             ODESystem(equations=self.EQUATIONS, tex=self.TEX)
         self.assertIn('equations= and tex= were given', str(caught.exception))
+
+
+class TestEquationsSayTheirIndependentVariable(TestCase):
+    '''
+    The independent variable of a system is the variable its derivatives are taken with
+    respect to, and a line `dx/ds = ...` says that it is `s`.  The dict form says it
+    without any parsing, `ODESystem({x: rate}, indep_var=s)`, so it is what the equations
+    are compared against.
+
+    `t` is the default.  A line written in `t` settles that it is `t`, and then a line
+    such as `da/db = 3` is what it has always been, a relation among the parameters `da`
+    and `db`.  Only when no line is in `t` do the lines themselves say.
+    '''
+
+    def setUp(self):
+        self.x, self.y, self.k = sympy.symbols('x y k')
+
+    def in_the_variable(self, name):
+        x, y, k = self.x, self.y, self.k
+        return ODESystem({x: -k*x, y: k*x - y}, indep_var=sympy.Symbol(name))
+
+    def test_the_lines_say_which_it_is(self):
+        for name in ('s', 'tau', 'x_1', 'time'):
+            with self.subTest(independent_variable=name):
+                read = ODESystem(equations=['dx/d{} = -k*x'.format(name),
+                                            'dy/d{} = k*x - y'.format(name)])
+                self.assertEqual(sympy.Symbol(name), read.independent_variable)
+                self.assertEqual(self.in_the_variable(name), read)
+                self.assertEqual(read, ODESystem.from_equations(
+                    ['dx/d{} = -k*x'.format(name), 'dy/d{} = k*x - y'.format(name)],
+                    indep_var=name))
+
+    def test_t_is_still_read_and_is_still_the_default(self):
+        self.assertEqual(self.in_the_variable('t'),
+                         ODESystem(equations=['dx/dt = -k*x', 'dy/dt = k*x - y']))
+        # No derivative line at all leaves nothing to read.
+        self.assertEqual(sympy.Symbol('t'),
+                         ODESystem(equations=[]).independent_variable)
+
+    def test_the_lines_a_system_prints_read_back_as_the_system(self):
+        for name in ('t', 's', 'tau'):
+            with self.subTest(independent_variable=name):
+                system = self.in_the_variable(name)
+                printed = [line for line in repr(system).splitlines()
+                           if not line.startswith('parameters:')]
+                self.assertEqual(3, len(printed))
+                self.assertEqual(system, ODESystem(equations=printed))
+
+    def test_spaces_do_not_change_the_reading(self):
+        space, time, c = sympy.symbols('space time c')
+        written = ODESystem({space: -c*space}, indep_var=time)
+        for line in ('dspace/dtime = -c*space', 'd space / d time = -c*space',
+                     '  d space/d time=-c*space', 'd space / dtime == -c*space'):
+            with self.subTest(line=line):
+                self.assertEqual(written, ODESystem(equations=[line]))
+        self.assertEqual(ODESystem({self.x: -self.k*self.x}),
+                         ODESystem(equations=['d x / d t = -k*x']))
+
+    def test_beside_a_line_in_t_a_ratio_of_parameters_is_a_constraint(self):
+        # da and db are parameters of the system, and da/db = 3 relates them.  Nothing
+        # about it is a derivative, whichever way it is spaced.
+        da, db, x = sympy.symbols('da db x')
+        for relation in ('da/db = 3', 'd a / d b = 3'):
+            with self.subTest(relation=relation):
+                system = ODESystem(equations=['dx/dt = da*x - db*x', relation])
+                self.assertEqual(sympy.Symbol('t'), system.independent_variable)
+                self.assertEqual({da, db}, set(system.parameters))
+                self.assertEqual((x,), tuple(system.dependents))
+                self.assertEqual(1, len(system.constraints))
+                self.assertEqual({da, db}, set(system.constraints[0].free_symbols))
+
+    def test_a_symbol_named_d_is_an_ordinary_symbol(self):
+        d, k, n, x = sympy.symbols('d k n x')
+        # As a parameter, in a rate and in a relation.
+        system = ODESystem(equations=['dx/dt = d*k*x/(d + n)', 'd/k = 3'])
+        self.assertEqual(ODESystem({x: d*k*x/(d + n)}).derivatives, system.derivatives)
+        self.assertEqual({d, k, n}, set(system.parameters))
+        self.assertEqual({d, k}, set(system.constraints[0].free_symbols))
+        # As a dependent variable, and as the independent variable.
+        self.assertEqual(ODESystem({d: -k*d}), ODESystem(equations=['dd/dt = -k*d']))
+        self.assertEqual(ODESystem({x: -k*x}, indep_var=d),
+                         ODESystem(equations=['dx/dd = -k*x']))
+
+    def test_a_name_that_is_a_number_is_not_a_derivative(self):
+        d1, d2 = sympy.symbols('d1 d2')
+        system = ODESystem(equations=['dx/dt = d1*x - d2*x', 'd1/d2 = 3'])
+        self.assertEqual({d1, d2}, set(system.parameters))
+        self.assertEqual(1, len(system.constraints))
+
+    def test_lines_in_two_variables_and_none_in_t_are_refused_by_name(self):
+        with self.assertRaises(ValueError) as caught:
+            ODESystem(equations=['dx/ds = -k*x', 'dy/du = k*x - y'])
+        message = str(caught.exception)
+        for part in ('dx/ds', 'dy/du', 's and u', 'indep_var'):
+            self.assertIn(part, message)
+        # And saying which settles it: what is left is then a relation, here a refused one.
+        with self.assertRaises(ValueError) as caught:
+            ODESystem(equations=['dx/ds = -k*x', 'dy/du = k*x - y'], indep_var='s')
+        self.assertIn('derivative with respect to u', str(caught.exception))
+
+    def test_a_refused_line_in_another_variable_says_what_it_looks_like(self):
+        cases = (
+            (dict(equations=['dx/dt = -k*x', 'dy/ds = -y']), 'dy/ds', 's', 't'),
+            (dict(equations=['dx/dt = -k*x'], indep_var='s'), 'dx/dt', 't', 's'),
+            (dict(equations=['dx/ds = -k*x', 'd y / d t = -y'], indep_var='s'),
+             'd y / d t', 't', 's'),
+        )
+        for options, line, written_in, independent in cases:
+            with self.subTest(line=line, independent_variable=independent):
+                with self.assertRaises(ValueError) as caught:
+                    ODESystem(**options)
+                message = str(caught.exception)
+                self.assertIn(line, message)
+                self.assertIn('derivative with respect to {}'.format(written_in), message)
+                self.assertIn('the independent variable is {}'.format(independent), message)
+
+    def test_parse_de_reads_the_same_lines(self):
+        from desr.ode_system import parse_de
+        space, c = sympy.symbols('space c')
+        self.assertEqual((space, -c*space),
+                         parse_de('d space / d time = -c*space', indep_var='time'))
+        self.assertEqual((self.x, -self.k*self.x), parse_de('dx/dt == -k*x'))
