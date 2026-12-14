@@ -384,6 +384,8 @@ def _normalise_tex(tex):
        ``\textrm{[Cyclin]}``;
     2. ``\left`` and ``\right`` go, being pure noise -- and they must go before the
        brackets are judged, so that ``\left[ x + y \right]`` is seen as ``[x + y]``;
+       and ``\dfrac``, ``\tfrac`` and ``\cfrac`` become ``\frac``, which they are at
+       another size;
     3. ``\frac{d}{dt}X`` becomes ``\frac{dX}{dt}``, which needs step 1 to have turned a
        text-mode variable into a plain name;
     4. square brackets are resolved;
@@ -394,6 +396,9 @@ def _normalise_tex(tex):
     '''
     tex = _resolve_text_mode(tex)
     tex = re.sub(r'\\(?:left|right)\s*', '', tex)
+    # \dfrac, \tfrac and \cfrac set the same fraction as \frac at another size.  Before
+    # the Leibniz form is looked for, since it may be written with any of them.
+    tex = re.sub(r'\\[dtc]frac(?![A-Za-z])', r'\\frac', tex)
     tex = _LEIBNIZ.sub(lambda m: r'\frac{{d{}}}{{d{}}}'.format(m.group(2) or m.group(3),
                                                                m.group(1)), tex)
     tex = _resolve_brackets(tex)

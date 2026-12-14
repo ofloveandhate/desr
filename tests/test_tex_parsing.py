@@ -309,6 +309,47 @@ class TestAFractionIsADerivativeOnlyAsAWholeLeftHandSide(TestCase):
         self.assertIn('dx/dt', str(caught.exception))
 
 
+class TestTheOtherFractionCommands(TestCase):
+    '''
+    `\\dfrac`, `\\tfrac` and `\\cfrac` set the same fraction as `\\frac`, at another size.
+    Each line here is compared with the same line written with `\\frac`.
+    '''
+
+    COMMANDS = ('dfrac', 'tfrac', 'cfrac')
+
+    def assert_reads_as_frac(self, template):
+        expected = ODESystem.from_tex(template.replace('FRAC', r'\frac'))
+        for command in self.COMMANDS:
+            with self.subTest(command=command, tex=template):
+                self.assertEqual(expected,
+                                 ODESystem.from_tex(template.replace('FRAC', '\\' + command)))
+
+    def test_on_a_right_hand_side(self):
+        a, b, x = sympy.symbols('a b x')
+        self.assertEqual(ODESystem({x: a*x/b}),
+                         ODESystem.from_tex(r'\frac{dx}{dt} = \frac{a x}{b}'))
+        self.assert_reads_as_frac(r'\frac{dx}{dt} = FRAC{a x}{b}')
+        self.assert_reads_as_frac(r'\frac{dx}{dt} = -k x FRAC{a}{b + x}')
+        self.assert_reads_as_frac(r'\frac{dx}{dt} = FRAC{a}{b} FRAC{x}{c}')
+
+    def test_no_symbol_is_made_of_the_commands_first_letter(self):
+        a, b = sympy.symbols('a b')
+        for command in self.COMMANDS:
+            with self.subTest(command=command):
+                system = ODESystem.from_tex(r'\frac{dx}{dt} = \%s{a x}{b}' % command)
+                self.assertEqual({a, b}, set(system.parameters))
+
+    def test_as_the_derivative_on_a_left_hand_side(self):
+        self.assert_reads_as_frac(r'FRAC{dx}{dt} = -k x')
+        self.assert_reads_as_frac(r'FRAC{d}{dt} x = -k x')
+        self.assert_reads_as_frac(r'FRAC{dx}{ds} = -k FRAC{x}{s}')
+
+    def test_a_name_that_only_ends_in_frac_is_left_alone(self):
+        # \dfraction is not \dfrac followed by `tion`.
+        self.assertEqual(tex_to_sympy_one_line(r'a \tfract'),
+                         sympy.Symbol('a')*sympy.Symbol('tfract'))
+
+
 class TestPrimes(TestCase):
     ''' A prime is a name unless asked otherwise, and never a second derivative. '''
 

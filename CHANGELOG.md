@@ -48,6 +48,9 @@ replaces it.
     in a rate reads as two symbols, so `dx/dt = -k*dy/dt` is refused where
     `y` is a dependent variable of the system and `t` its independent
     variable.  Symbols named `dy` and `dt` are ordinary otherwise.  (#99)
+  - `\dfrac`, `\tfrac` and `\cfrac` are read as `\frac`.  `\dfrac{a x}{b}`
+    on a right-hand side was `a*d*x/b`, with a parameter `d` that nobody
+    wrote; `\tfrac` multiplied by `t` and `\cfrac` by `c`.
 
 ## 3.0.0
 
