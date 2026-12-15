@@ -119,13 +119,13 @@ Just for curiosity, here's what we get if we translate the system at this point:
 
     >>> translator.translate()
     dt/dt = 1
-    dc/dt = -c*kappa_1 - c*kappa_2 - c*s + kappa_0*s
-    ds/dt = c*kappa_2 + c*s - kappa_0*s
-    c(0) = kappa_4
+    dc/dt = -c*kappa_2 - c*kappa_3 - c*s + kappa_1*s
+    ds/dt = c*kappa_3 + c*s - kappa_1*s
+    c(0) = kappa_5
     s(0) = 1
-    kappa_3 := kappa_1 + kappa_2
-    parameters: kappa_0, kappa_1, kappa_2, kappa_3, kappa_4
-    parameter values: kappa_4 = 0
+    kappa_4 := kappa_2 + kappa_3
+    parameters: kappa_1, kappa_2, kappa_3, kappa_4, kappa_5
+    parameter values: kappa_5 = 0
 
 :math:`\kappa_4` is :math:`c_0/s_0`, so it is zero as well: the complex starts at nothing
 in the reduced system too.
@@ -169,23 +169,23 @@ Optionally, see the invariants and substitutions
 We have substitutions to make.  Note that many get normalised to :math:`1`.
 
     >>> translator.substitutions()
-    {s_0: 1, e_0: kappa_0, k_1: 1, k_2: kappa_1, k_m1: kappa_2, K_m: kappa_3, c_0: kappa_4, t: tau/kappa_0, s: u, c: kappa_0*v}
+    {s_0: 1, e_0: kappa_1, k_1: 1, k_2: kappa_2, k_m1: kappa_3, K_m: kappa_4, c_0: kappa_5, t: tau/kappa_1, s: u, c: kappa_1*v}
 
 Once we're done manipulating the multiplier, we finally translate.
 
     >>> reduced_system = translator.translate()
     >>> reduced_system
     dtau/dtau = 1
-    du/dtau = kappa_2*v + u*v - u
-    dv/dtau = -kappa_1*v/kappa_0 - kappa_2*v/kappa_0 - u*v/kappa_0 + u/kappa_0
+    du/dtau = kappa_3*v + u*v - u
+    dv/dtau = -kappa_2*v/kappa_1 - kappa_3*v/kappa_1 - u*v/kappa_1 + u/kappa_1
     u(0) = 1
-    v(0) = kappa_4/kappa_0
-    kappa_3 := kappa_1 + kappa_2
-    parameters: kappa_0, kappa_1, kappa_2, kappa_3, kappa_4
-    parameter values: kappa_4 = 0
+    v(0) = kappa_5/kappa_1
+    kappa_4 := kappa_2 + kappa_3
+    parameters: kappa_1, kappa_2, kappa_3, kappa_4, kappa_5
+    parameter values: kappa_5 = 0
 
 The complex is now measured in units of the enzyme, so :math:`v(0)` is a ratio of two
-reduced parameters.  It is zero for any :math:`\kappa_0`, since :math:`\kappa_4` is zero.
+reduced parameters.  It is zero for any :math:`\kappa_1`, since :math:`\kappa_5` is zero.
 An initial condition can be read as its expression or as its value:
 
     >>> reduced_system.initial_condition_values
@@ -207,10 +207,10 @@ well as printed, and the initial condition's value of zero can be followed throu
 to an auxiliary.  Nothing divides by :math:`c_0`, so the invariant it feeds into is simply zero.  (Note that desr reports division by zero via an exception, not demonstrated here.)
 
     >>> list(graph.out_edges(('original', sympy.Symbol('c_0')), data='exponent'))
-    [(('original', c_0), ('reduced', kappa_4), 1)]
-    >>> graph.nodes[('reduced', sympy.Symbol('kappa_4'))]['monomial']
+    [(('original', c_0), ('reduced', kappa_5), 1)]
+    >>> graph.nodes[('reduced', sympy.Symbol('kappa_5'))]['monomial']
     c_0/s_0
-    >>> graph.nodes[('reduced', sympy.Symbol('kappa_4'))]['value']
+    >>> graph.nodes[('reduced', sympy.Symbol('kappa_5'))]['value']
     0
 
 The symbols the reduction *does* divide by are those with an edge into an auxiliary, which
@@ -220,7 +220,7 @@ over the other set of symbols, and gets a different answer:
     >>> translator.forward_symbols_that_must_not_be_zero()
     (s_0, e_0, k_1)
     >>> translator.reverse_symbols_that_must_not_be_zero()
-    (x_0, x_1, kappa_0)
+    (mu_1, mu_2, kappa_1)
 
 The zero returns the way it came.  Every node says what it equals in terms of the other
 side, so the reverse graph gives :math:`c_0` as a monomial in the reduced symbols, with
@@ -228,7 +228,7 @@ side, so the reverse graph gives :math:`c_0` as a monomial in the reduced symbol
 
     >>> back = translator.symbol_graph(direction='reverse')
     >>> back.nodes[('original', sympy.Symbol('c_0'))]['monomial']
-    kappa_4*x_1
+    kappa_5*mu_2
 
 Drawing it is one further call --
 :meth:`~desr.ode_translation.ODETranslator.draw_symbol_graph` for a figure straight from
@@ -277,7 +277,7 @@ What the figure says about this system:
   is allowed in :math:`c_0`;
 - :math:`c_0` has a single edge, positive, into an invariant rather than an auxiliary,
   so that invariant is simply zero: :math:`\kappa_4 = c_0/s_0 = 0`;
-- in the reverse translation, :math:`c_0 = \kappa_4 x_1`, so the zero returns the way it came;
+- in the reverse translation, :math:`c_0 = \kappa_4 \mu_1`, so the zero returns the way it came;
 - the two auxiliaries are hatched.  Going out they are "normalised to 1", which is how
   :math:`s_0` and :math:`k_1` are absorbed; coming back they are the two values a
   reverse translation has to be told.
@@ -301,7 +301,7 @@ Now we have a system, but the names of symbols don't match.  We'll do substituti
 Murray has no name for :math:`\kappa_4`, because he sets it to zero; we'll call it :math:`\gamma` until
 we do the same.
 
-    >>> to_sub =  {'kappa_0': 'epsilon', 'kappa_1': 'L', 'kappa_2':'K-L', 'kappa_3':'K', 'kappa_4': 'gamma'}
+    >>> to_sub =  {'kappa_1': 'epsilon', 'kappa_2': 'L', 'kappa_3':'K-L', 'kappa_4':'K', 'kappa_5': 'gamma'}
     >>> reduced_system = reduced_system.subs(to_sub).expanded()
     >>> reduced_system
     dtau/dtau = 1

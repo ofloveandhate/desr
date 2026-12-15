@@ -99,10 +99,10 @@ For Michaelis-Menten, where the parameter scheme applies:
      - fixed by it
    * - parameter
      - :math:`1/(e_0 k_1)`, :math:`e_0`
-     - :math:`\kappa_0`, :math:`\kappa_1`
+     - :math:`\kappa_1`, :math:`\kappa_2`
    * - dependent
      - *empty*
-     - :math:`\nu_0`, :math:`\nu_1`
+     - :math:`\nu_1`, :math:`\nu_2`
    * - independent
      - *empty*
      - :math:`\tau`
@@ -112,12 +112,12 @@ monomial in the parameters alone, so every auxiliary is constant, so all :math:`
 can be set to 1 once and discarded:
 
     >>> translator.substitutions()
-    {e_0: 1, k_1: 1, k_2: kappa_0, k_m1: kappa_1, t: tau, c: nu_0, s: nu_1}
+    {e_0: 1, k_1: 1, k_2: kappa_1, k_m1: kappa_2, t: tau, c: nu_1, s: nu_2}
     >>> translator.translate()
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
-    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
-    parameters: kappa_0, kappa_1
+    dnu_1/dtau = -kappa_1*nu_1 - kappa_2*nu_1 - nu_1*nu_2 + nu_2
+    dnu_2/dtau = kappa_2*nu_1 + nu_1*nu_2 - nu_2
+    parameters: kappa_1, kappa_2
 
 The reduced system keeps no auxiliaries at all, which is why there are no names for them
 to have:
@@ -158,11 +158,11 @@ So the table has an occupant where Michaelis-Menten had a hole:
      - moved by the scaling
      - fixed by it
    * - parameter
-     - :math:`x_0`, :math:`x_1`, :math:`x_2`
+     - :math:`\mu_1`, :math:`\mu_2`, :math:`\mu_3`
      - *empty*
    * - dependent
-     - :math:`x_3`
-     - :math:`y_1 \ldots y_4`
+     - :math:`\xi_1`
+     - :math:`\nu_1 \ldots \nu_4`
    * - independent
      - *empty*
      - :math:`\tau`
@@ -172,16 +172,16 @@ parameters and one into the dependents:
 
     >>> reduced = transl.translate_general(normalise_parameters=False)
     >>> reduced.auxiliary_names
-    (x_0, x_1, x_2, x_3)
+    (mu_1, mu_2, mu_3, xi_1)
     >>> reduced.parameters
-    (x_0, x_1, x_2)
+    (mu_1, mu_2, mu_3)
     >>> reduced.dependents
-    (x_3, y_1, y_2, y_3, y_4)
+    (xi_1, nu_1, nu_2, nu_3, nu_4)
 
-:math:`x_3` is the one with an equation, and it is the only auxiliary that has one:
+:math:`\xi_1` is the one with an equation, and it is the only auxiliary that has one:
 
-    >>> reduced.derivative_dict[sympy.Symbol('x_3')]
-    -x_3*y_1 + x_3*y_2*y_4
+    >>> reduced.derivative_dict[sympy.Symbol('xi_1')]
+    -nu_1*xi_1 + nu_2*nu_4*xi_1
 
 The independent variable's row has an occupant on the fixed side: the invariant
 :math:`k_{23} t` is the clock times a parameter, so the reduction takes it as its clock
@@ -198,13 +198,13 @@ Parameter auxiliaries can be normalised
 ----------------------------------------------------------
 
 The table is not only bookkeeping.  The three auxiliaries in the **parameter** row are
-constant, so a reduction can set each to 1 and be done with it; :math:`x_3` is in the
+constant, so a reduction can set each to 1 and be done with it; :math:`\xi_1` is in the
 dependent row, moves, and cannot be.  That is what a reduction does by default, so the one
 above had to be asked not to:
 
     >>> reduced = transl.translate()
     >>> reduced.auxiliary_names
-    (x_3,)
+    (xi_1,)
     >>> reduced.normalisations
     {k_0_1: 1, k_2_3: 1, k_4_5: 1}
 
@@ -213,12 +213,12 @@ parameter row of the table is always empty in a default reduction -- not because
 auxiliaries do not arise, but because they are exactly the ones that are normalised away.
 Both kinds exist; only one is kept.  To see the other, ask as above.
 
-What that buys is a smaller reduced system.  :math:`x_3`'s equation is the same as the
+What that buys is a smaller reduced system.  :math:`\xi_1`'s equation is the same as the
 one above, and the three constant auxiliaries have left the parameters, which are now
 none at all:
 
-    >>> reduced.derivative_dict[sympy.Symbol('x_3')]
-    -x_3*y_1 + x_3*y_2*y_4
+    >>> reduced.derivative_dict[sympy.Symbol('xi_1')]
+    -nu_1*xi_1 + nu_2*nu_4*xi_1
     >>> reduced.parameters
     ()
 
@@ -239,7 +239,7 @@ So an auxiliary that is a monomial in the parameters alone has :math:`d(\log x)/
 It is constant, and it supplies a constant of integration rather than an integral.  When
 every auxiliary is of that kind -- the two empty cells above -- the whole recovery needs
 only :math:`r` constants, and the reduction can normalise the auxiliaries to 1 and forget
-them.  When an auxiliary is not a parameter, as with :math:`x_3`, it has to be integrated and the reduced
+them.  When an auxiliary is not a parameter, as with :math:`\xi_1`, it has to be integrated and the reduced
 system has to carry it.
 
 This is why the distinction is worth emphasising: it decides whether a
@@ -259,4 +259,120 @@ integrated.  There is a worked figure in :doc:`examples/mm_init_cond`.
     >>> graph = transl.symbol_graph()
     >>> sorted((str(data['symbol']), data['kind'])
     ...        for _, data in graph.nodes(data=True) if data['auxiliary'])
-    [('x_0', 'parameter'), ('x_1', 'parameter'), ('x_2', 'parameter'), ('x_3', 'dependent')]
+    [('mu_1', 'parameter'), ('mu_2', 'parameter'), ('mu_3', 'parameter'), ('xi_1', 'dependent')]
+
+
+.. _default-names:
+
+The names a reduction gives
+-----------------------------
+
+The names a reduction gives the symbols it makes follow the two questions of this page.
+Whether the scaling moves a column decides between an auxiliary and an invariant, and
+whether its monomial involves a variable decides between the two kinds of each:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 38 38
+
+   * -
+     - in the parameters alone
+     - involves a variable
+   * - invariant
+     - :math:`\kappa_1, \kappa_2, \ldots`
+     - :math:`\nu_1, \nu_2, \ldots`
+   * - auxiliary
+     - :math:`\mu_1, \mu_2, \ldots`
+     - :math:`\xi_1, \xi_2, \ldots`
+
+The clock is :math:`t` while it is the system's own, and :math:`\tau` when the reduction
+rescales it.  A reduced abbreviation takes its own name with ``_tilde`` added, so
+``Cdk`` becomes :math:`\widetilde{Cdk}`.
+
+**The names are the same under every reduction scheme.**  A column operation can move a
+system from one scheme to another, and a name that depended on the scheme would change
+for every symbol, whatever the operation did to it.  Here one operation takes a model
+of a harvested population from the parameter scheme to the general one:
+
+    >>> harvested = ODESystem.from_equations(['dx/dt = a - b*x - c*x**2'])
+    >>> operated = ODETranslator(harvested)
+    >>> operated.translate().named_symbols
+    {kappa_1: a*c/b**2, tau: b*t, nu_1: b*x/a}
+    >>> operated.multiplier_add_columns(operated.column_of('a*c/b**2'),
+    ...                                 operated.column_of('b*t'))
+    >>> operated.scheme()
+    ReductionScheme.GENERAL
+    >>> operated.translate().named_symbols
+    {tau: a*c*t/b, nu_1: b*t, nu_2: b*x/a}
+
+The operation changed what two columns are.  The parameter invariant became
+:math:`a c t / b`, a rescaled time, and the reduction takes it as its clock; :math:`b t`
+is no longer the clock but a variable of the reduced system.  Their names follow what
+they now are.  :math:`b x / a` is untouched and is still a :math:`\nu`, but it is now
+the second of them, so it is :math:`\nu_2`.
+
+**Greek, because every one of them is a quantity of the reduced system** and none is a
+quantity of the original.  The Latin letters belong to the model being reduced.  The
+letter :math:`x` in particular is left alone: `desr` names the initial value of a symbol
+:math:`x` as :math:`x_0`, so a reduction that called its own symbols :math:`x_i` would
+clash with every model written in :math:`x` that has an initial condition.
+
+How the names are counted
+******************************
+
+**Each kind is counted on its own, from 1**, as a paper counts and as
+:cite:`Hubert2013c` count :math:`z_1, z_2`.  An index of 0 is left to initial values:
+`desr` writes the value of :math:`x` at the start as :math:`x_0`, so a name a reduction
+makes never meets one.  ``new_indices_start_at`` chooses another first index.
+
+**An index is a count within a kind, not a column number.**  :math:`\nu_2` is the second
+invariant that involves a variable, wherever its column sits in the multiplier.  To find
+the column, which is what the ``multiplier_*`` operations take, ask for it:
+
+    >>> transl.column_of('nu_2')
+    6
+
+**A column is counted by the role it has in the default reduction** -- parameter
+auxiliaries normalised, the clock rescaled.  An option that keeps a column the default
+reduction drops keeps the name the default reduction gives it: the auxiliaries kept by
+``normalise_parameters=False`` are the :math:`\mu_i` the default reduction set to 1, and
+the column kept by ``rescale_clock=False`` is the :math:`\tau` it took as its clock.  The
+column taken as the clock uses up no number, and neither does an invariant that is one of
+the original symbols, which keeps that symbol's name.  So the numbers have no gaps: a
+reduced system with :math:`\nu_4` in it has :math:`\nu_1` to :math:`\nu_3` as well.
+
+One case takes a new name.  When the clock column is :math:`t` itself, the default
+reduction calls it :math:`t`, and an option that keeps it beside the clock cannot: it takes
+the next number of its kind.  ``dz/dt = c*z**3`` has such an auxiliary, and kept by
+``rescale_clock=False`` it is :math:`\xi_2`, after :math:`\xi_1 = z`.
+
+**A column operation can change the count.**  The count runs in column order, so an
+operation that changes what a column is renumbers the columns of its kind that come after
+it.  The harvested population above is such a case: :math:`b x / a` is untouched by the
+operation, and moves from :math:`\nu_1` to :math:`\nu_2` because :math:`b t` became a
+:math:`\nu` ahead of it.  An option does not do this, since it leaves the columns as they
+are; only an operation on the multiplier changes them.
+
+That is also what makes reducing a reduced system change nothing, as
+:ref:`idempotent` shows.  Rebuilt from its equations, a default reduction's symbols are
+each their own invariant or their own auxiliary, and a symbol's kind and its place among
+its kind give it the name it already has.
+
+**The parameter auxiliaries are the units.**  A default reduction normalises them, so they
+are not symbols of the reduced system, but they are what every value is measured in:
+
+    >>> for row in transl.unit_table()[:3]:
+    ...     print(row['symbol'], row['denotes'], row['role'])
+    mu_1 1/k_2_3 unit
+    mu_2 k_2_3/k_0_1 unit
+    mu_3 k_2_3/k_4_5 unit
+
+A naming scheme changes any of the names, with the keys ``parameters``, ``dependents``,
+``parameter_auxiliaries``, ``auxiliaries``, ``independent`` and ``definitions``; see
+:class:`~desr.ode_translation.ODETranslator`.  Two kinds counted from 1 under one pattern
+would both make its first name, so a pattern given to two of them is refused:
+
+    >>> ODETranslator(system, naming_scheme={'auxiliaries': 'kappa'})
+    Traceback (most recent call last):
+        ...
+    ValueError: The naming scheme gives the pattern 'kappa' to both 'parameters' and 'auxiliaries', so both would be numbered kappa_1, kappa_2, ...  Give each its own pattern.

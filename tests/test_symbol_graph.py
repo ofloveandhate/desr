@@ -230,31 +230,25 @@ class TestWhatTheNodesCarry(TestCase):
                 self.assertIn(data['kind'],
                               ('parameter', 'dependent', 'independent'))
 
-    def test_a_rescaled_clock_is_a_variable_not_the_clock(self):
-        # The general scheme keeps the system's own `t` and integrates against it, so an
-        # invariant that is a rescaled clock -- the enzyme chain's `k_2_3*t` -- is a
-        # variable with an equation, not the thing being integrated against.  Calling it
-        # independent would say the reduced system has two independent variables.  This is
-        # the role, which `symbol_kinds` gives; the *structural* classification says
-        # 'independent' here and is a different question.
+    def test_the_column_taken_as_the_clock_is_the_reduced_clock(self):
+        # The general scheme takes the enzyme chain's rescaled clock `k_2_3*t` as its
+        # clock, and the graph says what the reduced system says: that column is the
+        # independent variable, `tau`, and nothing else is (#100).
         system = ChemicalReactionNetwork.from_diagram(
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
         translator = ODETranslator(system)
         graph = symbol_graph(translator)
-
-        y_0 = graph.nodes[(REDUCED, sympy.Symbol('y_0'))]
-        self.assertEqual(y_0['monomial'], sympy.sympify('k_2_3*t'))
-        self.assertEqual(y_0['kind'], 'dependent')
-
-        # And the reduced system agrees that there is one clock.  It agrees more strongly
-        # than it used to: `y0` is not a second dependent any more, because the reduction
-        # identifies it *with* the clock -- so the reduced system's own clock is what `y0`
-        # denotes, the rescaled clock, exactly as the parameter scheme's `tau` is.  Which
-        # is why it is called `tau` here too: `t` would be a name for `k_2_3*t`.
         reduced = translator.translate()
+
+        clock = graph.nodes[(REDUCED, reduced.independent_variable)]
+        self.assertEqual(clock['monomial'], sympy.sympify('k_2_3*t'))
+        self.assertEqual(clock['kind'], 'independent')
+        independent = [data['symbol'] for (layer, _), data in graph.nodes.items()
+                       if layer == REDUCED and data['kind'] == 'independent']
+        self.assertEqual([reduced.independent_variable], independent)
+
         self.assertEqual(reduced.independent_variable, sympy.Symbol('tau'))
         self.assertNotIn(system.independent_variable, reduced.symbols)
-        self.assertNotIn(sympy.Symbol('y_0'), reduced.symbols)
         self.assertEqual(sympy.sympify('k_2_3*t'),
                          reduced.named_symbols[reduced.independent_variable])
 
@@ -283,7 +277,7 @@ class TestWhatTheNodesCarry(TestCase):
         # nothing, and kappa4 is c_0/s_0, so it is zero for every s_0.  One substitution
         # settles it; nothing had to be translated first.
         self.assertEqual(self.original('c_0')['value'], 0)
-        self.assertEqual(self.reduced('kappa_4')['value'], 0)
+        self.assertEqual(self.reduced('kappa_5')['value'], 0)
 
     def test_the_propagated_value_agrees_with_the_reduced_system(self):
         reduced_system = self.translator.translate()
@@ -293,7 +287,7 @@ class TestWhatTheNodesCarry(TestCase):
 
     def test_a_symbol_with_no_known_value_carries_none(self):
         self.assertNotIn('value', self.original('k_1'))
-        self.assertNotIn('value', self.reduced('kappa_0'))
+        self.assertNotIn('value', self.reduced('kappa_1'))
 
     def test_must_not_be_zero_is_the_forward_answer_on_the_original_layer(self):
         named = {symbol for (layer, symbol), data in self.graph.nodes(data=True)
@@ -387,10 +381,10 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
 
         normalised = sorted(str(data['symbol']) for _, data in graph.nodes(data=True)
                             if data['auxiliary'] and data['normalised'])
-        self.assertEqual(['x_0', 'x_1', 'x_2'], normalised)
+        self.assertEqual(['mu_1', 'mu_2', 'mu_3'], normalised)
         kept = sorted(str(data['symbol']) for _, data in graph.nodes(data=True)
                       if data['auxiliary'] and not data['normalised'])
-        self.assertEqual(['x_3'], kept)
+        self.assertEqual(['xi_1'], kept)
 
         # and on the original layer, the symbols that pays for
         self.assertEqual(
@@ -401,7 +395,7 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
     def test_a_normalised_auxiliary_is_never_given_the_value_one(self):
         # The reduction reaches that 1 by choosing a group element, which rescales the
         # original symbols.  So `x0 = 1` holds of the rescaled coordinates, not of the
-        # caller's, and writing it beside `x_0 = 1/(e_0*k_1)` would read as a constraint on
+        # caller's, and writing it beside `mu_1 = 1/(e_0*k_1)` would read as a constraint on
         # `e_0` and `k_1` -- which are the caller's to choose and are under no such
         # constraint.  True in both directions, so neither carries it.
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
@@ -452,11 +446,11 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
         translator = ODETranslator(system)
         graph = symbol_graph(translator, direction='reverse')
-        x1 = graph.nodes[(REDUCED, sympy.Symbol('x_1'))]
+        x1 = graph.nodes[(REDUCED, sympy.Symbol('mu_2'))]
         self.assertEqual(
             _node_label(x1, with_monomial=False, latex=False,
                         show_normalisation=False),
-            'x_1')
+            'mu_2')
 
     def test_the_general_scheme_keeps_them_so_they_are_not_normalised(self):
         # Hubert & Labahn 6.6: no parameters at all and a clock entangled with a dependent
@@ -511,9 +505,9 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
         translator = ODETranslator(system)
         graph = symbol_graph(translator)
-        x0 = graph.nodes[(REDUCED, sympy.Symbol('x_0'))]
+        x0 = graph.nodes[(REDUCED, sympy.Symbol('mu_1'))]
         self.assertEqual(_node_label(x0, with_monomial=True, latex=False),
-                         'x_0 = 1/(e_0*k_1) |-> 1')
+                         'mu_1 = 1/(e_0*k_1) |-> 1')
 
 
 class TestTheSchemeIsAFeatureOfTheMultiplier(TestCase):
@@ -541,21 +535,20 @@ class TestTheSchemeIsAFeatureOfTheMultiplier(TestCase):
     def test_the_graph_follows_the_multiplier_rather_than_what_was_translated(self):
         # Translate first, so anything that recorded a scheme would have recorded
         # `parameter`; then move a column and ask again.  The graph must have moved too.
+        # The names are the same under every scheme, so the monomials are what show it.
         self.translator.translate()
-        before = {str(symbol) for (layer, symbol) in symbol_graph(
-            self.translator).nodes if layer == REDUCED}
-        # `nu` is the parameter scheme's stem for a reduced dependent and `y` the general
-        # scheme's.  `kappa` would not tell them apart: a dimensionless parameter is
-        # `kappa` under every scheme.
-        self.assertIn('nu_0', before)
-        self.assertFalse(any(name.startswith('y') for name in before))
+
+        def reduced_monomials():
+            return {data['monomial'] for (layer, _), data in
+                    symbol_graph(self.translator).nodes(data=True) if layer == REDUCED}
+
+        before = reduced_monomials()
+        self.assertEqual(set(self.translator.forward_monomials()), before)
 
         self.move_the_clock_invariant()
-        after = {str(symbol) for (layer, symbol) in symbol_graph(
-            self.translator).nodes if layer == REDUCED}
-        self.assertNotIn('nu_0', after)
-        self.assertTrue(any(name.startswith('y') for name in after))
-        self.assertIn('kappa_0', after)
+        after = reduced_monomials()
+        self.assertEqual(set(self.translator.forward_monomials()), after)
+        self.assertNotEqual(before, after)
 
     def test_normalisation_follows_the_column_and_not_the_scheme(self):
         # It used to be read off the scheme -- all of them under the parameter scheme,
@@ -604,8 +597,8 @@ class TestAnAuxiliaryIsAParameterOrADependent(TestCase):
         graph = symbol_graph(translator)
         kinds = {str(data['symbol']): data['kind']
                  for _, data in graph.nodes(data=True) if data['auxiliary']}
-        self.assertEqual(kinds, {'x_0': 'parameter', 'x_1': 'parameter',
-                                 'x_2': 'parameter', 'x_3': 'dependent'})
+        self.assertEqual(kinds, {'mu_1': 'parameter', 'mu_2': 'parameter',
+                                 'mu_3': 'parameter', 'xi_1': 'dependent'})
 
     def test_the_kinds_agree_with_the_reduced_system(self):
         # The oracle.  `1/k_2_3` is called a parameter here because its derivative is
@@ -725,19 +718,19 @@ class TestDrawing(TestCase):
         # Every part of it is genuinely equal, so the chain is true as written and says
         # the whole zero-initial-condition story in one line.
         graph = symbol_graph(self.translator)
-        kappa4 = graph.nodes[(REDUCED, sympy.Symbol('kappa_4'))]
+        kappa4 = graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))]
         self.assertEqual(_node_label(kappa4, with_monomial=True, latex=False),
-                         'kappa_4 = nu_1(0) = c_0/s_0 = 0')
+                         'kappa_5 = nu_2(0) = c_0/s_0 = 0')
 
     def test_a_label_without_a_known_value_stops_at_the_expression(self):
         graph = symbol_graph(self.translator)
-        kappa0 = graph.nodes[(REDUCED, sympy.Symbol('kappa_0'))]
+        kappa0 = graph.nodes[(REDUCED, sympy.Symbol('kappa_1'))]
         self.assertEqual(_node_label(kappa0, with_monomial=True, latex=False),
-                         'kappa_0 = e_0/s_0')
+                         'kappa_1 = e_0/s_0')
 
     def test_latex_labels_are_mathtext(self):
         graph = symbol_graph(self.translator)
-        label = _node_label(graph.nodes[(REDUCED, sympy.Symbol('kappa_4'))],
+        label = _node_label(graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))],
                             with_monomial=True)
         self.assertTrue(label.startswith('$') and label.endswith('$'))
         self.assertIn(r'\kappa', label)
@@ -809,12 +802,12 @@ class TestTheGraphAsTheNarrativePageShowsIt(TestCase):
         edges = list(self.graph.out_edges((ORIGINAL, sympy.Symbol('c_0')),
                                           data='exponent'))
         self.assertEqual(edges, [((ORIGINAL, sympy.Symbol('c_0')),
-                                  (REDUCED, sympy.Symbol('kappa_4')), 1)])
+                                  (REDUCED, sympy.Symbol('kappa_5')), 1)])
         self.assertFalse(
-            self.graph.nodes[(REDUCED, sympy.Symbol('kappa_4'))]['auxiliary'])
+            self.graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))]['auxiliary'])
 
     def test_the_invariant_it_feeds_is_zero(self):
-        kappa4 = self.graph.nodes[(REDUCED, sympy.Symbol('kappa_4'))]
+        kappa4 = self.graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))]
         self.assertEqual(kappa4['monomial'], sympy.sympify('c_0/s_0'))
         self.assertEqual(kappa4['value'], 0)
 
@@ -823,18 +816,18 @@ class TestTheGraphAsTheNarrativePageShowsIt(TestCase):
                          tuple(sympy.symbols('s_0 e_0 k_1')))
         self.assertEqual(
             self.translator.reverse_symbols_that_must_not_be_zero(),
-            tuple(sympy.symbols('x_0 x_1 kappa_0')))
+            tuple(sympy.symbols('mu_1 mu_2 kappa_1')))
 
     def test_the_zero_returns_the_way_it_came(self):
         back = self.translator.symbol_graph(direction='reverse')
         self.assertEqual(back.nodes[(ORIGINAL, sympy.Symbol('c_0'))]['monomial'],
-                         sympy.sympify('kappa_4*x_1'))
+                         sympy.sympify('kappa_5*mu_2'))
 
     def test_two_auxiliaries_must_be_supplied_coming_back(self):
         back = self.translator.symbol_graph(direction='reverse')
         supplied = [data['symbol'] for _, data in back.nodes(data=True)
                     if data['must_be_supplied']]
-        self.assertEqual(sorted(map(str, supplied)), ['x_0', 'x_1'])
+        self.assertEqual(sorted(map(str, supplied)), ['mu_1', 'mu_2'])
 
 
 class TestTheTranslatorMethods(TestCase):

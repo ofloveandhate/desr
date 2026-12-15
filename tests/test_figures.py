@@ -18,6 +18,7 @@ from desr.figures.flowchart import (FONT_FLOOR, PAD_IN, _fitted,      # noqa: E4
                                     _overflow, _place, flowchart_panels)
 from desr.ode_system import ODESystem                                 # noqa: E402
 from desr.ode_translation import ODETranslator, ReductionScheme       # noqa: E402
+from desr.tex_tools import expr_to_tex                                # noqa: E402
 
 
 def decay_chain(length):
@@ -119,7 +120,7 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
         for row in units:
             stated = [words for words in written
                       if words.startswith('$\\left[{}\\right] = '.format(
-                          str(row['symbol']).replace('_', '_{', 1) + '}'))]
+                          expr_to_tex(row['symbol'])))]
             self.assertEqual(1, len(stated), row['symbol'])
         self.assertFalse([words for words in written if 'in units of' in words])
         self.assertFalse([words for words in written if words.startswith('unit of')])

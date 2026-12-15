@@ -38,9 +38,9 @@ parameters and no auxiliaries at all:
     ReductionScheme.PARAMETER
     >>> ODETranslator(mm).translate()
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
-    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
-    parameters: kappa_0, kappa_1
+    dnu_1/dtau = -kappa_1*nu_1 - kappa_2*nu_1 - nu_1*nu_2 + nu_2
+    dnu_2/dtau = kappa_2*nu_1 + nu_1*nu_2 - nu_2
+    parameters: kappa_1, kappa_2
 
 Four parameters became two.  The clock is called :math:`\tau` because it is not
 :math:`t`:
@@ -70,8 +70,8 @@ so the reduction keeps it rather than coining a symbol for it.  Hubert & Labahn 
     Matrix([[0]])
     >>> translator.translate()
     dt/dt = 1
-    dx_0/dt = x_0*(-y_0 - 1)
-    dy_0/dt = y_0*(1 + 1/t)
+    dxi_1/dt = xi_1*(-nu_1 - 1)
+    dnu_1/dt = nu_1*(1 + 1/t)
 
 The zero column corresponding to the independent variable is the criterion
 for this scheme to apply.
@@ -103,9 +103,9 @@ Hubert & Labahn 6.6 is a general reduction that keeps :math:`t`:
     ReductionScheme.GENERAL
     >>> ODETranslator(hl66).translate()
     dt/dt = 1
-    dx_0/dt = x_0*(2*y_0*y_1/3 - 1/3)/t
-    dy_0/dt = y_0*(y_0*y_1 - 1)/t
-    dy_1/dt = y_1*(y_1 + 1)/t
+    dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t
+    dnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t
+    dnu_2/dt = nu_2*(nu_2 + 1)/t
 
 Note the scheme is ``GENERAL``, not ``DEP_VAR``: the scaling *does* move :math:`t`
 here, since :math:`A`'s column for it is :math:`3`, not zero.
