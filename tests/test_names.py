@@ -74,6 +74,50 @@ class TestEveryNameReadsBack(TestCase):
         self.assertEqual({sympy.Symbol('x1'), sympy.Symbol('x_1')}, set(system.dependents))
 
 
+class TestDigitsAsSubscripts(TestCase):
+    '''
+    The opt-in pair: ``to_tex(digits_as_subscripts=True)`` typesets ``z1`` as sympy does,
+    :math:`z_1`, and ``from_tex(subscripts_as_digits=True)`` reads that back as ``z1``.
+    '''
+
+    #: Names whose digits are part of them, and names they must not disturb.
+    WRITTEN = ['dz1/dt = -k25*z1*z2 + alpha1*z2', 'dz2/dt = k_m1*z1 - totalCdc25*z2']
+
+    def test_a_name_is_typeset_as_sympy_typesets_it(self):
+        for name in ['z1', 'k25', 'alpha1', 'totalCdc25', 'x', 'k_m1']:
+            with self.subTest(name=name):
+                expected = sympy.latex(sympy.Symbol(name)).replace('_{m1}', '_{-1}')
+                self.assertEqual(expected, expr_to_tex(sympy.Symbol(name),
+                                                       digits_as_subscripts=True))
+
+    def test_the_default_is_unchanged(self):
+        self.assertEqual('\\mathrm{z1}', expr_to_tex(sympy.Symbol('z1')))
+
+    def test_the_pair_reads_a_system_back(self):
+        system = ODESystem(equations=self.WRITTEN)
+        tex = system.to_tex(digits_as_subscripts=True)
+        self.assertNotIn('mathrm', tex)
+        self.assertEqual(system, ODESystem.from_tex(tex, subscripts_as_digits=True))
+
+    def test_without_the_reading_option_the_subscripts_are_names(self):
+        system = ODESystem(equations=self.WRITTEN)
+        read = ODESystem.from_tex(system.to_tex(digits_as_subscripts=True))
+        self.assertIn(sympy.Symbol('z_1'), read.symbols)
+        self.assertNotIn(sympy.Symbol('z1'), read.symbols)
+
+    def test_only_a_subscript_of_digits_joins_the_name(self):
+        read = ODESystem.from_tex(r'\frac{dz_{1}}{dt} = -k_{-1} z_{1} + c_{a} \alpha_{2}',
+                                  subscripts_as_digits=True)
+        self.assertEqual({'t', 'z1', 'k_m1', 'c_a', 'alpha2'}, set(map(str, read.symbols)))
+
+    def test_x1_and_x_1_together_are_refused_rather_than_merged(self):
+        '''Both are typeset x_{1}, so the pair reads one symbol with two equations.'''
+        system = ODESystem({'x1': '-k*x_1', 'x_1': 'k*x1'})
+        tex = system.to_tex(digits_as_subscripts=True)
+        with self.assertRaisesRegex(ValueError, 'x1 is given two equations'):
+            ODESystem.from_tex(tex, subscripts_as_digits=True)
+
+
 class TestGeneratedNames(TestCase):
 
     def test_the_parameter_scheme_indexes_its_names(self):

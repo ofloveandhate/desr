@@ -24,6 +24,13 @@ replaces it.
     `x1` and `x_1` were both typeset `x_{1}`, and a system with both lost one
     of its equations when its TeX was read back.  See the page *Naming
     symbols*.  (#112)
+  - `to_tex(digits_as_subscripts=True)` typesets the digits that end the
+    first part of a name as a subscript, `z1` as `z_{1}`, and
+    `from_tex(subscripts_as_digits=True)` reads a subscript of digits alone
+    as part of the name, so a system written `z1`, `z2` reads back.  Both
+    are off by default.  `tex_to_sympy` and `tex_to_sympy_one_line` take
+    `subscripts_as_digits` too, and `expr_to_tex` takes
+    `digits_as_subscripts`.  (#115)
   - One symbol given two equations is refused, naming the symbol and both
     equations, however the system is given.  `equations=` and `tex=` kept the
     later equation without a message.
