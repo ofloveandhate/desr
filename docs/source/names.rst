@@ -74,6 +74,23 @@ Taking care over names
 typeset as the word z1.  The examples from Hubert & Labahn in this documentation are
 written ``z_1`` and ``z_2``, as the paper writes them.
 
+**Or ask for the digits as subscripts.**  A system written ``z1``, ``z2`` throughout is
+typeset with subscripts by ``to_tex(digits_as_subscripts=True)``, and that TeX reads back
+with ``from_tex(subscripts_as_digits=True)``, which joins a subscript of digits to the
+name:
+
+    >>> hl = ODESystem(equations=['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
+    >>> print(hl.to_tex(digits_as_subscripts=True))
+    \frac{dt}{dt} &= 1 \\
+    \frac{dz_{1}}{dt} &= z_{1} \left(z_{1} z_{2} + 1\right) \\
+    \frac{dz_{2}}{dt} &= z_{2} \left(- z_{1} z_{2} + \frac{1}{t}\right)
+    >>> ODESystem.from_tex(hl.to_tex(digits_as_subscripts=True), subscripts_as_digits=True) == hl
+    True
+
+Use the two together, and only for a system whose names do not also use subscripts of
+digits: with them ``x1`` and ``x_1`` are typeset alike, and the names a reduction makes,
+``nu_0``, read back as ``nu0``.
+
 **Look a symbol up by the name it has.**  A sympy symbol is the name it was made with,
 so to find a reduced symbol in a dict that `desr` returns, use its full name:
 

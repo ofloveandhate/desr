@@ -7,7 +7,7 @@ from desr.matrix_normal_forms import hnf_col, hnf_row, normal_hnf_col
 from desr.sympy_helper import (CONSISTENCY_TOLERANCE, expressions_to_variables,
                                unique_array_stable, monomial_to_powers,
                                sympify_expression, to_symbol)
-from desr.tex_tools import (TexParseError, expr_to_tex, var_to_tex, tex_to_sympy,
+from desr.tex_tools import (TexParseError, expr_to_tex, tex_to_sympy,
                             tex_to_sympy_one_line, variable_at_zero)
 
 
@@ -2841,8 +2841,15 @@ class ODESystem(object):
                           if parameter in self._parameter_values)))
         return '\n'.join(lines)
 
-    def to_tex(self):
+    def to_tex(self, digits_as_subscripts=False):
         '''
+        Args:
+            digits_as_subscripts (bool): Typeset the digits that end the first part of a
+                name as a subscript, so ``z1`` is :math:`z_1`.  Off by default: each name
+                is written so that :meth:`from_tex` reads it back, and ``z1`` is written
+                upright, ``\\mathrm{z1}``, so as not to look like ``z_1``.  The TeX this
+                option writes reads back with ``from_tex(subscripts_as_digits=True)``.
+
         Returns:
             str: TeX representation.
 
@@ -2882,37 +2889,50 @@ class ODESystem(object):
         C\\left(0\\right) &= C_{0} \\\\
         K_{m} &:= \\frac{k_{2} + k_{-1}}{k_{1}}
 
+        A system written ``z1``, ``z2``, typeset with subscripts and read back:
+
+        >>> hl = ODESystem(equations=['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
+        >>> print(hl.to_tex(digits_as_subscripts=True))
+        \\frac{dt}{dt} &= 1 \\\\
+        \\frac{dz_{1}}{dt} &= z_{1} \\left(z_{1} z_{2} + 1\\right) \\\\
+        \\frac{dz_{2}}{dt} &= z_{2} \\left(- z_{1} z_{2} + \\frac{1}{t}\\right)
+        >>> ODESystem.from_tex(hl.to_tex(digits_as_subscripts=True),
+        ...                    subscripts_as_digits=True) == hl
+        True
         '''
+        def tex(expr):
+            return expr_to_tex(expr, digits_as_subscripts=digits_as_subscripts)
+
         line_template = '\\frac{{d{}}}{{d{}}} &= {}'
         # `expr is not None` is the test for "this variable has an equation".  A parameter
         # is stored as None precisely because it has none, so skipping the None's drops the
         # parameters and keeps every real equation -- including a conserved variable's
         # `= 0`, which is an equation and must appear.  Testing `expr != 0` instead would
         # delete the conservation law along with the parameters.
-        lines = [line_template.format(var_to_tex(var), var_to_tex(self.independent_variable), expr_to_tex(expr))
+        lines = [line_template.format(tex(var), tex(self.independent_variable), tex(expr))
                  for var, expr in zip(self.symbols, self._derivatives) if expr is not None]
         # Here, by contrast, None only means that `self.initial_conditions` has no entry
         # for this variable.
         for v in self.dependents:
             init_cond = self.initial_conditions.get(v)
             if init_cond is not None:
-                lines.append('{}\\left(0\\right) &= {}'.format(var_to_tex(v), expr_to_tex(init_cond)))
+                lines.append('{}\\left(0\\right) &= {}'.format(tex(v), tex(init_cond)))
         for name, expression in self._definitions.items():
-            lines.append('{} &:= {}'.format(var_to_tex(name), expr_to_tex(expression)))
+            lines.append('{} &:= {}'.format(tex(name), tex(expression)))
         for eqn in self.constraints:
-            lines.append('{} &= {}'.format(expr_to_tex(eqn.lhs), expr_to_tex(eqn.rhs)))
+            lines.append('{} &= {}'.format(tex(eqn.lhs), tex(eqn.rhs)))
         # A known value is a stated fact about the system, like a constraint, so it is
         # written down.  Leaving it out was the one thing `from_tex` could not recover from
         # `to_tex`, and losing it silently is worse than a line a reader can delete.
         for parameter in self.parameters:
             if parameter in self._parameter_values:
                 lines.append('{} &= {}'.format(
-                    var_to_tex(parameter),
-                    expr_to_tex(self._parameter_values[parameter])))
+                    tex(parameter), tex(self._parameter_values[parameter])))
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name', indep_var=None):
+    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name', indep_var=None,
+                 subscripts_as_digits=False):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.
 
@@ -2941,6 +2961,9 @@ class ODESystem(object):
                 ``\\frac{dx}{ds}``, and then this is not needed.  A prime read as a
                 derivative does not say; it is in the variable the other lines or this
                 argument give, and in :code:`t` otherwise.
+            subscripts_as_digits (bool): Read a subscript of digits alone as part of the
+                name, so ``z_{1}`` is ``z1``: the reading of ``to_tex(digits_as_subscripts=True)``.
+                See :func:`desr.tex_tools.tex_to_sympy_one_line`.
 
         Returns:
             ODESystem: System of ODEs.
@@ -2997,7 +3020,8 @@ class ODESystem(object):
             is_definition = ':=' in line or '\\coloneqq' in line
             if is_definition:
                 line = line.replace('\\coloneqq', '=').replace(':=', '=')
-            eqn = tex_to_sympy_one_line(line, primes=primes)
+            eqn = tex_to_sympy_one_line(line, primes=primes,
+                                        subscripts_as_digits=subscripts_as_digits)
             if is_definition:
                 definitions.append((eqn.lhs, eqn.rhs))
             elif isinstance(eqn.lhs, sympy.core.function.AppliedUndef):

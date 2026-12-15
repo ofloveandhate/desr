@@ -84,7 +84,7 @@ def _accent_of(name):
 _DIGITS_SYMPY_SUBSCRIPTS = re.compile(r'\A[^\W\d_]+\d+(?=\Z|[_^])')
 
 
-def _name_tex(name):
+def _name_tex(name, digits_as_subscripts=False):
     '''
     TeX for a name, which reads back as that name.
 
@@ -92,8 +92,12 @@ def _name_tex(name):
     text mode, ``\\mathrm{x1}``: the digits are part of the name, where sympy would set them
     as a subscript and make ``x1`` look like ``x_1``.  Anything after the first part is
     typeset as usual.  Every other name is typeset by sympy.
+
+    With `digits_as_subscripts`, sympy typesets every name, so ``x1`` is ``x_{1}``.  It
+    reads back as ``x1`` only when read with ``subscripts_as_digits``; see
+    :func:`tex_to_sympy_one_line`.
     '''
-    head = _DIGITS_SYMPY_SUBSCRIPTS.match(name)
+    head = None if digits_as_subscripts else _DIGITS_SYMPY_SUBSCRIPTS.match(name)
     if head is None:
         return sympy.latex(sympy.Symbol(name))
     head = head.group(0)
@@ -101,7 +105,7 @@ def _name_tex(name):
     return '\\mathrm{{{}}}{}'.format(head, sympy.latex(sympy.Symbol('x' + name[len(head):]))[1:])
 
 
-def _symbol_tex(symbol):
+def _symbol_tex(symbol, digits_as_subscripts=False):
     '''
     TeX for a symbol.  A name ending in an accent suffix has the accent over the name, and
     any subscript after it, so ``k_25_tilde`` is :math:`\\tilde{k}_{25}` rather than an
@@ -110,20 +114,23 @@ def _symbol_tex(symbol):
     '''
     suffix = _accent_of(symbol.name)
     if suffix is None:
-        return _name_tex(symbol.name)
-    base = _name_tex(symbol.name[:-len(suffix)])
+        return _name_tex(symbol.name, digits_as_subscripts)
+    base = _name_tex(symbol.name[:-len(suffix)], digits_as_subscripts)
     head, underscore, subscript = base.partition('_')
     one_glyph = len(head) == 1 or re.fullmatch(r'\\[A-Za-z]+', head) is not None
     narrow, wide = _ACCENT_SUFFIXES[suffix]
     return '{}{{{}}}{}{}'.format(narrow if one_glyph else wide, head, underscore, subscript)
 
 
-def expr_to_tex(expr):
+def expr_to_tex(expr, digits_as_subscripts=False):
     """
     Given a sympy expression, write out the TeX.
 
     Args:
         expr (sympy.Expression): Expression to turn into TeX
+        digits_as_subscripts (bool): Typeset the digits that end the first part of a name
+            as a subscript, as sympy does, so ``x1`` is :math:`x_1`.  Off by default,
+            because ``x1`` then looks like ``x_1``; see :func:`_name_tex`.
     Returns:
         str
 
@@ -142,8 +149,14 @@ def expr_to_tex(expr):
 
     >>> print(expr_to_tex(sympy.sympify('x_1 + x1 + totalCdc25')))
     \\mathrm{totalCdc25} + \\mathrm{x1} + x_{1}
+
+    Asked for, the digits are a subscript, as sympy writes them:
+
+    >>> print(expr_to_tex(sympy.sympify('z1*z2 + k25'), digits_as_subscripts=True))
+    k_{25} + z_{1} z_{2}
     """
-    names = {symbol: _symbol_tex(symbol) for symbol in getattr(expr, 'free_symbols', ())
+    names = {symbol: _symbol_tex(symbol, digits_as_subscripts)
+             for symbol in getattr(expr, 'free_symbols', ())
              if isinstance(symbol, sympy.Symbol)}
     tex = sympy.latex(expr, symbol_names=names)
     # Substitute _{m...} for _{-...}
@@ -396,7 +409,13 @@ def _resolve_subscripts(tex):
     return tex
 
 
-def _normalise_tex(tex):
+#: A name followed by a subscript of digits and nothing else, once subscripts are flattened:
+#: ``z_1``, ``k_25``, ``\alpha_1``, and ``dz_1`` inside a derivative.  ``k_m1`` and
+#: ``x_1_a`` are not.
+_DIGIT_SUBSCRIPT = re.compile(r'(?<![\w\\])(\\?[A-Za-z]+)_(\d+)(?![\w])')
+
+
+def _normalise_tex(tex, subscripts_as_digits=False):
     r'''
     Turn the tex a paper is written in into the tex the parser can read.
 
@@ -411,7 +430,9 @@ def _normalise_tex(tex):
     3. ``\frac{d}{dt}X`` becomes ``\frac{dX}{dt}``, which needs step 1 to have turned a
        text-mode variable into a plain name;
     4. square brackets are resolved;
-    5. subscripts are flattened.
+    5. subscripts are flattened;
+    6. with `subscripts_as_digits`, a subscript of digits alone joins the name: ``z_{1}``
+       is ``z1``, as :func:`expr_to_tex` writes ``z1`` with ``digits_as_subscripts``.
 
     Everything after this point may safely discard backslashes, which is what the rest of
     the pipeline does.
@@ -425,10 +446,12 @@ def _normalise_tex(tex):
                                                                m.group(1)), tex)
     tex = _resolve_brackets(tex)
     tex = _resolve_subscripts(tex)
+    if subscripts_as_digits:
+        tex = _DIGIT_SUBSCRIPT.sub(r'\1\2', tex)
     return tex
 
 
-def tex_to_sympy(tex, primes='name'):
+def tex_to_sympy(tex, primes='name', subscripts_as_digits=False):
     """
     Given some possibly multi-line TeX, turn it into sympy expressions and equations.
     Each line is parsed seperately.
@@ -441,6 +464,7 @@ def tex_to_sympy(tex, primes='name'):
         primes (str): ``'name'`` (the default) reads a prime as part of the symbol's
             name; ``'derivative'`` reads one on the left of an equation as a derivative.
             See :func:`tex_to_sympy_one_line`.
+        subscripts_as_digits (bool): As :func:`tex_to_sympy_one_line`.
 
     Returns:
         list
@@ -463,11 +487,12 @@ def tex_to_sympy(tex, primes='name'):
     # Parse each line individually.  A paper's tex is one long string broken by `\\`, which
     # may or may not coincide with newlines.
     lines = re.split(r'\\\\|\n', tex)
-    return [tex_to_sympy_one_line(line, primes=primes)
+    return [tex_to_sympy_one_line(line, primes=primes,
+                                  subscripts_as_digits=subscripts_as_digits)
             for line in lines if line.strip()]
 
 
-def tex_to_sympy_one_line(tex, primes='name'):
+def tex_to_sympy_one_line(tex, primes='name', subscripts_as_digits=False):
     r"""
     Process just one line of tex.
 
@@ -483,6 +508,11 @@ def tex_to_sympy_one_line(tex, primes='name'):
             with respect to :data:`PRIME_INDEP_VAR`.  A prime anywhere else raises, because
             there is no way to represent it; so does a double prime, which is a second
             derivative and outside what this library describes.
+        subscripts_as_digits (bool): Read a subscript of digits alone as part of the name,
+            so ``z_{1}`` is the symbol ``z1``, which is how :func:`expr_to_tex` typesets
+            ``z1`` with ``digits_as_subscripts``.  Off by default, because ``z_{1}`` is
+            then never ``z_1``, and the names a reduction makes, ``nu_0``, read back as
+            ``nu0``.
 
     Returns:
         sympyfication of that line of code
@@ -494,11 +524,14 @@ def tex_to_sympy_one_line(tex, primes='name'):
     Derivative(totalCdc25, t)
     >>> tex_to_sympy_one_line(r"V_{25}'")
     V_25prime
+    >>> tex_to_sympy_one_line(r'\frac{dz_{1}}{dt} = z_{1} z_{2} - k_{-1} \alpha_{2}',
+    ...                       subscripts_as_digits=True)
+    Eq(Derivative(z1, t), -alpha2*k_m1 + z1*z2)
     """
     if primes not in ('name', 'derivative'):
         raise ValueError("primes must be 'name' or 'derivative', not {!r}".format(primes))
 
-    return _parse_normalised(_normalise_tex(tex), primes)
+    return _parse_normalised(_normalise_tex(tex, subscripts_as_digits), primes)
 
 
 def _parse_normalised(tex, primes):
