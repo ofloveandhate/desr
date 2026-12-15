@@ -82,7 +82,8 @@ class TestDigitsAsSubscripts(TestCase):
     '''
 
     #: Names whose digits are part of them, and names they must not disturb.
-    WRITTEN = ['dz1/dt = -k25*z1*z2 + alpha1*z2', 'dz2/dt = k_m1*z1 - totalCdc25*z2']
+    WRITTEN = ['dz1/dt = -k25*z1*z2 + alpha1*z2',
+               'dz2/dt = k_m1*z1 - totalCdc25*z2 + c1_tilde*k1_2']
 
     def test_a_name_is_typeset_as_sympy_typesets_it(self):
         for name in ['z1', 'k25', 'alpha1', 'totalCdc25', 'x', 'k_m1']:

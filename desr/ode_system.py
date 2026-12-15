@@ -7,8 +7,8 @@ from desr.matrix_normal_forms import hnf_col, hnf_row, normal_hnf_col
 from desr.sympy_helper import (CONSISTENCY_TOLERANCE, expressions_to_variables,
                                unique_array_stable, monomial_to_powers,
                                sympify_expression, to_symbol)
-from desr.tex_tools import (TexParseError, expr_to_tex, tex_to_sympy,
-                            tex_to_sympy_one_line, variable_at_zero)
+from desr.tex_tools import (TexParseError, expr_to_tex, tex_to_sympy, _read_tex_line,
+                            variable_at_zero)
 
 
 #: A derivative line of plain equations, ``d<name>/d<name> = rate``, with the two names
@@ -3020,8 +3020,13 @@ class ODESystem(object):
             is_definition = ':=' in line or '\\coloneqq' in line
             if is_definition:
                 line = line.replace('\\coloneqq', '=').replace(':=', '=')
-            eqn = tex_to_sympy_one_line(line, primes=primes,
-                                        subscripts_as_digits=subscripts_as_digits)
+            eqn, names_clock = _read_tex_line(line, primes=primes,
+                                              subscripts_as_digits=subscripts_as_digits)
+            if not isinstance(eqn, sympy.Eq):
+                raise TexParseError(
+                    '{!r} is not an equation.  Each line of the tex is an equation, a '
+                    'definition with :=, an initial condition or a value; a line that '
+                    'continues the one before it is not read.'.format(line.strip()))
             if is_definition:
                 definitions.append((eqn.lhs, eqn.rhs))
             elif isinstance(eqn.lhs, sympy.core.function.AppliedUndef):
@@ -3042,9 +3047,7 @@ class ODESystem(object):
 
                 # A dot, or a prime read as a derivative, does not name the variable it is
                 # in; every other derivative does.
-                left = line.split('=')[0]
-                primed = '\\dot' in left or (primes == 'derivative' and "'" in left)
-                if not primed:
+                if names_clock:
                     written_in.setdefault(eqn.lhs.variables[0], line.replace('&', '').strip())
 
         # Every derivative is written in the one independent variable.

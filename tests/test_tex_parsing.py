@@ -1141,6 +1141,7 @@ class TestEveryNameReadsBack(TestCase):
     '''
 
     NAMES = ['xdot', 'xhat', 'xvec', 'xbold', 'xabs', 'xprime', 'V_25prime', 'Alpha', 'lamda',
+             'x_prime', 'x_1_prime',
              'x_1_2', 'k_0_1', 'k_max', 'V_mem', 'x_alpha', 'alpha_1', 'lambda', 'Lambda',
              'x_tilde', 'Cdk_tilde', 'k_25_tilde', 'alpha_hat', 'x1', 'totalCdc25']
 
@@ -1177,3 +1178,140 @@ class TestEveryNameReadsBack(TestCase):
         for tex in ("x'", r'x^{\prime}', r'x^\prime'):
             with self.subTest(tex=tex):
                 self.assertEqual(primed, tex_to_sympy_one_line(tex))
+
+
+class TestTexWrittenByHand(TestCase):
+    '''What a paper writes, read as TeX means it; not only what desr writes.'''
+
+    def test_accents_and_subscripts(self):
+        k_25_tilde, x = sympy.symbols('k_25_tilde x')
+        self.assertEqual(-k_25_tilde * x, tex_to_sympy_one_line(r'-\tilde{k}_{25} x'))
+        self.assertEqual(-k_25_tilde * x, tex_to_sympy_one_line(r'-\tilde{k_{25}} x'))
+
+    def test_a_comma_separates_subscripts(self):
+        self.assertEqual(sympy.Symbol('k_0_1'), tex_to_sympy_one_line(r'k_{0, 1}'))
+
+    def test_a_dot_over_a_greek_letter(self):
+        alpha = sympy.Symbol('alpha')
+        self.assertEqual(ODESystem({alpha: -alpha}),
+                         ODESystem.from_tex(r'\dot{\alpha} = -\alpha'))
+
+    def test_a_d_is_a_differential_only_before_a_letter(self):
+        d_1, dt = sympy.symbols('d_1 dt')
+        self.assertEqual(sympy.Eq(d_1 / dt, 1), tex_to_sympy_one_line(r'\frac{d_1}{dt} = 1'))
+
+    def test_a_letter_that_is_not_ascii_is_refused(self):
+        for tex in ('y = α x', 'y = x²'):
+            with self.subTest(tex=tex):
+                with self.assertRaisesRegex(TexParseError, 'cannot be read'):
+                    tex_to_sympy_one_line(tex)
+
+    def test_an_accent_or_dot_over_nothing_is_refused(self):
+        for tex in (r'y = \dot', r'y = \tilde', r'y = \tilde{}'):
+            with self.subTest(tex=tex):
+                with self.assertRaisesRegex(TexParseError, 'is not over one name'):
+                    tex_to_sympy_one_line(tex)
+
+
+class TestPrimesThatAreNotADerivative(TestCase):
+    '''Under ``primes='derivative'`` a prime is a derivative only on a bare left-hand side;
+    anywhere else it is refused, never dropped.'''
+
+    def test_a_prime_anywhere_else_is_refused(self):
+        for tex in (r"x'(0) = 1", r"x^{\prime}(0) = 1", r"\frac{dx'}{dt} = 1",
+                    r"\frac{dx}{dt^{\prime}} = 1", r"\dot{x'} = 1", r"x' + y = 1"):
+            with self.subTest(tex=tex):
+                with self.assertRaisesRegex(TexParseError, "primes='derivative'"):
+                    tex_to_sympy_one_line(tex, primes='derivative')
+
+    def test_on_the_right_it_says_so(self):
+        with self.assertRaisesRegex(TexParseError, 'prime on the right'):
+            tex_to_sympy_one_line(r"x' = -k y'", primes='derivative')
+
+    def test_the_bare_left_hand_side_is_the_derivative(self):
+        x, k, t = sympy.symbols('x k t')
+        self.assertEqual(sympy.Eq(sympy.Derivative(x, t), -k * x),
+                         tex_to_sympy_one_line(r"x' = -k x", primes='derivative'))
+
+
+class TestVexingParses(TestCase):
+    '''What TeX shows two ways, or other than it reads, is refused.'''
+
+    def test_two_numbers_side_by_side(self):
+        with self.assertRaisesRegex(TexParseError, 'two numbers side by side'):
+            tex_to_sympy_one_line('y = 2 3 x')
+
+    def test_a_number_with_two_points(self):
+        with self.assertRaisesRegex(TexParseError, r'1\.2\.3 is not a number'):
+            tex_to_sympy_one_line('y = 1.2.3')
+
+    def test_a_product_directly_after_a_division(self):
+        for tex in ('y = a/b c', 'y = 1/2x', 'y = a/b (c + d)'):
+            with self.subTest(tex=tex):
+                with self.assertRaisesRegex(TexParseError, 'directly after a division'):
+                    tex_to_sympy_one_line(tex)
+
+    def test_an_explicit_product_after_a_division_is_left_to_right(self):
+        a, b, c = sympy.symbols('a b c')
+        self.assertEqual(a * c / b, tex_to_sympy_one_line('a/b * c'))
+        self.assertEqual(a * c / b, tex_to_sympy_one_line(r'\frac{a}{b} c'))
+
+
+class TestANameFromBracketsOrTextStandsApart(TestCase):
+    '''``k[ATP]`` is shown as k times [ATP], and is read so; likewise text mode.'''
+
+    def test_a_concentration_beside_a_name_is_a_product(self):
+        k, k_1, alpha, atp, adp = sympy.symbols('k k_1 alpha ATP ADP')
+        for tex, expected in ((r'k[ATP]', k * atp), (r'k_1[ATP]', k_1 * atp),
+                              (r'[ATP][ADP]', atp * adp), (r'k\textrm{ATP}', k * atp),
+                              (r'\alpha\textrm{ATP}', alpha * atp)):
+            with self.subTest(tex=tex):
+                self.assertEqual(expected, tex_to_sympy_one_line(tex))
+
+    def test_what_follows_a_name_still_attaches_to_it(self):
+        for tex, name in ((r'\mathrm{x1}_{a}', 'x1_a'), (r"\textrm{V}'", 'Vprime'),
+                          (r'[ATP]_{0}', 'ATP_0')):
+            with self.subTest(tex=tex):
+                self.assertEqual(sympy.Symbol(name), tex_to_sympy_one_line(tex))
+
+
+class TestABackslashLostToAPythonString(TestCase):
+    '''In a string that was not written raw, ``'\\tau'`` is a tab and ``au``; it is refused.'''
+
+    def test_an_escape_that_ate_a_command_is_refused(self):
+        for tex, command in (('y = -\tau x', 'tau'), ('y = -\beta x', 'beta'),
+                             ('y = a \times b', 'times'), ('y = -\alpha x', 'alpha'),
+                             ('y = \rho x', 'rho'), ('y = \varepsilon x', 'varepsilon')):
+            with self.subTest(command=command):
+                with self.assertRaisesRegex(TexParseError, r'backslash of \\{}'.format(command)):
+                    tex_to_sympy_one_line(tex)
+
+    def test_a_tab_or_a_line_ending_is_still_space(self):
+        a, b, k, x = sympy.symbols('a b k x')
+        self.assertEqual(a * b, tex_to_sympy_one_line('a\tb'))
+        self.assertEqual(sympy.Eq(sympy.Symbol('y'), k * x), tex_to_sympy_one_line('y = k x\r'))
+
+
+class TestDelimitersPairUp(TestCase):
+    '''A parenthesis, brace or square bracket without its partner is refused.'''
+
+    def test_each_unpaired_delimiter_is_refused(self):
+        cases = {'y = (x + 1': r'\( is not closed', 'y = x + 1)': r"'\)' is left over",
+                 'y = {x + 1': r'\{ is not closed', 'y = x + 1}': r"'\}' is left over",
+                 'y = [x + 1': r'\[ is not closed', 'y = x + 1]': r'\] closes nothing',
+                 r'y = \left( x \right]': r'\] closes nothing',
+                 r'y = \frac{a}{b': 'A brace is not closed',
+                 r'y = x^{2': 'A brace is not closed'}
+        for tex, message in cases.items():
+            with self.subTest(tex=tex):
+                with self.assertRaisesRegex(TexParseError, message):
+                    tex_to_sympy_one_line(tex)
+
+
+class TestEveryLineOfASystemIsAnEquation(TestCase):
+
+    def test_a_line_that_is_not_is_refused(self):
+        for line in (r'x + k', r'x(0)', r'\dot{x}'):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(TexParseError, 'is not an equation'):
+                    ODESystem.from_tex(r'\frac{dx}{dt} = -k x \\ ' + line)
