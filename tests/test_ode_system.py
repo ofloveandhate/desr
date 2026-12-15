@@ -585,17 +585,19 @@ class TestSubsCallShapes(TestCase):
         with self.assertRaises(ValueError):
             self.system.subs([('c_0', 'a', 'b')])
 
-    def test_lamda_is_the_spelling_that_parses(self):
+    def test_lambda_is_a_name_and_is_typeset_as_the_letter(self):
         '''
-        `lambda` is a reserved word, so sympy cannot parse it and uses `lamda`, which desr
-        follows.  Worth pinning: `lam` also parses, but renders as literal `lam` in TeX.
+        `lambda` is a Python keyword, which desr reads as a name like any other (#110), and
+        it is typeset as the Greek letter.  `lamda`, sympy's spelling of the letter, is a
+        name of its own, typeset as it is spelled so that it reads back as itself.
         '''
         from desr.tex_tools import expr_to_tex
-        substituted = self.system.subs({'c_0': 'lamda'})
-        self.assertIn(sympy.Symbol('lamda'), substituted.parameters)
-        self.assertIn(r'\lambda', expr_to_tex(substituted.derivative_dict[sympy.Symbol('x')]))
-        with self.assertRaises(Exception):
-            self.system.subs({'c_0': 'lambda'})
+        x = sympy.Symbol('x')
+        substituted = self.system.subs({'c_0': 'lambda'})
+        self.assertIn(sympy.Symbol('lambda'), substituted.parameters)
+        self.assertIn(r'\lambda', expr_to_tex(substituted.derivative_dict[x]))
+        spelled = self.system.subs({'c_0': 'lamda'})
+        self.assertNotIn(r'\lambda', expr_to_tex(spelled.derivative_dict[x]))
 
 
 class TestConstraintCallShapes(TestCase):
@@ -1344,7 +1346,7 @@ class TestScalingSymmetries(TestCase):
         # changing the unit of time does and what [t] names that direction after.
         system = ODESystem.from_equations(self.MICHAELIS_MENTEN)
         time, concentration = system.scaling_symmetries()
-        first, second = sympy.Symbol('lamda_1'), sympy.Symbol('lamda_2')
+        first, second = sympy.Symbol('lambda_1'), sympy.Symbol('lambda_2')
         self.assertEqual(first * sympy.Symbol('t'), time[sympy.Symbol('t')])
         self.assertEqual(sympy.Symbol('k_2') / first, time[sympy.Symbol('k_2')])
         self.assertEqual(second * sympy.Symbol('s'),
@@ -1366,7 +1368,7 @@ class TestScalingSymmetries(TestCase):
             ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         symmetry, = system.scaling_symmetries()
-        self.assertEqual(sympy.Symbol('z_1') / sympy.Symbol('lamda'),
+        self.assertEqual(sympy.Symbol('z_1') / sympy.Symbol('lambda'),
                          symmetry[sympy.Symbol('z_1')])
 
     def test_the_factor_can_be_renamed(self):
@@ -1959,7 +1961,7 @@ class TestDimensionMatrix(TestCase):
                                      'column {} is not {}'.format(column, symbol))
 
     def test_it_is_the_scaling_matrix_up_to_row_signs(self):
-        # Negating a row replaces lamda by 1/lamda, so this is the same scaling read
+        # Negating a row replaces lambda by 1/lambda, so this is the same scaling read
         # the other way up -- not a different matrix.
         for label, system in self.systems():
             with self.subTest(system=label):

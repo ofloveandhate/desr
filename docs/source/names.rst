@@ -16,14 +16,21 @@ How a name is typeset
 :meth:`~desr.ode_system.ODESystem.from_tex` reads it back as the same name.
 
 - An underscore begins a subscript: ``x_1`` is :math:`x_1`, and ``k_25`` is
-  :math:`k_{25}`.  An ``m`` that begins a subscript is written as a minus sign, so
-  ``k_m1`` is :math:`k_{-1}`.
+  :math:`k_{25}`.  Several underscores are several subscripts, separated by commas:
+  ``k_0_1`` is :math:`k_{0,1}`, as a chemical reaction network names its rate constants.
+  An ``m`` before the digits of a subscript is a minus sign, so ``k_m1`` is
+  :math:`k_{-1}`; ``k_max`` is :math:`k_{max}`.
 - Digits written without an underscore are part of the name.  A name whose first part --
   everything before an underscore -- ends in digits, such as ``x1``, ``totalCdc25`` or
   ``CO2``, is written upright, as a word, so that it is not mistaken for a symbol with a
   subscript.  Digits inside a name, as in ``Cdc25P``, are typeset as written.
-- The name of a Greek letter is that letter: ``alpha`` is :math:`\alpha`.  ``alpha1``
-  is a name with digits, and is written as the word alpha1.
+- The name of a Greek letter is that letter: ``alpha`` is :math:`\alpha`, in a subscript
+  too, ``x_alpha`` is :math:`x_\alpha`.  ``alpha1`` is a name with digits, and is written
+  as the word alpha1.
+- A name ending in ``_tilde``, ``_hat`` or ``_bar`` has that accent, and a name ending in
+  ``prime`` has a prime: ``V_25prime`` is :math:`V_{25}'`.  Any other name is written as
+  it is spelled, so ``xdot`` is the word xdot and not :math:`\dot{x}`, which would be a
+  derivative.
 
 A system with both ``x1`` and ``x_1`` has two dependent variables, and its TeX keeps them
 apart:
@@ -121,13 +128,6 @@ rather than replacing the first:
         ...
     ValueError: x is given two equations, dx/dt = -x and dx/dt = -2*x.
 
-**Some names do not read back from TeX.**  These are typeset, but
-:meth:`~desr.ode_system.ODESystem.from_tex` does not read them back as the same names:
-
-- names that sympy typesets with a decoration, such as ``xdot``, ``xhat`` and ``xprime``;
-- names with more than one underscore, such as ``k_0_1``, which is how a chemical
-  reaction network names its rate constants;
-- names that are also sympy's own, such as ``Lambda``;
-- a Greek letter in a subscript, such as ``x_alpha``;
-- the initial condition of a symbol named for a Greek letter, such as ``alpha(0)``, and so
-  the initial conditions of a reduced system, ``nu_0(0)``.
+**Keep a name to letters, digits and single underscores.**  A name with any other
+character, or with two underscores together, such as ``x__2``, is typeset by sympy, and
+:meth:`~desr.ode_system.ODESystem.from_tex` does not read it back as the same name.

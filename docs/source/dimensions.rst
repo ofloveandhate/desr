@@ -68,10 +68,8 @@ usually what you want to see:
 
     >>> for action in system.scaling_symmetries():
     ...     print(action)
-    {k_1: k_1/lamda_1, k_2: k_2/lamda_1, k_m1: k_m1/lamda_1, t: lamda_1*t}
-    {e_0: e_0*lamda_2, k_1: k_1/lamda_2, c: c*lamda_2, s: lamda_2*s}
-
-``lamda`` is sympy's spelling of the Greek letter (because ``lambda`` is a keyword in Python).
+    {k_1: k_1/lambda_1, k_2: k_2/lambda_1, k_m1: k_m1/lambda_1, t: lambda_1*t}
+    {e_0: e_0*lambda_2, k_1: k_1/lambda_2, c: c*lambda_2, s: lambda_2*s}
 
 
 Specifying physical dimensions yourself

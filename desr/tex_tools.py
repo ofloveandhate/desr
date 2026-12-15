@@ -24,7 +24,6 @@ lines of a system, which is the part that matters most.
 import re
 import sympy
 
-from desr.sympy_helper import sympify_expression, to_symbol
 
 VAR_RE = r'[A-Za-z*][\d_]*'
 
@@ -77,32 +76,61 @@ def _accent_of(name):
     return None
 
 
-#: The first part of a name -- up to its first ``_`` or ``^`` -- when it is letters followed
-#: by digits.  sympy sets those digits as a subscript
-#: (:func:`sympy.printing.conventions.split_super_sub`), so it would typeset ``x1`` as
-#: :math:`x_{1}`, the same as ``x_1``.
-_DIGITS_SYMPY_SUBSCRIPTS = re.compile(r'\A[^\W\d_]+\d+(?=\Z|[_^])')
+#: The first part of a name -- before its first ``_`` -- when it is letters followed by
+#: digits, as the letters and the digits.
+_HEAD_WITH_DIGITS = re.compile(r'([^\W\d_]+)(\d+)')
+
+
+def _letter_tex(text):
+    '''A name's part as TeX: the command for a letter TeX has one for, else as written.'''
+    return '\\' + text if text in TEX_LETTERS else text
+
+
+def _subscript_tex(text):
+    '''One subscript as TeX: ``m`` before digits is a minus, ``m1`` is ``-1``.'''
+    return re.sub(r'\Am(?=\d+\Z)', '-', _letter_tex(text))
 
 
 def _name_tex(name, digits_as_subscripts=False):
     '''
-    TeX for a name, which reads back as that name.
+    TeX for a name, which :func:`tex_to_sympy_one_line` reads back as that name.
 
-    A name whose first part ends in digits, such as ``x1`` or ``totalCdc25``, is written in
-    text mode, ``\\mathrm{x1}``: the digits are part of the name, where sympy would set them
-    as a subscript and make ``x1`` look like ``x_1``.  Anything after the first part is
-    typeset as usual.  Every other name is typeset by sympy.
+    desr writes a name itself rather than through sympy's printer, which styles some names:
+    it would set ``xdot`` as :math:`\\dot{x}` and ``Alpha`` as :math:`\\mathrm{A}`.
 
-    With `digits_as_subscripts`, sympy typesets every name, so ``x1`` is ``x_{1}``.  It
-    reads back as ``x1`` only when read with ``subscripts_as_digits``; see
-    :func:`tex_to_sympy_one_line`.
+    - The part before the first underscore is the name; a Greek or other letter TeX has a
+      command for is that command (:data:`TEX_LETTERS`).
+    - A name whose first part ends in digits, such as ``x1`` or ``totalCdc25``, is written
+      in text mode, ``\\mathrm{x1}``: the digits are part of the name, and as a subscript
+      ``x1`` would look like ``x_1``.
+    - Each part after an underscore is a subscript, and several are separated by commas:
+      ``k_0_1`` is :math:`k_{0,1}`.  ``m`` before digits is a minus: ``k_m1`` is
+      :math:`k_{-1}`.
+    - A name ending in ``prime`` ends in a prime: ``V_25prime`` is :math:`V_{25}'`.
+
+    With `digits_as_subscripts`, the digits that end the first part are the first
+    subscript, ``x1`` is ``x_{1}``, which reads back as ``x1`` only with
+    ``subscripts_as_digits``.
     '''
-    head = None if digits_as_subscripts else _DIGITS_SYMPY_SUBSCRIPTS.match(name)
-    if head is None:
-        return sympy.latex(sympy.Symbol(name))
-    head = head.group(0)
-    # sympy typesets whatever follows the head, on a one-letter stand-in for it.
-    return '\\mathrm{{{}}}{}'.format(head, sympy.latex(sympy.Symbol('x' + name[len(head):]))[1:])
+    primes = 0
+    while name.endswith('prime') and len(name) > len('prime'):
+        name, primes = name[:-len('prime')], primes + 1
+    head, *subscripts = name.split('_')
+    if not head or '' in subscripts or not re.fullmatch(r'[A-Za-z0-9_]+', name):
+        # A shape no name desr reads has, such as z_{3} or x__2: leave it to sympy.
+        return sympy.latex(sympy.Symbol(name)) + "'" * primes
+
+    with_digits = _HEAD_WITH_DIGITS.fullmatch(head)
+    if with_digits and digits_as_subscripts:
+        head_tex = _letter_tex(with_digits.group(1))
+        subscripts = [with_digits.group(2)] + subscripts
+    elif with_digits:
+        head_tex = '\\mathrm{{{}}}'.format(head)
+    else:
+        head_tex = _letter_tex(head)
+    if subscripts:
+        head_tex += '_{{{}}}'.format(','.join(map(_subscript_tex, subscripts)))
+    return head_tex + "'" * primes
 
 
 def _symbol_tex(symbol, digits_as_subscripts=False):
@@ -154,14 +182,17 @@ def expr_to_tex(expr, digits_as_subscripts=False):
 
     >>> print(expr_to_tex(sympy.sympify('z1*z2 + k25'), digits_as_subscripts=True))
     k_{25} + z_{1} z_{2}
+
+    desr writes the names, not sympy's printer, so a name that sympy would decorate is
+    written as it is, several subscripts are separated by commas, and a prime is a prime:
+
+    >>> print(expr_to_tex(sympy.sympify('xdot + Alpha + k_0_1 + k_max + V_25prime')))
+    Alpha + V_{25}' + k_{0,1} + k_{max} + xdot
     """
     names = {symbol: _symbol_tex(symbol, digits_as_subscripts)
              for symbol in getattr(expr, 'free_symbols', ())
              if isinstance(symbol, sympy.Symbol)}
-    tex = sympy.latex(expr, symbol_names=names)
-    # Substitute _{m...} for _{-...}
-    tex = re.sub(r'\_\{?m([^\}]+)\}?', r'_{-\1}', tex)
-    return tex
+    return sympy.latex(expr, symbol_names=names)
 
 def display_tex(tex):
     """
@@ -284,8 +315,6 @@ _LEIBNIZ = re.compile(r'\\frac\s*\{\s*d\s*\}\s*\{\s*d\s*([A-Za-z][A-Za-z0-9_]*)\
 
 _BRACKETED = re.compile(r'\[([^\[\]]*)\]')
 
-_SUBSCRIPT = re.compile(r'_\{([^{}]*)\}')
-
 #: Anything that makes bracket contents mathematics rather than a name.
 _NOT_A_NAME = re.compile(r'[-+*/^()\\]')
 
@@ -392,32 +421,9 @@ def _resolve_brackets(tex):
     return tex
 
 
-def _resolve_subscripts(tex):
-    '''
-    Flatten ``_{...}`` to ``_...``, mapping a minus to an ``m`` on the way.
-
-    The minus has to be dealt with here rather than afterwards: ``k_{-1}`` is the symbol
-    ``k_m1``, and flattening first would give ``k_-1``, which is not a name at all.
-    '''
-    def replace(match):
-        return '_' + re.sub(r'\s+', '', match.group(1)).replace('-', 'm')
-
-    previous = None
-    while previous != tex:
-        previous = tex
-        tex = _SUBSCRIPT.sub(replace, tex)
-    return tex
-
-
-#: A name followed by a subscript of digits and nothing else, once subscripts are flattened:
-#: ``z_1``, ``k_25``, ``\alpha_1``, and ``dz_1`` inside a derivative.  ``k_m1`` and
-#: ``x_1_a`` are not.
-_DIGIT_SUBSCRIPT = re.compile(r'(?<![\w\\])(\\?[A-Za-z]+)_(\d+)(?![\w])')
-
-
-def _normalise_tex(tex, subscripts_as_digits=False):
+def _normalise_tex(tex):
     r'''
-    Turn the tex a paper is written in into the tex the parser can read.
+    Turn the tex a paper is written in into the tex the lexer reads.
 
     The order matters, and each step depends on the ones before it:
 
@@ -429,14 +435,13 @@ def _normalise_tex(tex, subscripts_as_digits=False):
        another size;
     3. ``\frac{d}{dt}X`` becomes ``\frac{dX}{dt}``, which needs step 1 to have turned a
        text-mode variable into a plain name;
-    4. square brackets are resolved;
-    5. subscripts are flattened;
-    6. with `subscripts_as_digits`, a subscript of digits alone joins the name: ``z_{1}``
-       is ``z1``, as :func:`expr_to_tex` writes ``z1`` with ``digits_as_subscripts``.
+    4. square brackets are resolved.
 
-    Everything after this point may safely discard backslashes, which is what the rest of
-    the pipeline does.
+    A form feed is what ``'\f'`` becomes in a string that was not written raw, so it is
+    read as the ``\f`` of ``\frac`` first.  Everything else -- names with their subscripts,
+    accents and primes, commands, groups and fractions -- is the lexer's.
     '''
+    tex = tex.replace('\f', '\\f')
     tex = _resolve_text_mode(tex)
     tex = re.sub(r'\\(?:left|right)\s*', '', tex)
     # \dfrac, \tfrac and \cfrac set the same fraction as \frac at another size.  Before
@@ -445,9 +450,6 @@ def _normalise_tex(tex, subscripts_as_digits=False):
     tex = _LEIBNIZ.sub(lambda m: r'\frac{{d{}}}{{d{}}}'.format(m.group(2) or m.group(3),
                                                                m.group(1)), tex)
     tex = _resolve_brackets(tex)
-    tex = _resolve_subscripts(tex)
-    if subscripts_as_digits:
-        tex = _DIGIT_SUBSCRIPT.sub(r'\1\2', tex)
     return tex
 
 
@@ -531,71 +533,483 @@ def tex_to_sympy_one_line(tex, primes='name', subscripts_as_digits=False):
     if primes not in ('name', 'derivative'):
         raise ValueError("primes must be 'name' or 'derivative', not {!r}".format(primes))
 
-    return _parse_normalised(_normalise_tex(tex, subscripts_as_digits), primes)
+    return _parse_normalised(_normalise_tex(tex), primes, subscripts_as_digits)
 
 
-def _parse_normalised(tex, primes):
+#: The commands that are letters.  Each is read as the name it spells, ``\alpha`` as
+#: ``alpha``, and a name that is one of these is written as the command.  Greek letters by
+#: their TeX names, the variant forms, the capitals TeX has, and a few other letters.
+TEX_LETTERS = frozenset('''
+    alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma
+    tau upsilon phi chi psi omega
+    varepsilon vartheta varkappa varpi varrho varsigma varphi
+    Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega
+    ell hbar aleph beth gimel imath jmath wp
+'''.split())
+
+#: Each accent command, narrow and wide, and the name suffix it stands for: the reading of
+#: :data:`_ACCENT_SUFFIXES`.
+_ACCENTS = {command.lstrip('\\'): suffix
+            for suffix, commands in _ACCENT_SUFFIXES.items() for command in commands}
+
+#: Commands that are a multiplication sign, and commands that are space.
+_TIMES_COMMANDS = ('cdot', 'times')
+_SPACE_COMMANDS = (',', ';', ':', '!', ' ', 'quad', 'qquad')
+
+#: The dot accents, which mark a derivative, by the order of the derivative.
+_DOTS = {'dot': 1, 'ddot': 2, 'dddot': 3}
+
+
+class _Token(object):
+    '''
+    One token of a side.  `kind` is one of ``name``, ``number``, ``op``, ``open``,
+    ``close``, ``frac``, ``sup`` or ``dot``.
+
+    A name carries whether it began with a plain letter (`plain`), which is what makes the
+    ``d`` of ``\\frac{dx}{dt}`` a ``d`` and not the start of ``\\delta``, and how many
+    primes followed it (`primes`), for ``primes='derivative'``.
+    '''
+
+    def __init__(self, kind, value, plain=False, primes=0):
+        self.kind, self.value, self.plain, self.primes = kind, value, plain, primes
+
+    def __repr__(self):
+        return '_Token({!r}, {!r})'.format(self.kind, self.value)
+
+
+class _Lexer(object):
+    '''
+    Split one side of a line into tokens.
+
+    A name is read whole, with everything TeX attaches to it: its subscripts, an accent,
+    its primes.  ``\\tilde{k}_{25}'`` is one name, ``k_25_tildeprime``.  Every command is
+    either one this knows or refused by name, so that nothing becomes a symbol by having
+    its backslash dropped.
+    '''
+
+    def __init__(self, tex, primes, subscripts_as_digits, source):
+        self.tex, self.pos = tex, 0
+        self.primes, self.subscripts_as_digits = primes, subscripts_as_digits
+        self.source = source
+
+    def refuse(self, message):
+        raise TexParseError('{}  In {!r}.'.format(message, self.source.strip()))
+
+    def peek(self, offset=0):
+        at = self.pos + offset
+        return self.tex[at] if at < len(self.tex) else ''
+
+    def skip_space(self):
+        while self.peek().isspace():
+            self.pos += 1
+
+    def command(self):
+        '''The command at the current position, without its backslash, consumed.'''
+        match = re.compile(r'\\([A-Za-z]+|.)').match(self.tex, self.pos)
+        if match is None:
+            self.refuse('A backslash ends the line.')
+        self.pos = match.end()
+        return match.group(1)
+
+    def group(self):
+        '''The contents of the brace group at the current position, consumed.'''
+        self.skip_space()
+        if self.peek() != '{':
+            self.refuse('Expected a group in braces at {!r}.'.format(self.tex[self.pos:]))
+        depth, start = 0, self.pos
+        while self.pos < len(self.tex):
+            char = self.tex[self.pos]
+            depth += {'{': 1, '}': -1}.get(char, 0)
+            self.pos += 1
+            if depth == 0:
+                return self.tex[start + 1:self.pos - 1]
+        self.refuse('A brace is not closed.')
+
+    def tokens(self):
+        found = []
+        while True:
+            self.skip_space()
+            char = self.peek()
+            if not char:
+                return found
+            if char.isalpha():
+                found.append(self.name())
+            elif char.isdigit() or (char == '.' and self.peek(1).isdigit()):
+                match = re.compile(r'\d*\.?\d+|\d+\.').match(self.tex, self.pos)
+                self.pos = match.end()
+                found.append(_Token('number', match.group()))
+            elif char in '+-*/':
+                self.pos += 1
+                found.append(_Token('op', char))
+            elif char in '({':
+                self.pos += 1
+                found.append(_Token('open', char))
+            elif char in ')}':
+                self.pos += 1
+                found.append(_Token('close', char))
+            elif char == '^':
+                found.append(_Token('sup', self.superscript()))
+            elif char == '\\':
+                token = self.command_token()
+                if token is not None:
+                    found.append(token)
+            else:
+                self.refuse('{!r} cannot be read.'.format(char))
+
+    def command_token(self):
+        '''The token a command begins, or None for a command that is space.'''
+        start = self.pos
+        name = self.command()
+        if name in TEX_LETTERS or name in _ACCENTS:
+            self.pos = start
+            return self.name()
+        if name == 'frac':
+            return _Token('frac', (self.group(), self.group()))
+        if name in _TIMES_COMMANDS:
+            return _Token('op', '*')
+        if name in _SPACE_COMMANDS:
+            return None
+        if name in _DOTS:
+            self.skip_space()
+            if self.peek() == '{':
+                inner = self.group()
+                names = _Lexer(inner, self.primes, self.subscripts_as_digits,
+                               self.source).tokens()
+            else:
+                names = [self.name()]
+            if len(names) != 1 or names[0].kind != 'name':
+                self.refuse('\\{} is not over one name.'.format(name))
+            return _Token('dot', (_DOTS[name], names[0]))
+        self.refuse('\\{} is not a command desr reads.  It reads Greek and other letters, '
+                    '\\frac, \\cdot, \\times, the accents \\tilde, \\hat, \\bar and their '
+                    'wide forms, \\dot, and spacing.'.format(name))
+
+    def name(self):
+        '''A name with its accent, subscripts and primes, consumed.'''
+        plain = self.peek() != '\\'
+        suffix = ''
+        if plain:
+            match = re.compile(r'[A-Za-z][A-Za-z0-9]*').match(self.tex, self.pos)
+            head = match.group()
+            self.pos = match.end()
+        else:
+            command = self.command()
+            if command in _ACCENTS:
+                suffix = _ACCENTS[command]
+                self.skip_space()
+                if self.peek() == '{':
+                    inner = _Lexer(self.group(), self.primes, self.subscripts_as_digits,
+                                   self.source).tokens()
+                else:
+                    inner = [self.name()]
+                if len(inner) != 1 or inner[0].kind != 'name':
+                    self.refuse('\\{} is not over one name.'.format(command))
+                head = inner[0].value
+            else:
+                head = command
+
+        subscripts = []
+        while self.peek() == '_':
+            self.pos += 1
+            subscripts.append(self.subscript())
+        if (self.subscripts_as_digits and len(subscripts) == 1
+                and subscripts[0].isdigit() and not suffix):
+            head, subscripts = head + subscripts[0], []
+
+        primes = self.prime_marks()
+        name = '_'.join([head] + subscripts) + suffix
+        if primes and self.primes == 'name':
+            name += 'prime' * primes
+        return _Token('name', name, plain=plain, primes=primes)
+
+    def subscript(self):
+        '''A subscript after its underscore, as the text it adds to a name.'''
+        self.skip_space()
+        if self.peek() == '{':
+            content = self.group()
+        elif self.peek() == '\\':
+            content = '\\' + self.command()
+        else:
+            match = re.compile(r'[A-Za-z0-9]+').match(self.tex, self.pos)
+            if match is None:
+                self.refuse('An underscore is not followed by a subscript.')
+            self.pos = match.end()
+            content = match.group()
+        return _subscript_text(content, self.refuse)
+
+    def prime_marks(self):
+        '''How many primes follow, written ``'`` or as ``^{\\prime}``, consumed.'''
+        count = 0
+        while True:
+            if self.peek() == "'":
+                self.pos += 1
+                count += 1
+                continue
+            match = re.compile(r'\^\s*(?:\\prime|\{\s*((?:\\prime\s*)+)\})').match(
+                self.tex, self.pos)
+            if match is None:
+                return count
+            self.pos = match.end()
+            count += match.group(1).count('\\prime') if match.group(1) else 1
+
+    def superscript(self):
+        '''The text of an exponent after ``^``, consumed.  One character, or a group.'''
+        self.pos += 1
+        self.skip_space()
+        if self.peek() == '{':
+            return self.group()
+        if self.peek() == '\\':
+            start = self.pos
+            command = self.command()
+            if command not in TEX_LETTERS:
+                self.refuse('\\{} cannot be an exponent.'.format(command))
+            return self.tex[start:self.pos]
+        char = self.peek()
+        if not char.isalnum():
+            self.refuse('^{} is not an exponent: TeX sets only one character after ^.  '
+                        'Write ^{{...}}.'.format(char))
+        self.pos += 1
+        if self.peek().isalnum():
+            self.refuse('^{0}{1} is read by TeX as ^{0} followed by {1}, which is not what '
+                        'it looks like.  Write ^{{{0}{1}...}} for a longer exponent, or '
+                        'put a space after ^{0}.'.format(char, self.peek()))
+        return char
+
+
+def _subscript_text(content, refuse):
+    '''
+    The text a subscript adds to a name.  Space goes, a minus is ``m`` -- ``k_{-1}`` is
+    ``k_m1`` -- a comma separates subscripts -- ``k_{0,1}`` is ``k_0_1`` -- and a letter
+    command is its name.
+    '''
+    def letter(match):
+        if match.group(1) not in TEX_LETTERS:
+            refuse('\\{} cannot be part of a subscript.'.format(match.group(1)))
+        return match.group(1)
+
+    text = re.sub(r'\\([A-Za-z]+)', letter, content)
+    text = re.sub(r'\s+', '', text).replace('-', 'm').replace(',', '_')
+    if not re.fullmatch(r'[A-Za-z0-9_]+', text):
+        refuse('The subscript {{{}}} cannot be part of a name.'.format(content))
+    return text
+
+
+class _Parser(object):
+    '''
+    A side of a line, from its tokens to a sympy expression.
+
+    Sums of terms, terms of factors, a factor signed or raised to a power.  Two operands
+    side by side are a product: ``k x``, ``2 x``, ``k(x - y)``, ``\\frac{a}{b}x``.  A name
+    is a symbol made directly, so a name sympy or Python would read otherwise -- ``E``,
+    ``lambda``, ``Lambda`` -- is a symbol like any other.
+    '''
+
+    def __init__(self, tokens, context):
+        self.tokens, self.at, self.context = tokens, 0, context
+
+    def refuse(self, message):
+        raise TexParseError('{}  In {!r}.'.format(message, self.context.source.strip()))
+
+    def peek(self):
+        return self.tokens[self.at] if self.at < len(self.tokens) else None
+
+    def take(self):
+        token = self.peek()
+        self.at += 1
+        return token
+
+    def whole(self):
+        if not self.tokens:
+            self.refuse('A side of the line is empty.')
+        expression = self.expression()
+        if self.peek() is not None:
+            self.refuse('{!r} is left over.'.format(self.peek().value))
+        return expression
+
+    def expression(self):
+        result = self.term()
+        while self.peek() is not None and self.peek().kind == 'op' and self.peek().value in '+-':
+            sign = self.take().value
+            result = result + self.term() if sign == '+' else result - self.term()
+        return result
+
+    def term(self):
+        result = self.factor()
+        while True:
+            token = self.peek()
+            if token is None:
+                return result
+            if token.kind == 'op' and token.value in '*/':
+                self.take()
+                operand = self.factor()
+                result = result * operand if token.value == '*' else result / operand
+            elif token.kind in ('name', 'number', 'frac', 'dot') or (
+                    token.kind == 'open'):
+                result = result * self.factor()
+            else:
+                return result
+
+    def factor(self):
+        token = self.peek()
+        if token is not None and token.kind == 'op' and token.value in '+-':
+            self.take()
+            operand = self.factor()
+            return operand if token.value == '+' else -operand
+        return self.power()
+
+    def power(self):
+        base = self.atom()
+        token = self.peek()
+        if token is not None and token.kind == 'sup':
+            self.take()
+            return base ** self.context.parse(token.value)
+        return base
+
+    def atom(self):
+        token = self.take()
+        if token is None:
+            self.refuse('The line ends where a value was expected.')
+        if token.kind == 'number':
+            return sympy.sympify(token.value)
+        if token.kind == 'name':
+            if token.primes and self.context.primes == 'derivative':
+                self.refuse("primes='derivative' found a prime on {}, where it can only "
+                            "mean a derivative of the whole left-hand side.".format(token.value))
+            return sympy.Symbol(token.value)
+        if token.kind == 'open':
+            inner = self.expression()
+            closing = self.take()
+            if closing is None or closing.kind != 'close' or (
+                    '({'.index(token.value) != ')}'.index(closing.value)):
+                self.refuse('{} is not closed.'.format(token.value))
+            return inner
+        if token.kind == 'frac':
+            numerator, denominator = token.value
+            return self.context.parse(numerator) / self.context.parse(denominator)
+        if token.kind == 'dot':
+            self.refuse('\\dot{{{}}} is a derivative, which can only be the whole left-hand '
+                        'side of an equation: a rate cannot contain one.'.format(
+                            token.value[1].value))
+        self.refuse('{!r} is not where a value can be.'.format(token.value))
+
+
+class _Context(object):
+    '''What a line is read with: its own text, for messages, and the options.'''
+
+    def __init__(self, source, primes, subscripts_as_digits):
+        self.source, self.primes = source, primes
+        self.subscripts_as_digits = subscripts_as_digits
+
+    def tokens(self, tex):
+        return _Lexer(tex, self.primes, self.subscripts_as_digits, self.source).tokens()
+
+    def parse(self, tex):
+        return _Parser(self.tokens(tex), self).whole()
+
+
+def _derivative_of(tokens, context):
+    '''
+    The derivative a whole side states, or None.
+
+    ``\\frac{dx}{dt}`` when the fraction is the whole side and both of its parts are a
+    plain ``d`` and a name; ``\\dot{x}``; ``x'`` under ``primes='derivative'``.  A dot or
+    a prime of a higher order is refused, as a second derivative.
+    '''
+    if len(tokens) != 1:
+        return None
+    token = tokens[0]
+    if token.kind == 'frac':
+        names = [_differential(context.tokens(part)) for part in token.value]
+        if None in names:
+            return None
+        return sympy.Derivative(sympy.Symbol(names[0]), sympy.Symbol(names[1]))
+    if token.kind == 'dot':
+        order, name = token.value
+        if order > 1:
+            raise TexParseError(
+                '\\{}dot{{{}}} is a derivative of order {}, and desr describes first-order '
+                'systems only.  In {!r}.'.format('d' * (order - 1), name.value, order,
+                                                 context.source.strip()))
+        return sympy.Derivative(sympy.Symbol(name.value), sympy.Symbol(PRIME_INDEP_VAR))
+    if token.kind == 'name' and token.primes and context.primes == 'derivative':
+        if token.primes > 1:
+            raise TexParseError(
+                "{}{} is a second derivative, and desr describes first-order systems only.  "
+                "If the primes are part of the symbol's name, parse with "
+                "primes='name'.".format(token.value, "'" * token.primes))
+        return sympy.Derivative(sympy.Symbol(token.value), sympy.Symbol(PRIME_INDEP_VAR))
+    return None
+
+
+def _differential(tokens):
+    '''The name in ``dx``, or ``d \\nu``: a plain ``d`` and a name, and nothing else.'''
+    if len(tokens) == 1 and tokens[0].kind == 'name' and tokens[0].plain:
+        name = tokens[0].value
+        return name[1:] if name.startswith('d') and len(name) > 1 else None
+    if (len(tokens) == 2 and all(t.kind == 'name' for t in tokens)
+            and tokens[0].plain and tokens[0].value == 'd'):
+        return tokens[1].value
+    return None
+
+
+def _at_zero(tokens):
+    '''The name in ``C(0)``, when that is the whole side, or None.'''
+    shape = [(t.kind, t.value) for t in tokens]
+    if (len(tokens) == 4 and tokens[0].kind == 'name'
+            and shape[1:] == [('open', '('), ('number', '0'), ('close', ')')]):
+        return tokens[0].value
+    return None
+
+
+def _parse_normalised(tex, primes, subscripts_as_digits=False):
     '''Parse tex that :func:`_normalise_tex` has already been over.'''
     # Remove alignment characters
     tex = tex.strip().replace('&', '')
+    context = _Context(tex, primes, subscripts_as_digits)
 
     sides = tex.split('=')
-    if len(sides) == 2:
-        lhs, rhs = sides
-
-        # An initial condition, before implicit multiplication gets a chance to read
-        # `C(0)` as `C*0`.  It comes back the way a derivative line does -- as the sympy
-        # object for the notation, here an applied undefined function -- so that the
-        # caller classifies the line by what it is rather than by where it sat.
-        initial_condition = _as_initial_condition(lhs, rhs, primes, tex)
-        if initial_condition is not None:
-            return initial_condition
-
-        if primes == 'derivative':
-            return _parse_prime_equation(lhs, rhs)
-        return _equation(_parse_side(lhs, primes, derivative=True),
-                         _parse_side(rhs, primes), tex)
-    if len(sides) != 1:
+    if len(sides) > 2:
         raise TexParseError('Too many = in {}.'.format(tex))
+    tokens = [context.tokens(side) for side in sides]
 
-    return _parse_side(tex, primes, derivative=True)
+    if len(sides) == 1:
+        derivative = _derivative_of(tokens[0], context)
+        if derivative is not None:
+            return derivative
+        if primes == 'derivative' and any(t.primes for t in tokens[0] if t.kind == 'name'):
+            raise TexParseError(
+                "primes='derivative' found a prime in {!r}, where it can only mean a "
+                "derivative on the left of an equation.".format(tex))
+        return _Parser(tokens[0], context).whole()
 
+    lhs, rhs = tokens
+    if primes == 'derivative' and any(t.primes for t in rhs if t.kind == 'name'):
+        raise TexParseError(
+            "primes='derivative' found a prime on the right of {!r}, where there is no "
+            "way to represent it.  Use primes='name' if the prime is part of a symbol's "
+            "name.".format(tex))
 
-def _as_initial_condition(lhs, rhs, primes, tex):
-    '''
-    Read an equation that states an initial condition, or return :const:`None`.
-
-    ``C(0) = C_0`` is how a paper writes one, and how
-    :meth:`desr.ode_system.ODESystem.to_tex` writes one, but it cannot go through
-    :func:`_parse_side`: a name against a parenthesis is multiplication there -- desr has
-    no function-valued symbols -- so ``C(0)`` would become ``C*0`` and the line would
-    collapse.  So the side is recognised before that, and only when it is *entirely*
-    ``name(0)``, which leaves `k_3(x - y)` a product and `C(t)` not an initial condition.
-
-    Either side may be the one at zero, since a paper may write ``C_0 = C(0)``.
-
-    Returns:
-        sympy.Eq, None: ``Eq(C(0), rhs)`` with `C` an applied undefined function, the way
-        a derivative line comes back as a :class:`sympy.Derivative`.  :const:`None` when
-        neither side is a variable at zero, leaving the line to be read as usual.
-
-    Raises:
-        TexParseError: If both sides are, which says nothing about any system.
-    '''
-    at_zero, other = variable_at_zero(lhs), variable_at_zero(rhs)
-
+    # An initial condition, before implicit multiplication gets a chance to read `C(0)` as
+    # `C*0`.  It comes back the way a derivative line does -- as the sympy object for the
+    # notation, here an applied undefined function -- so that the caller classifies the
+    # line by what it is rather than by where it sat.
+    at_zero, other = _at_zero(lhs), _at_zero(rhs)
     if at_zero and other:
         raise TexParseError(
             '{!r} has a variable at zero on both sides, so it does not say what either '
-            'of them starts at.'.format(tex.strip()))
+            'of them starts at.'.format(tex))
+    if at_zero or other:
+        name, value = (at_zero, rhs) if at_zero else (other, lhs)
+        return sympy.Eq(sympy.Function(name)(0), _Parser(value, context).whole())
 
-    if at_zero is None and other is None:
-        return None
-
-    if other is not None:
-        at_zero, rhs = other, lhs
-
-    return sympy.Eq(sympy.Function(to_symbol(at_zero).name)(0), _parse_side(rhs, primes))
+    derivative = _derivative_of(lhs, context)
+    if derivative is None and primes == 'derivative' and any(
+            t.primes for t in lhs if t.kind == 'name'):
+        raise TexParseError(
+            "primes='derivative' can only read a prime on a bare variable, not in "
+            "{!r}.".format(sides[0].strip()))
+    left = derivative if derivative is not None else _Parser(lhs, context).whole()
+    return _equation(left, _Parser(rhs, context).whole(), tex)
 
 
 def _equation(lhs, rhs, tex):
@@ -605,8 +1019,8 @@ def _equation(lhs, rhs, tex):
     :func:`sympy.Eq` evaluates when it can, so a line whose two sides came out identical
     is :data:`sympy.true` and not an equation at all.  Such a line says nothing about the
     system, and in practice it means the line was not read the way it was written -- a
-    name against a parenthesis is multiplication here, so ``x(0) = 0`` arrives as
-    ``x*0 = 0``.  Handing the boolean back loses the line, and the caller then asks a
+    name against a parenthesis is multiplication here, so ``x(1) = x`` arrives as
+    ``x*1 = x``.  Handing the boolean back loses the line, and the caller then asks a
     boolean for its ``lhs``.
     '''
     equation = sympy.Eq(lhs, rhs)
@@ -620,92 +1034,10 @@ def _equation(lhs, rhs, tex):
                  'is false whatever the symbols stand for, so no system satisfies it')
     raise TexParseError(
         '{!r} was read as `{} = {}`, which {}.  A name against a parenthesis is '
-        'multiplication -- desr has no function-valued symbols -- so `x(0)` reads as '
-        '`x*0`.  An initial condition is set with '
+        'multiplication -- desr has no function-valued symbols -- so `x(1)` reads as '
+        '`x*1`.  An initial condition is written `x(0) = ...`, or set with '
         'ODESystem.update_initial_conditions.'.format(tex.strip(), lhs, rhs, complaint))
 
-
-def _parse_prime_equation(lhs, rhs):
-    '''An equation under ``primes='derivative'``, where a prime may only be on the left.'''
-    if "'" in rhs:
-        raise TexParseError(
-            "primes='derivative' found a prime on the right of {!r}, where there is no "
-            "way to represent it.  Use primes='name' if the prime is part of a symbol's "
-            "name.".format('='.join((lhs, rhs)).strip()))
-
-    match = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*('+)\s*\Z", lhs)
-    if match is None:
-        if "'" in lhs:
-            raise TexParseError(
-                "primes='derivative' can only read a prime on a bare variable, not in "
-                "{!r}.".format(lhs.strip()))
-        return _equation(_parse_side(lhs, 'derivative', derivative=True),
-                         _parse_side(rhs, 'derivative'), '='.join((lhs, rhs)))
-
-    name, marks = match.groups()
-    if len(marks) > 1:
-        raise TexParseError(
-            "{}{} is a second derivative, and desr describes first-order systems only.  "
-            "If the primes are part of the symbol's name, parse with "
-            "primes='name'.".format(name, marks))
-
-    return _equation(sympy.Derivative(to_symbol(name), to_symbol(PRIME_INDEP_VAR)),
-                     _parse_side(rhs, 'derivative'), '='.join((lhs, rhs)))
-
-
-#: ``\frac{d<name>}{d<name>}`` and nothing else: a derivative, when it is the whole of a
-#: left-hand side.  Matched before the backslashes are dropped, so that the ``d`` is a
-#: letter d and not the start of ``\delta``.  The form feed is what ``'\f'`` becomes in a
-#: string that was not written raw, and it is white space, so stripping a line leaves a
-#: bare ``rac``.
-_DERIVATIVE = re.compile(
-    r'\s*(?:\\f|\f)?rac\s*\{\s*d\s*(\\?[A-Za-z_][A-Za-z0-9_]*)\s*\}\s*'
-    r'\{\s*d\s*(\\?[A-Za-z_][A-Za-z0-9_]*)\s*\}\s*\Z')
-
-
-def _parse_side(tex, primes, derivative=False):
-    '''
-    One side of an equation, or a whole line that is not one.
-
-    Args:
-        tex (str): The side, normalised.
-        primes (str): How a prime is read.
-        derivative (bool): Whether the side may be a derivative, ``\\frac{dx}{dt}``.  Only
-            a left-hand side, or a line that is not an equation, may; and it is one only
-            if the fraction is the whole of it.  Anywhere else a ``\\frac`` is a fraction,
-            so on a right-hand side ``\\frac{da}{db}`` is the ratio of the symbols `da`
-            and `db`.
-    '''
-    if primes == 'name':
-        tex = tex.replace("'", 'prime')
-    elif "'" in tex:
-        raise TexParseError(
-            "primes='derivative' found a prime in {!r}, where it can only mean a "
-            "derivative on the left of an equation.".format(tex.strip()))
-
-    if derivative:
-        whole = _DERIVATIVE.match(tex)
-        if whole:
-            return sympy.Derivative(*[to_symbol(name.lstrip('\\')) for name in whole.groups()])
-
-    # Past normalisation, the only backslashes left belong to \frac, whose name the
-    # patterns below match with or without it.
-    tex = tex.replace('\\', '')
-
-    # Turn \frac into ratios. Consume the shortest amount possible
-    tex = re.sub(r'[\\f\ff]?rac{(.*?)}{(.*?)}', '((\\1) / (\\2))', tex)
-
-    # Turn spaces between symbols into *. Do this by matching anything that isn't an operation
-    # Use a lookahead assertion to get overlapping instances.
-    tex = re.sub(r'([^+\-*\s/(]+)\s+(?=[^+\-*\s/)]+)', '\\1 * ', tex)
-
-    # A name butted against a parenthesis is multiplication: desr has no function-valued
-    # symbols, so `k_3(x - y)` can only be a product.
-    tex = re.sub(r'([A-Za-z0-9_]+)\s*\(', '\\1*(', tex)
-
-    # Read every name as a symbol: a species called S, E, I, beta or pi is an ordinary
-    # symbol, not one of sympy's own objects.
-    return sympify_expression(tex)
 
 if __name__ == '__main__':
     import doctest

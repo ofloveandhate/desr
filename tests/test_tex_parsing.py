@@ -344,10 +344,10 @@ class TestTheOtherFractionCommands(TestCase):
         self.assert_reads_as_frac(r'FRAC{d}{dt} x = -k x')
         self.assert_reads_as_frac(r'FRAC{dx}{ds} = -k FRAC{x}{s}')
 
-    def test_a_name_that_only_ends_in_frac_is_left_alone(self):
-        # \dfraction is not \dfrac followed by `tion`.
-        self.assertEqual(tex_to_sympy_one_line(r'a \tfract'),
-                         sympy.Symbol('a')*sympy.Symbol('tfract'))
+    def test_a_command_that_only_ends_in_frac_is_not_frac(self):
+        # \tfract is not \tfrac followed by `t`; it is a command desr does not know (#108).
+        with self.assertRaisesRegex(TexParseError, r'\\tfract is not a command desr reads'):
+            tex_to_sympy_one_line(r'a \tfract')
 
 
 class TestPrimes(TestCase):
@@ -1018,3 +1018,162 @@ class TestTheTexSaysItsIndependentVariable(TestCase):
         self.assertIn('indep_var', message)
         self.assertIn('t', message)
         self.assertIn('written in s', message)
+
+
+DECAY = ODESystem(equations=['dx/dt = -k*x'])
+
+
+class TestDotNotation(TestCase):
+    '''
+    A dot over a variable is its derivative with respect to time (#106), and is one only as
+    a whole left-hand side.  The dot does not name the time it is in.
+    '''
+
+    def test_a_dot_is_the_derivative(self):
+        for tex in (r'\dot{x} = -k x', r'\dot x = -k x', r'\dot{x} &= -k x'):
+            with self.subTest(tex=tex):
+                self.assertEqual(DECAY, ODESystem.from_tex(tex))
+
+    def test_the_time_is_the_one_the_other_lines_give(self):
+        system = ODESystem.from_tex(r'\dot{x} = -k x \\ \frac{dy}{ds} = x')
+        self.assertEqual(sympy.Symbol('s'), system.independent_variable)
+
+    def test_a_higher_dot_is_refused_as_a_higher_derivative(self):
+        with self.assertRaisesRegex(TexParseError, r'\\ddot\{x\} is a derivative of order 2'):
+            ODESystem.from_tex(r'\ddot{x} = -k x')
+
+    def test_a_dot_in_a_rate_is_refused(self):
+        with self.assertRaisesRegex(TexParseError, r'\\dot\{y\} is a derivative.*a rate cannot'):
+            ODESystem.from_tex(r'\frac{dx}{dt} = -k \dot{y}')
+
+
+class TestEveryCommandIsKnownOrRefused(TestCase):
+    '''
+    A command is a letter, a multiplication sign, space, or one of the structures desr
+    reads; any other is refused by name and never becomes a symbol (#108).
+    '''
+
+    def rate(self, tex):
+        return ODESystem.from_tex(r'\frac{dx}{dt} = ' + tex).derivative_dict[sympy.Symbol('x')]
+
+    def test_multiplication_signs(self):
+        a, x = sympy.symbols('a x')
+        for sign in (r'\cdot', r'\times'):
+            with self.subTest(sign=sign):
+                self.assertEqual(a * x, self.rate('a {} x'.format(sign)))
+
+    def test_spacing_is_space(self):
+        a, x = sympy.symbols('a x')
+        # A command made of letters ends at the first non-letter, so \quad needs the space
+        # that ends it; \quadx is a command of its own.
+        for space in (r'\,', r'\;', r'\:', r'\!', r'\quad ', r'\qquad ', r'\ '):
+            with self.subTest(space=space):
+                self.assertEqual(a * x, self.rate('a{}x'.format(space)))
+
+    def test_a_greek_letter_is_its_name(self):
+        self.assertEqual(-sympy.Symbol('alpha') * sympy.Symbol('x'), self.rate(r'-\alpha x'))
+
+    def test_any_other_command_is_refused_by_name(self):
+        for command in (r'\foo', r'\exp', r'\ln', r'\sin', r'\vec'):
+            with self.subTest(command=command):
+                with self.assertRaisesRegex(TexParseError, r'\{} is not a command desr reads'
+                                            .format(command)):
+                    self.rate(r'{}(x) x'.format(command))
+
+
+class TestGroupsPowersAndProducts(TestCase):
+    '''Braces group, an exponent is one character or a group, and operands side by side
+    multiply (#109).'''
+
+    def rate(self, tex):
+        return ODESystem.from_tex(r'\frac{dx}{dt} = ' + tex).derivative_dict[sympy.Symbol('x')]
+
+    def test_an_exponent_in_braces(self):
+        k, x, n = sympy.symbols('k x n')
+        self.assertEqual(-k * x ** 2, self.rate('-k x^{2}'))
+        self.assertEqual(-k * x ** (n + 1), self.rate('-k x^{n+1}'))
+        self.assertEqual(-k * x ** 2 * n, self.rate('-k x^2 n'))
+
+    def test_a_group_is_its_content(self):
+        a, x = sympy.symbols('a x')
+        self.assertEqual(a * x, self.rate('{a} x'))
+
+    def test_a_fraction_against_a_name_is_a_product(self):
+        a, b, x = sympy.symbols('a b x')
+        self.assertEqual(-a * x / b, self.rate(r'-\frac{a}{b}x'))
+        self.assertEqual(self.rate(r'-\frac{a}{b}x'), self.rate(r'-\frac{a}{b} x'))
+
+    def test_an_exponent_that_tex_would_cut_short_is_refused(self):
+        for tex in ('x^23', 'x^ab'):
+            with self.subTest(tex=tex):
+                with self.assertRaisesRegex(TexParseError, r'is read by TeX as'):
+                    self.rate(tex)
+
+
+class TestNamesPythonOrSympyWouldClaim(TestCase):
+    '''``lambda``, the other keywords, ``Lambda`` and ``Chi`` are symbols in every form;
+    ``None`` is not (#110).'''
+
+    def test_in_equations_a_dict_and_tex(self):
+        lam, x = sympy.Symbol('lambda'), sympy.Symbol('x')
+        expected = ODESystem({x: -lam * x})
+        for built in (ODESystem(equations=['dx/dt = -lambda*x']),
+                      ODESystem({'x': '-lambda*x'}),
+                      ODESystem(tex=r'\frac{dx}{dt} = -\lambda x')):
+            self.assertEqual(expected, built)
+
+    def test_keywords_and_sympys_names(self):
+        x = sympy.Symbol('x')
+        for word in ('in', 'is', 'and', 'if', 'True', 'False', 'Lambda', 'Chi'):
+            with self.subTest(word=word):
+                system = ODESystem(equations=['dx/dt = -{}*x'.format(word)])
+                self.assertEqual(-sympy.Symbol(word) * x, system.derivative_dict[x])
+
+    def test_none_is_not_a_name(self):
+        with self.assertRaises(TypeError):
+            ODESystem(equations=['dx/dt = -None*x'])
+
+
+class TestEveryNameReadsBack(TestCase):
+    '''
+    Every name is written in TeX so that it reads back as itself (#107, #114, #116): the
+    round trip through ``to_tex`` and ``from_tex`` is the identity.
+    '''
+
+    NAMES = ['xdot', 'xhat', 'xvec', 'xbold', 'xabs', 'xprime', 'V_25prime', 'Alpha', 'lamda',
+             'x_1_2', 'k_0_1', 'k_max', 'V_mem', 'x_alpha', 'alpha_1', 'lambda', 'Lambda',
+             'x_tilde', 'Cdk_tilde', 'k_25_tilde', 'alpha_hat', 'x1', 'totalCdc25']
+
+    def test_a_system_in_each_name_reads_back(self):
+        k = sympy.Symbol('k')
+        for name in self.NAMES:
+            with self.subTest(name=name):
+                x = sympy.Symbol(name)
+                system = ODESystem({x: -k * x})
+                self.assertEqual(system, ODESystem.from_tex(system.to_tex()))
+
+    def test_and_so_does_its_initial_condition(self):
+        for name in ['alpha', 'nu_0', 'x_alpha', 'k_0_1', 'x1']:
+            with self.subTest(name=name):
+                system = ODESystem({name: '-k*{}'.format(name)})
+                system.update_initial_conditions({name: 'c'})
+                self.assertEqual(system, ODESystem.from_tex(system.to_tex()))
+
+    def test_a_reduced_system_with_initial_conditions_reads_back(self):
+        system = ODESystem(equations=['dx/dt = -k_1*x*y + k_2*y', 'dy/dt = k_1*x*y - k_2*y',
+                                      'x(0) = x_0', 'y(0) = y_0'])
+        reduced = ODETranslator(system).translate_parameter()
+        self.assertEqual(reduced, ODESystem.from_tex(reduced.to_tex()))
+
+    def test_how_some_names_are_written(self):
+        written = {'xdot': 'xdot', 'Alpha': 'Alpha', 'k_0_1': 'k_{0,1}', 'k_max': 'k_{max}',
+                   'k_m1': 'k_{-1}', 'V_25prime': "V_{25}'", 'x_alpha': 'x_{\\alpha}'}
+        for name, tex in written.items():
+            with self.subTest(name=name):
+                self.assertEqual(tex, expr_to_tex(sympy.Symbol(name)))
+
+    def test_a_prime_written_as_tex_writes_it(self):
+        primed = sympy.Symbol('xprime')
+        for tex in ("x'", r'x^{\prime}', r'x^\prime'):
+            with self.subTest(tex=tex):
+                self.assertEqual(primed, tex_to_sympy_one_line(tex))

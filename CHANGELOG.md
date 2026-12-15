@@ -14,11 +14,11 @@ replaces it.
 
   - A reduction names the symbols it generates with the index as a
     subscript: `kappa_0`, `nu_1`, `x_0`, `y_2`, where it was `kappa0`,
-    `nu1`, `x0`, `y2`.  A reduced system is typeset with subscripts, and its
-    equations read back from its own TeX; its initial conditions,
-    `nu_0(0) = ...`, do not (#116).  A naming-scheme pattern is followed by
-    an underscore and the index, `'theta'` giving `theta_0`; a pattern that
-    ends in an underscore, `'c_'`, gives `c_0`.  (#112)
+    `nu1`, `x0`, `y2`.  A reduced system is typeset with subscripts and reads
+    its own TeX back, initial conditions included (#116).  A naming-scheme
+    pattern is followed by an underscore and the index, `'theta'` giving
+    `theta_0`; a pattern that ends in an underscore, `'c_'`, gives `c_0`.
+    (#112)
   - `to_tex` writes a name whose digits are part of it, such as `x1` or
     `totalCdc25`, upright, `\mathrm{x1}`, so that it reads back as that name.
     `x1` and `x_1` were both typeset `x_{1}`, and a system with both lost one
@@ -81,6 +81,47 @@ replaces it.
   - `\dfrac`, `\tfrac` and `\cfrac` are read as `\frac`.  `\dfrac{a x}{b}`
     on a right-hand side was `a*d*x/b`, with a parameter `d` that nobody
     wrote; `\tfrac` multiplied by `t` and `\cfrac` by `c`.
+
+### Reading and writing TeX
+
+  - `from_tex` reads a line by splitting it into tokens and parsing them,
+    where it dropped every backslash and inserted multiplication by
+    pattern.  Every command is one it knows or refused by name.
+  - Commands: a Greek or other letter, `\alpha`, is its name;
+    `\cdot` and `\times` multiply; `\,`, `\;`, `\:`, `\!`, `\quad` and
+    `\qquad` are space.  Any other command, `\exp` and `\vec` among them,
+    is refused by name.  They were read as symbols, `a \cdot x` as
+    `a*cdot*x`, or failed with a SymPy error.  (#108)
+  - Braces group: `x^{2}` is `x**2`, `{a} x` is `a*x`.  Operands side by
+    side multiply, `\frac{a}{b}x` as `\frac{a}{b} x` does.  An exponent
+    without braces is one character, as TeX sets it, and `x^23` is refused,
+    since TeX shows it as x² 3.  These failed with a Python or SymPy error.
+    (#109)
+  - `\dot{x}` and `\dot x` as a whole left-hand side are the derivative of
+    `x`, in the time the other lines or `indep_var` give.  `\ddot` and a dot
+    in a rate are refused.  `\dot` failed with a SymPy error.  (#106)
+  - An accent reads back as the name `to_tex` writes it for: `\tilde{x}` and
+    `\widetilde{Cdk}` are `x_tilde` and `Cdk_tilde`, `\tilde{k}_{25}` is
+    `k_25_tilde`, and `\hat`, `\bar` and their wide forms likewise.  (#107)
+  - `x^{\prime}` and `x^\prime` are read as `x'` is.
+  - A Greek letter is read wherever a name may stand: in a subscript,
+    `x_{\alpha}`, and in an initial condition, `\nu_{0}\left(0\right)`, so a
+    reduced system with initial conditions reads its own TeX back.  (#116)
+  - `to_tex` writes names itself rather than through sympy's printer,
+    which styled some: `xdot`, `xhat` and `xvec` are written as they are
+    spelled, not as accents; `Alpha` is `Alpha`, not `\mathrm{A}`; several
+    subscripts are separated by commas, `k_0_1` as `k_{0,1}`, where it was
+    `k_{0 1}` and read back as `k_01`; a name ending in `prime` ends in a
+    prime, `V_25prime` as `V_{25}'`; and only an `m` before digits is a
+    minus, so `k_max` is `k_{max}`, where it was `k_{-ax}`.  Every name of
+    letters, digits and single underscores reads back.  (#114)
+  - `lambda`, the other Python keywords, `True`, `False`, `Lambda` and `Chi`
+    are symbols in equations, a dict and TeX, as `beta` is.  They failed
+    with a SymPy error, and `x and y` was read as `y`.  `None` is refused.
+    (#110)
+  - `scaling_symmetries` names its factor `lambda`, `lambda_1`, ...,
+    typeset as the Greek letter, where it was sympy's spelling `lamda`.
+    `lamda` is a name like any other and is typeset as it is spelled.
 
 ## 3.0.0
 

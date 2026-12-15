@@ -86,17 +86,14 @@ Translate and obtain a system
 
     >>> reduced_system = translator.translate()
 
-Do a few substitutions, and we have :cite:`Segel1989` (8a-b).  Note the spelling
-:math:`\lambda` has to take: ``lambda`` is a reserved word in Python, so :mod:`sympy` cannot
-parse it, and its own convention -- which :mod:`desr` follows -- is ``lamda``.  That spelling
-typesets as :math:`\lambda`, so :func:`desr.tex_tools.expr_to_tex` renders it correctly.
+Do a few substitutions, and we have :cite:`Segel1989` (8a-b).
 
-    >>> reduced_system.subs({'c_0': 'epsilon', 'c_1': 'mu', 'c_2': 'lamda', 'c_3': 'mu-lamda'}).factored()
+    >>> reduced_system.subs({'c_0': 'epsilon', 'c_1': 'mu', 'c_2': 'lambda', 'c_3': 'mu-lambda'}).factored()
     dH/dH = 1
-    dy/dH = -lamda*z + mu*z + y*z - y
+    dy/dH = -lambda*z + mu*z + y*z - y
     dz/dH = -(mu*z + y*z - y)/epsilon
     y(0) = 1
-    parameters: epsilon, mu, lamda
+    parameters: epsilon, mu, lambda
 
 
 

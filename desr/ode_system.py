@@ -2973,10 +2973,10 @@ class ODESystem(object):
                 system refuses; for derivatives written in more than one independent
                 variable; and for an `indep_var` that is not the one the tex is written in.
 
-        >>> eqns = ['\\frac{dE}{dt} &= - k_1 E S + k_{-1} C + k_2 C \\\\',
-        ... '\\frac{dS}{dt} &= - k_1 E S + k_{-1} C \\\\',
-        ... '\\frac{dC}{dt} &= k_1 E S - k_{-1} C - k_2 C \\\\',
-        ... '\\frac{dP}{dt} &= k_2 C']
+        >>> eqns = [r'\\frac{dE}{dt} &= - k_1 E S + k_{-1} C + k_2 C \\\\',
+        ... r'\\frac{dS}{dt} &= - k_1 E S + k_{-1} C \\\\',
+        ... r'\\frac{dC}{dt} &= k_1 E S - k_{-1} C - k_2 C \\\\',
+        ... r'\\frac{dP}{dt} &= k_2 C']
         >>> ODESystem.from_tex('\\n'.join(eqns))
         dt/dt = 1
         dC/dt = -C*k_2 - C*k_m1 + E*S*k_1
@@ -3040,9 +3040,10 @@ class ODESystem(object):
                 # add to the dict from which we will construct the system
                 derivatives.append((eqn.lhs.args[0], eqn.rhs))
 
-                # A prime read as a derivative does not name the variable it is in; every
-                # other derivative does.
-                primed = primes == 'derivative' and "'" in line.split('=')[0]
+                # A dot, or a prime read as a derivative, does not name the variable it is
+                # in; every other derivative does.
+                left = line.split('=')[0]
+                primed = '\\dot' in left or (primes == 'derivative' and "'" in left)
                 if not primed:
                     written_in.setdefault(eqn.lhs.variables[0], line.replace('&', '').strip())
 
@@ -4119,7 +4120,7 @@ class ODESystem(object):
             physical[symbol] = sympy.powsimp(sympy.simplify(monomial))
         return physical
 
-    def scaling_symmetries(self, scaling_matrix=None, factor='lamda'):
+    def scaling_symmetries(self, scaling_matrix=None, factor='lambda'):
         """
         The scaling symmetries themselves, written out as substitutions.
 
@@ -4133,10 +4134,8 @@ class ODESystem(object):
 
         Args:
             scaling_matrix (sympy.Matrix, optional): As for :meth:`dimensions_of`.
-            factor (str or sympy.Symbol): the name of the scaling factor.  `lamda` is
-                sympy's spelling of the greek letter -- `lambda` is a Python keyword and
-                so does not parse -- and it is the spelling that renders as
-                :math:`\\lambda`.  Where there is more than one scaling the name is
+            factor (str or sympy.Symbol): the name of the scaling factor, typeset as
+                :math:`\\lambda` by default.  Where there is more than one scaling the name is
                 subscripted, because the rows are independent one-parameter groups and
                 one name across all of them would say they were a single group.
 
@@ -4150,8 +4149,8 @@ class ODESystem(object):
         >>> for symmetry in system.scaling_symmetries():
         ...     print(',  '.join('{} -> {}'.format(symbol, image)
         ...                      for symbol, image in symmetry.items()))
-        k_1 -> k_1/lamda_1,  k_2 -> k_2/lamda_1,  k_m1 -> k_m1/lamda_1,  t -> lamda_1*t
-        e_0 -> e_0*lamda_2,  k_1 -> k_1/lamda_2,  c -> c*lamda_2,  s -> lamda_2*s
+        k_1 -> k_1/lambda_1,  k_2 -> k_2/lambda_1,  k_m1 -> k_m1/lambda_1,  t -> lambda_1*t
+        e_0 -> e_0*lambda_2,  k_1 -> k_1/lambda_2,  c -> c*lambda_2,  s -> lambda_2*s
 
         A system with one scaling keeps the bare name:
 
@@ -4159,7 +4158,7 @@ class ODESystem(object):
         ...     ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
         ...      'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         >>> hl.scaling_symmetries()[0][sympy.Symbol('z_1')]
-        z_1/lamda
+        z_1/lambda
 
         The first is a change of the unit of time, the second of concentration, which is
         what :meth:`dimensions_of` names those directions after.
