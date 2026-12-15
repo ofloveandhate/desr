@@ -80,7 +80,7 @@ The invariants match :cite:`Segel1989` (9):
 Here are the substitutions the software will perform:
 
     >>> translator.substitutions()
-    {s_0: 1, e_0: c_0, K_m: c_1, k_1: 1, k_2: c_2, k_m1: c_3, t: H/c_0, s: y, c: c_0*z}
+    {s_0: 1, e_0: c_1, K_m: c_2, k_1: 1, k_2: c_3, k_m1: c_4, t: H/c_1, s: y, c: c_1*z}
 
 Translate and obtain a system
 
@@ -88,7 +88,7 @@ Translate and obtain a system
 
 Do a few substitutions, and we have :cite:`Segel1989` (8a-b).
 
-    >>> reduced_system.subs({'c_0': 'epsilon', 'c_1': 'mu', 'c_2': 'lambda', 'c_3': 'mu-lambda'}).factored()
+    >>> reduced_system.subs({'c_1': 'epsilon', 'c_2': 'mu', 'c_3': 'lambda', 'c_4': 'mu-lambda'}).factored()
     dH/dH = 1
     dy/dH = -lambda*z + mu*z + y*z - y
     dz/dH = -(mu*z + y*z - y)/epsilon
@@ -141,12 +141,12 @@ and translate the system
 
     >>> translator.translate()
     dtau/dtau = 1
-    dc/dtau = -c*c_2 - c*c_3 - c*s + c_0*s
-    ds/dtau = c*c_3 + c*s - c_0*s
+    dc/dtau = -c*c_3 - c*c_4 - c*s + c_1*s
+    ds/dtau = c*c_4 + c*s - c_1*s
     s(0) = 1
-    c_1 := c_2 + c_3
-    epsilon := c_0/(c_1 + 1)
-    parameters: c_0, c_1, c_2, c_3, epsilon
+    c_2 := c_3 + c_4
+    epsilon := c_1/(c_2 + 1)
+    parameters: c_1, c_2, c_3, c_4, epsilon
 
 :math:`\epsilon` is dimensionless, so the scaling leaves it alone and it comes through
 the reduction under its own name (you can disable this, so that all reduced symbols get a new name).  The other four parameters are new quantities and are
@@ -210,10 +210,10 @@ We have the invariants up to this point of
 Making some substitutions leads to :cite:`Segel1989` (21a-d)
 
     >>> reduced_system = translator.translate()
-    >>> reduced_system = reduced_system.subs({'c_0': 'epsilon * (1 + 1 / sigma)',
-    ...                                          'c_2': '1 / (sigma * (kappa + 1))'}).factored()
-    >>> reduced_system = reduced_system.subs({'c_1': 'sigma',
-    ...                          'c_3': 'kappa'}).factored()
+    >>> reduced_system = reduced_system.subs({'c_1': 'epsilon * (1 + 1 / sigma)',
+    ...                                          'c_3': '1 / (sigma * (kappa + 1))'}).factored()
+    >>> reduced_system = reduced_system.subs({'c_2': 'sigma',
+    ...                          'c_4': 'kappa'}).factored()
     >>> reduced_system
     dtau/dtau = 1
     dc/dtau = -(c*s*sigma + c - s*sigma - s)/(sigma + 1)
@@ -253,12 +253,12 @@ and only the clock changes.  The three column operations act on the time column 
     >>> translator_24.invariant_monomials()
     Matrix([[e_0/s_0, s_0/K_m, k_2/(k_1*s_0), k_m1/k_2, epsilon, epsilon*k_2*t, s/s_0, c/(epsilon*s_0)]])
     >>> reduced_system = translator_24.translate()
-    >>> reduced_system = reduced_system.subs({'c_0': 'epsilon * (1 + 1 / sigma)',
-    ...                                          'c_2': '1 / (sigma * (kappa + 1))'
+    >>> reduced_system = reduced_system.subs({'c_1': 'epsilon * (1 + 1 / sigma)',
+    ...                                          'c_3': '1 / (sigma * (kappa + 1))'
     ...                                          }).factored()
     >>> reduced_system.subs({'c': 'v',
-    ...                          'c_1': 'sigma',
-    ...                          'c_3': 'kappa',
+    ...                          'c_2': 'sigma',
+    ...                          'c_4': 'kappa',
     ...                          's': 'u'}).factored()
     dtau/dtau = 1
     dv/dtau = -(kappa + 1)*(sigma*u*v - sigma*u - u + v)/epsilon
@@ -307,11 +307,11 @@ are the two parameters that get normalised -- we have the same reduced system as
     Matrix([[L/s_0, e_0/s_0, k_2/(k_1*s_0), K_m/s_0, k_1*s_0*t, s/s_0, c/s_0]])
     >>> translator.translate()
     dt/dt = 1
-    dc/dt = -c*c_3 - c*s + c_1*s
-    ds/dt = -c*c_2 + c*c_3 + c*s - c_1*s
+    dc/dt = -c*c_4 - c*s + c_2*s
+    ds/dt = -c*c_3 + c*c_4 + c*s - c_2*s
     s(0) = 1
-    c_0 := c_3 + 1
-    parameters: c_0, c_1, c_2, c_3
+    c_1 := c_4 + 1
+    parameters: c_1, c_2, c_3, c_4
 
 Putting :math:`K_m` at the front, we have
 
@@ -360,22 +360,22 @@ dependent variables.  The coefficients are:
 The substitutions that will be made:
 
     >>> translator.substitutions()
-    {K_m: 1, L: c_0, s_0: c_1, e_0: c_0*c_2, k_1: 1, k_2: 1/c_3, t: tau/c_0, s: c_1*s, c: c*c_1*c_2}
+    {K_m: 1, L: c_1, s_0: c_2, e_0: c_1*c_3, k_1: 1, k_2: 1/c_4, t: tau/c_1, s: c_2*s, c: c*c_2*c_3}
 
 Here's the reduced system at this point:
 
     >>> reduced_system = translator.translate()
     >>> reduced_system
     dtau/dtau = 1
-    dc/dtau = -c*c_1*s/c_0 - c/c_0 + s
-    ds/dtau = c*c_1*c_2*s/c_0 + c*c_2/c_0 - c*c_2/(c_0*c_3) - c_2*s
+    dc/dtau = -c*c_2*s/c_1 - c/c_1 + s
+    ds/dtau = c*c_2*c_3*s/c_1 + c*c_3/c_1 - c*c_3/(c_1*c_4) - c_3*s
     s(0) = 1
-    c_0 := c_1 + 1
-    parameters: c_0, c_1, c_2, c_3
+    c_1 := c_2 + 1
+    parameters: c_1, c_2, c_3, c_4
 
 To get the system in Segel (21a-d), let's do the substitutions into known symbol names
 
-    >>> system_segel = reduced_system.subs({'c_0':'sigma+1', 'c_1':'sigma', 'c_2':'epsilon', 'c_3':'kappa+1'}).expanded()
+    >>> system_segel = reduced_system.subs({'c_1':'sigma+1', 'c_2':'sigma', 'c_3':'epsilon', 'c_4':'kappa+1'}).expanded()
     >>> system_segel
     dtau/dtau = 1
     dc/dtau = -c*s*sigma/(sigma + 1) - c/(sigma + 1) + s
@@ -423,7 +423,7 @@ Inspect
     Matrix([[L/K_m, s_0/K_m, e_0/L, K_m*k_1/k_2, e_0*k_2*t/L, s/s_0, L*c/(e_0*s_0)]])
 
     >>> translator.substitutions()
-    {K_m: 1, L: c_0, s_0: c_1, e_0: c_0*c_2, k_1: 1, k_2: 1/c_3, t: c_3*tau/c_2, s: c_1*s, c: c*c_1*c_2}
+    {K_m: 1, L: c_1, s_0: c_2, e_0: c_1*c_3, k_1: 1, k_2: 1/c_4, t: c_4*tau/c_3, s: c_2*s, c: c*c_2*c_3}
 
 Translate and reduce the system
 
@@ -431,11 +431,11 @@ Translate and reduce the system
     >>> reduced_system = translator.translate()
     >>> reduced_system
     dT/dT = 1
-    dc/dT = -c*c_1*c_3*s/c_2 - c*c_3/c_2 + c_0*c_3*s/c_2
-    ds/dT = c*c_1*c_3*s + c*c_3 - c - c_0*c_3*s
+    dc/dT = -c*c_2*c_4*s/c_3 - c*c_4/c_3 + c_1*c_4*s/c_3
+    ds/dT = c*c_2*c_4*s + c*c_4 - c - c_1*c_4*s
     s(0) = 1
-    c_0 := c_1 + 1
-    parameters: c_0, c_1, c_2, c_3
+    c_1 := c_2 + 1
+    parameters: c_1, c_2, c_3, c_4
 
 These are not the symbols we are looking for 🤖.  Looking at the invariants suggests a path forward.
 
@@ -466,8 +466,8 @@ Then, the coefficients
 
 Doing a few substitutions brings in Segel's parameters :math:`\sigma`, :math:`\epsilon` and :math:`\kappa`:
 
-    >>> system_murray = reduced_system.subs({'c_0':'sigma+1', 'c_1':'sigma',
-    ...                         'c_2':'epsilon', 'c_3':'kappa+1'}).factored()
+    >>> system_murray = reduced_system.subs({'c_1':'sigma+1', 'c_2':'sigma',
+    ...                         'c_3':'epsilon', 'c_4':'kappa+1'}).factored()
     >>> system_murray
     dT/dT = 1
     dc/dT = -(kappa + 1)*(c*s*sigma + c - s*sigma - s)/epsilon

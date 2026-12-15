@@ -4,8 +4,8 @@ Names are kept as written, and a reduction's own names are indexed.
 desr does not interpret a name: ``x1`` and ``x_1`` are two symbols.  What it owes the
 writer is that every name survives a round trip through TeX, so ``to_tex`` writes each
 name in a form ``from_tex`` reads back as that name, and two names never share a TeX
-form.  The names a reduction generates carry their index as a subscript, ``kappa_0``,
-``nu_1``, ``x_0``, so that reduced equations typeset as a paper writes them.
+form.  The names a reduction generates carry their index as a subscript, ``kappa_1``,
+``nu_1``, ``xi_1``, so that reduced equations typeset as a paper writes them.
 '''
 from unittest import TestCase
 
@@ -124,15 +124,16 @@ class TestGeneratedNames(TestCase):
 
     def test_the_parameter_scheme_indexes_its_names(self):
         reduced = ODETranslator(ODESystem(equations=MICHAELIS_MENTEN)).translate()
-        self.assertEqual(['tau', 'nu_0', 'nu_1'], [str(s) for s in reduced.symbols])
+        self.assertEqual(['tau', 'nu_1', 'nu_2'], [str(s) for s in reduced.symbols])
 
     def test_the_general_scheme_indexes_its_names(self):
+        # The invariant `t` is kept beside the clock `t`, so it takes the next `nu`.
         reduced = ODETranslator(ODESystem(equations=HL_6_4)).translate_general(
             normalise_parameters=False, rescale_clock=False)
-        self.assertEqual({'t', 'x_0', 'y_0', 'y_1'}, set(map(str, reduced.symbols)))
+        self.assertEqual({'t', 'xi_1', 'nu_1', 'nu_2'}, set(map(str, reduced.symbols)))
 
     def test_a_pattern_is_indexed_whatever_it_is(self):
-        for pattern, first in (('theta', 'theta_0'), ('aux', 'aux_0'), ('c_', 'c_0')):
+        for pattern, first in (('theta', 'theta_1'), ('aux', 'aux_1'), ('c_', 'c_1')):
             with self.subTest(pattern=pattern):
                 translator = ODETranslator(ODESystem(equations=MICHAELIS_MENTEN),
                                            naming_scheme={'dependents': pattern})
@@ -154,18 +155,19 @@ class TestGeneratedNames(TestCase):
     def test_the_reduced_system_is_hubert_and_labahns(self):
         '''
         Example 6.4 (p. 502): with y = z_1 z_2 and x = z_1 the reduced system is
-        dy/dt = y (1 + 1/t) and (1/x) dx/dt = 1 + y.  desr's auxiliary is x_0 = 1/z_1, the
-        paper's x inverted, so its equation is turned into one for x = 1/x_0 to compare.
+        dy/dt = y (1 + 1/t) and (1/x) dx/dt = 1 + y.  desr's auxiliary is xi_1 = 1/z_1, the
+        paper's x inverted, so its equation is turned into one for x = 1/xi_1 to compare.
+        desr's nu_1 is their y.
         '''
         reduced = ODETranslator(ODESystem(equations=HL_6_4)).translate_dep_var()
-        t, z_1, z_2, x_0, y_0, x = sympy.symbols('t z_1 z_2 x_0 y_0 x')
-        self.assertEqual({x_0: 1 / z_1, y_0: z_1 * z_2},
-                         {s: reduced.named_symbols[s] for s in (x_0, y_0)})
+        t, z_1, z_2, xi_1, nu_1, x = sympy.symbols('t z_1 z_2 xi_1 nu_1 x')
+        self.assertEqual({xi_1: 1 / z_1, nu_1: z_1 * z_2},
+                         {s: reduced.named_symbols[s] for s in (xi_1, nu_1)})
         rates = reduced.derivative_dict
-        self.assertEqual(0, sympy.simplify(rates[y_0] - y_0 * (1 + 1 / t)))
-        # x = 1/x_0, so dx/dt = -x**2 dx_0/dt.
-        dx_dt = -x ** 2 * rates[x_0].subs(x_0, 1 / x)
-        self.assertEqual(0, sympy.simplify(dx_dt / x - (1 + y_0)))
+        self.assertEqual(0, sympy.simplify(rates[nu_1] - nu_1 * (1 + 1 / t)))
+        # x = 1/xi_1, so dx/dt = -x**2 dxi_1/dt.
+        dx_dt = -x ** 2 * rates[xi_1].subs(xi_1, 1 / x)
+        self.assertEqual(0, sympy.simplify(dx_dt / x - (1 + nu_1)))
 
 
 class TestAKeptNameMeetingAGeneratedOne(TestCase):
@@ -181,12 +183,12 @@ class TestAKeptNameMeetingAGeneratedOne(TestCase):
     HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2) - {}*z_1', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     CASES = {
-        'parameter scheme, kappa_0': (PREDATOR_PREY, 'kappa_0', 'translate_parameter',
+        'parameter scheme, kappa_1': (PREDATOR_PREY, 'kappa_1', 'translate_parameter',
                                       ReductionScheme.PARAMETER),
-        'general scheme, auxiliary x_0': (PREDATOR_PREY, 'x_0', 'translate_general',
-                                          ReductionScheme.GENERAL),
-        'dependent-variable scheme, auxiliary x_0': (HL_6_4, 'x_0', 'translate_dep_var',
-                                                     ReductionScheme.DEP_VAR),
+        'general scheme, auxiliary mu_1': (PREDATOR_PREY, 'mu_1', 'translate_general',
+                                           ReductionScheme.GENERAL),
+        'dependent-variable scheme, auxiliary xi_1': (HL_6_4, 'xi_1', 'translate_dep_var',
+                                                      ReductionScheme.DEP_VAR),
     }
 
     def test_each_scheme_refuses_it_by_name(self):
@@ -194,7 +196,8 @@ class TestAKeptNameMeetingAGeneratedOne(TestCase):
             with self.subTest(label):
                 system = ODESystem(equations=[e.format(name) for e in equations])
                 with self.assertRaisesRegex(
-                        ValueError, 'would use the name {} twice.*naming_scheme'.format(name)):
+                        ValueError,
+                        'would use the name {} for two of its symbols.*naming_scheme'.format(name)):
                     getattr(ODETranslator(system), method)()
 
     def test_each_reduces_with_another_name(self):

@@ -208,7 +208,7 @@ class TestMonomialsVersusNames(TestCase):
     An invariant has two faces, and the accessors say which one they give.
 
     `invariant_monomials()` gives the expressions -- `d/K`, `k*t/h` -- and
-    `invariant_names()` gives the names those get -- `kappa_0`, `tau`.  Neither is spelled
+    `invariant_names()` gives the names those get -- `kappa_1`, `tau`.  Neither is spelled
     with the bare word, so there is no accessor whose aspect you have to guess.
     '''
 
@@ -250,7 +250,7 @@ class TestMonomialsVersusNames(TestCase):
         monomials = list(self.translator.auxiliary_monomials())
         names = self.translator.translate_general(normalise_parameters=False).auxiliary_names
         self.assertEqual(len(monomials), len(names))
-        self.assertEqual(('x_0', 'x_1', 'x_2'), tuple(map(str, names)))
+        self.assertEqual(('mu_1', 'mu_2', 'mu_3'), tuple(map(str, names)))
 
     def test_the_parameter_scheme_names_no_auxiliaries(self):
         ''' It normalises them to 1 and keeps none, so there is nothing to name. '''
@@ -313,7 +313,7 @@ class TestStoredProvenance(TestCase):
         reduced = self.translator.translate_general(normalise_parameters=False)
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
         self.assertEqual(self.translator.r, reduced.num_scaling_symmetries)
-        self.assertEqual(('x_0', 'x_1', 'x_2'),
+        self.assertEqual(('mu_1', 'mu_2', 'mu_3'),
                          tuple(map(str, reduced.auxiliary_names)))
 
     def test_dropping_the_auxiliaries_records_none(self):
@@ -331,9 +331,9 @@ class TestStoredProvenance(TestCase):
 
     def test_is_auxiliary_takes_a_string_or_a_symbol(self):
         reduced = self.translator.translate_general(normalise_parameters=False)
-        self.assertTrue(reduced.is_auxiliary('x_0'))
-        self.assertTrue(reduced.is_auxiliary(sympy.Symbol('x_0')))
-        self.assertFalse(reduced.is_auxiliary('y_3'))
+        self.assertTrue(reduced.is_auxiliary('mu_1'))
+        self.assertTrue(reduced.is_auxiliary(sympy.Symbol('mu_1')))
+        self.assertFalse(reduced.is_auxiliary('nu_1'))
 
     def test_the_provenance_survives_a_copy(self):
         reduced = self.translator.translate_general()
@@ -345,7 +345,7 @@ class TestStoredProvenance(TestCase):
 
     def test_the_provenance_survives_a_substitution(self):
         reduced = self.translator.translate_general()
-        substituted = reduced.subs({'y_3': 'Y'})
+        substituted = reduced.subs({'nu_1': 'Y'})
         self.assertEqual(reduced.scheme, substituted.scheme)
         self.assertEqual(reduced.num_scaling_symmetries,
                          substituted.num_scaling_symmetries)
@@ -358,21 +358,21 @@ class TestStoredProvenance(TestCase):
         the record of how the system was reduced, which it cannot reconstruct.
         '''
         reduced = self.translator.translate_general(normalise_parameters=False)
-        substituted = reduced.subs({'y_3': 'Y'})
-        self.assertEqual(('x_0', 'x_1', 'x_2'),
+        substituted = reduced.subs({'nu_1': 'Y'})
+        self.assertEqual(('mu_1', 'mu_2', 'mu_3'),
                          tuple(map(str, substituted.auxiliary_names)))
         for auxiliary in reduced.auxiliary_names:
             self.assertIn(auxiliary, substituted.symbols)
 
     def test_renaming_an_equation_less_parameter_renames_it_in_place(self):
         '''
-        A rename is a rename whether or not the symbol occurs in an expression: x_0 is an
+        A rename is a rename whether or not the symbol occurs in an expression: mu_1 is an
         auxiliary that is a parameter, in no equation, and renaming it gives it the new
         name in its place, with its record.
         '''
         reduced = self.translator.translate_general(normalise_parameters=False)
-        substituted = reduced.subs({'x_0': 'w_0'})
-        x0, w0 = sympy.symbols('x_0 w_0')
+        substituted = reduced.subs({'mu_1': 'w_0'})
+        x0, w0 = sympy.symbols('mu_1 w_0')
         self.assertNotIn(x0, substituted.symbols)
         self.assertEqual(substituted.symbols.index(w0), reduced.symbols.index(x0))
         self.assertIn(w0, substituted.auxiliary_names)

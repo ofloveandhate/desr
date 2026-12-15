@@ -223,9 +223,9 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
 
     The map is where the monomial goes once the units are adopted, worked out by making
     the substitution and shown wherever anything changed.  One rule for every row, so
-    :math:`x_0 \\mapsto 1` and :math:`y_1 \\mapsto e` are the same kind of statement --
+    :math:`\\mu_1 \\mapsto 1` and :math:`\\nu_1 \\mapsto e` are the same kind of statement --
     an arrow and never an equals, because neither claims that :math:`1/k_{23}` *is* 1 or
-    that :math:`y_1` *is* :math:`e`.  A row whose monomial survives the substitution
+    that :math:`\\nu_1` *is* :math:`e`.  A row whose monomial survives the substitution
     carries no arrow, which is what marks a quadrature and the values measured in it.
 
     The columns are placed by measuring what is in them.  The expressions are monomials
@@ -303,7 +303,7 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
         colour = UNIT_COLOUR if unit else VALUE_COLOUR
 
         # What the symbol denotes, in the caller's symbols, for a unit and a value
-        # alike.  Never `y_1 = e / x_1`: true after substituting what x_0 denotes, but
+        # alike.  Never `nu_1 = e / mu_2`: true after substituting what mu_2 denotes, but
         # written on a figure it says that a reduced symbol depends on another reduced
         # symbol, and the reduced system's invariants and auxiliaries are independent
         # coordinates.  The equations the next box holds are in the y's alone.
@@ -354,8 +354,8 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
                 # a quadrature rather than a number to set, and nothing sends it to 1.
                 meaning += ', a quadrature'
         elif row['measured_in'] is not None:
-            # In words, which is what keeps it out of the equations.  y_1 is the value of
-            # e in the unit x_1, and saying so is a remark about two symbols rather than
+            # In words, which is what keeps it out of the equations.  nu_1 is the value of
+            # e in the unit mu_2, and saying so is a remark about two symbols rather than
             # a relation the reduced system holds.
             # Only the unit: the column is headed "unit", and the quantity measured is
             # the one the arrow beside it has just named.

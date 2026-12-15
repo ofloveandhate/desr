@@ -28,9 +28,9 @@ invariants.  Michaelis-Menten is such a system:
     >>> result_first = ODETranslator(system).translate()
     >>> result_first
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
-    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
-    parameters: kappa_0, kappa_1
+    dnu_1/dtau = -kappa_1*nu_1 - kappa_2*nu_1 - nu_1*nu_2 + nu_2
+    dnu_2/dtau = kappa_2*nu_1 + nu_1*nu_2 - nu_2
+    parameters: kappa_1, kappa_2
 
 Rebuilt as a plain system, it has no scaling symmetry.  Its exponent matrix has full
 row rank, so its scaling matrix has no rows (see :ref:`no-symmetry`):
@@ -47,11 +47,11 @@ Reducing it returns the same system, under the same names:
     >>> result_second = ODETranslator(rebuilt_from_result).translate()
     >>> result_second
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
-    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
-    parameters: kappa_0, kappa_1
+    dnu_1/dtau = -kappa_1*nu_1 - kappa_2*nu_1 - nu_1*nu_2 + nu_2
+    dnu_2/dtau = kappa_2*nu_1 + nu_1*nu_2 - nu_2
+    parameters: kappa_1, kappa_2
     >>> result_second.named_symbols
-    {kappa_0: kappa_0, kappa_1: kappa_1, tau: tau, nu_0: nu_0, nu_1: nu_1}
+    {kappa_1: kappa_1, kappa_2: kappa_2, tau: tau, nu_1: nu_1, nu_2: nu_2}
 
 Every symbol denotes itself.  An invariant that is one of the original symbols keeps its
 name, and with no symmetry left that is all of them.
@@ -62,68 +62,66 @@ Example 2 - includes an auxiliary
 
 The general scheme can keep an auxiliary that the scaling moves,
 particularly when the auxiliary is a variable.  The enzyme chain's
-reduction keeps one, :math:`x_3`:
+reduction keeps one, :math:`\xi_1`:
 
     >>> enzyme = ChemicalReactionNetwork.from_diagram(
     ...     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
     >>> reduction_first_enzyme = ODETranslator(enzyme).translate()
     >>> reduction_first_enzyme
     dtau/dtau = 1
-    dx_3/dtau = -x_3*y_1 + x_3*y_2*y_4
-    dy_1/dtau = 0
-    dy_2/dtau = 0
-    dy_3/dtau = y_1*y_3 + y_1 - y_2*y_3*y_4 - y_3
-    dy_4/dtau = y_1*y_4 - y_2*y_4**2 - y_2*y_4 + y_3
+    dxi_1/dtau = -nu_1*xi_1 + nu_2*nu_4*xi_1
+    dnu_1/dtau = 0
+    dnu_2/dtau = 0
+    dnu_3/dtau = nu_1*nu_3 + nu_1 - nu_2*nu_3*nu_4 - nu_3
+    dnu_4/dtau = nu_1*nu_4 - nu_2*nu_4**2 - nu_2*nu_4 + nu_3
     >>> reduction_first_enzyme.auxiliary_names
-    (x_3,)
+    (xi_1,)
 
 This system does have a scaling symmetry left, and it is the auxiliary's own.  The
-equation for :math:`x_3` has the form :math:`dx_3/d\tau = x_3\,H(y)`, which is unchanged
-when :math:`x_3` is multiplied by a constant, and no other equation mentions
-:math:`x_3`:
+equation for :math:`\xi_1` has the form :math:`d\xi_1/d\tau = \xi_1\,H(\nu)`, which is
+unchanged when :math:`\xi_1` is multiplied by a constant, and no other equation mentions
+:math:`\xi_1`:
 
     >>> rebuilt_reduced_enzyme = ODESystem(reduction_first_enzyme.derivative_dict,
     ...                                    indep_var=reduction_first_enzyme.independent_variable)
     >>> rebuilt_reduced_enzyme.maximal_scaling_matrix()
-    Matrix([[0, 1, 0, 0, 0, 0]])
+    Matrix([[0, 0, 0, 0, 0, 1]])
     >>> rebuilt_reduced_enzyme.scaling_symmetries()
-    [{x_3: lambda*x_3}]
+    [{xi_1: lambda*xi_1}]
 
 That freedom is the constant of integration of the quadrature.  It is not a symmetry
-the first reduction missed: the invariants :math:`y_1, \ldots, y_4` and the clock are
+the first reduction missed: the invariants :math:`\nu_1, \ldots, \nu_4` and the clock are
 untouched by it.
 
-Reducing a second time sees that one symmetry, with :math:`x_3` as its auxiliary:
+Reducing a second time sees that one symmetry, with :math:`\xi_1` as its auxiliary:
 
     >>> second_result_enzyme = ODETranslator(rebuilt_reduced_enzyme).translate()
     >>> second_result_enzyme.named_symbols
-    {tau: tau, x_0: x_3, y_1: y_1, y_2: y_2, y_3: y_3, y_4: y_4}
+    {tau: tau, xi_1: xi_1, nu_1: nu_1, nu_2: nu_2, nu_3: nu_3, nu_4: nu_4}
     >>> second_result_enzyme
     dtau/dtau = 1
-    dx_0/dtau = x_0*(-y_1 + y_2*y_4)
-    dy_1/dtau = 0
-    dy_2/dtau = 0
-    dy_3/dtau = y_3*(y_1 + y_1/y_3 - y_2*y_4 - 1)
-    dy_4/dtau = y_4*(y_1 - y_2*y_4 - y_2 + y_3/y_4)
+    dxi_1/dtau = xi_1*(-nu_1 + nu_2*nu_4)
+    dnu_1/dtau = 0
+    dnu_2/dtau = 0
+    dnu_3/dtau = nu_3*(nu_1 + nu_1/nu_3 - nu_2*nu_4 - 1)
+    dnu_4/dtau = nu_4*(nu_1 - nu_2*nu_4 - nu_2 + nu_3/nu_4)
 
-The clock and the four invariants are unchanged and keep their names.  The auxiliary is
-given a new name, as an auxiliary always is: the second reduction has one, so it is
-:math:`x_0`, and it denotes the :math:`x_3` of the first.  The equations are the same.
-
-A third reduction changes absolutely nothing.  The one auxiliary is named :math:`x_0` already:
-
-    >>> again = ODESystem(second_result_enzyme.derivative_dict,
-    ...                   indep_var=second_result_enzyme.independent_variable)
-    >>> ODETranslator(again).translate().named_symbols
-    {tau: tau, x_0: x_0, y_1: y_1, y_2: y_2, y_3: y_3, y_4: y_4}
-
-Silviana admits that her decision to make the subscripts correspond to the partition of symbols regardless of the keeping of auxiliaries or normalisation makes the third reduction the one that literally changes nothing.  C'est la vie.  I think it's a very sensible system as-implemented.
+Every symbol denotes itself.  The clock and the four invariants are their own
+invariants, so they keep their names.  The auxiliary is given a name, as an auxiliary
+always is, and the name is the one it had: each kind of name is counted from 1, and the
+first auxiliary that involves a variable is :math:`\xi_1` in either reduction.  The
+equations are the same, factored differently.
 
 Summary
 ---------
 
 After one reduction a system has either no scaling symmetry, or only the symmetries
-that rescale an auxiliary it still carries.  In the first case a second reduction is the
-identity.  In the second it renames the auxiliary, by position, and leaves everything
-else as it is.  In neither does the number of symbols or the content of the equations
-change.
+that rescale an auxiliary it still carries.  Either way a second reduction changes
+nothing: every symbol keeps its name and denotes itself, and the equations are the same.
+
+Both examples are reduced by default and carry no initial conditions.  An initial
+condition is part of what a reduction uses: ``dz/dt = -k*z`` with ``z(0) = z_0`` reduces
+to :math:`\nu_1 = z/z_0`, measured in units of its own starting value.  Rebuilt from the
+equation :math:`d\nu_1/d\tau = -\nu_1` alone, without that starting value, nothing fixes
+the scale of :math:`\nu_1` any more, so a second reduction finds it free and calls it an
+auxiliary.

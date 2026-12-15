@@ -12,24 +12,25 @@ This page discusses this reduction, and how to get the original system back afte
 What are auxiliaries?
 ------------------------------------
 
-The general reduction produces two blocks of equations: invariants :math:`y`, which are
-what the reduction is for, and the auxiliaries :math:`x` (we're using notation compatible with :cite:`Hubert2013c`).
+The general reduction produces two blocks of equations: invariants :math:`\nu`, which are
+what the reduction is for, and the auxiliaries :math:`\xi`.  :cite:`Hubert2013c` write
+them :math:`y` and :math:`x`.
 
-Dropping the :math:`x` block is only legitimate if
-the :math:`y` block does not depend on it.
+Dropping the :math:`\xi` block is only legitimate if
+the :math:`\nu` block does not depend on it.
 Fortunately, it does not.  Every auxiliary satisfies an equation of the form
 
 .. math::
     :nowrap:
 
     \begin{align}
-    \frac{dx_j}{dt} &= x_j \, H_j
+    \frac{d\xi_j}{dt} &= \xi_j \, H_j
     \end{align}
 
 where :math:`H_j` involves the invariants and the independent variable but never the
 auxiliaries themselves.  The auxiliaries are therefore a *quadrature* alongside the
 invariants.  A reduced system can be written without them.
-So, solving the :math:`y` equations without the :math:`x` loses nothing that
+So, solving the :math:`\nu` equations without the :math:`\xi` loses nothing that
 cannot be recomputed.
 
 
@@ -81,23 +82,24 @@ p. 504 directly.  Any other choice of basis would be a product of integer powers
 and equally valid; :meth:`~desr.ode_translation.ODETranslator.multiplier_add_columns` is how
 one moves between such choices.
 
-Reducing the usual way keeps the auxiliary :math:`x_0` as a variable of the reduced system,
-and gives exactly HL's equations (6.6) for :math:`x`, :math:`y_1` and :math:`y_2`:
+Reducing the usual way keeps the auxiliary :math:`\xi_1` as a variable of the reduced
+system, and gives exactly HL's equations (6.6) for their :math:`x`, :math:`y_1` and
+:math:`y_2`, which desr calls :math:`\xi_1`, :math:`\nu_1` and :math:`\nu_2`:
 
     >>> translator.translate_general()
     dt/dt = 1
-    dx_0/dt = x_0*(2*y_0*y_1/3 - 1/3)/t
-    dy_0/dt = y_0*(y_0*y_1 - 1)/t
-    dy_1/dt = y_1*(y_1 + 1)/t
+    dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t
+    dnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t
+    dnu_2/dt = nu_2*(nu_2 + 1)/t
 
-Notably for this page's teaching mission, :math:`x_0` appears nowhere but in its own equation -- it's an auxiliary.
+Notably for this page's teaching mission, :math:`\xi_1` appears nowhere but in its own equation -- it's an auxiliary.
 Asking for the invariants alone drops it, leaving one fewer equation to integrate:
 
     >>> reduced_system = translator.translate_general(include_aux_vars=False)
     >>> reduced_system
     dt/dt = 1
-    dy_0/dt = y_0*(y_0*y_1 - 1)/t
-    dy_1/dt = y_1*(y_1 + 1)/t
+    dnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t
+    dnu_2/dt = nu_2*(nu_2 + 1)/t
 
 
 Construct a ``NumericTranslator``
@@ -115,10 +117,10 @@ dropped.
     1
 
 It can still say what the dropped equation was.  This is the :math:`H_j` from above,
-and it mentions :math:`y_0`, :math:`y_1` and :math:`t` -- but no :math:`x`.
+and it mentions :math:`\nu_1`, :math:`\nu_2` and :math:`t` -- but no :math:`\xi`.
 
     >>> numeric_translation.auxiliary_growth_rates()
-    [(2*y_0*y_1 - 1)/(3*t)]
+    [(2*nu_1*nu_2 - 1)/(3*t)]
     >>> numeric_translation.auxiliaries_are_constant
     False
 
@@ -138,9 +140,9 @@ normalise some and integrate the rest -- see
 Exact solution
 --------------------------
 
-Hubert and Labahn solve the reduced system in closed form (p. 504).  With their
-:math:`\ln(t - c_1)` written as :math:`\ln(c_1 - t)` -- the same derivative, and real for
-the constants used below --
+Hubert and Labahn solve the reduced system in closed form (p. 504).  In their notation,
+with their :math:`\ln(t - c_1)` written as :math:`\ln(c_1 - t)` -- the same derivative,
+and real for the constants used below --
 
 .. math::
     :nowrap:
@@ -254,8 +256,8 @@ invariants wherever it likes.)
     ...                             invariants_at=solution.sol)
 
 Desr's symbolic
-:meth:`~desr.ode_translation.ODETranslator.reverse_translate_general` rebuilds :math:`z_1` and :math:`z_2` from :math:`x`, :math:`y_1` and
-:math:`y_2`, then rescales time by a constant that the arbitrary :math:`c_i` leave free --
+:meth:`~desr.ode_translation.ODETranslator.reverse_translate_general` rebuilds :math:`z_1` and :math:`z_2` from :math:`\xi_1`, :math:`\nu_1` and
+:math:`\nu_2`, then rescales time by a constant that the arbitrary :math:`c_i` leave free --
 here :math:`c_3^3 / c_1^2`.  With the constants fixed by our starting point that factor is
 exactly :math:`1`.
 
@@ -268,10 +270,10 @@ exactly :math:`1`.
     >>> [round(float(f(1.0)), 12) for f in (z1_exact, z2_exact)]
     [0.5, 0.2]
 
-Internally the integration is done on :math:`\log |x_j|`, where the equation
-:math:`dx_j/dt = x_j H_j` is exactly linear.  The auxiliaries are monomials and can span a
+Internally the integration is done on :math:`\log |\xi_j|`, where the equation
+:math:`d\xi_j/dt = \xi_j H_j` is exactly linear.  The auxiliaries are monomials and can span a
 wide range of magnitudes, which logarithms handle comfortably.  Their sign cannot change,
-since :math:`x_j = 0` is invariant, so it is read once from the starting value and only the
+since :math:`\xi_j = 0` is invariant, so it is read once from the starting value and only the
 magnitude is integrated.
 
 

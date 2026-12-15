@@ -12,12 +12,76 @@ replaces it.
 
 ### Names
 
+  - One set of default names for every reduction scheme, each kind counted
+    from 1: `kappa_i` for the invariants in the parameters alone, `nu_i` for
+    those that involve a variable, `mu_i` for the auxiliaries in the
+    parameters alone, `xi_i` for the others, and `tau` for a clock the
+    reduction rescales.  The general and dependent-variable schemes used
+    Hubert & Labahn's `x_i` and `y_i`, so a column operation that moved a
+    system from one scheme to another renamed every symbol.  A column is
+    named by the role it has in the default reduction, so an option such as
+    `normalise_parameters=False` keeps the names the default reduction
+    gives, and the numbers have no gaps: the column taken as the clock and a
+    symbol kept under its own name use up no number.  A clock column that an
+    option keeps beside a clock of the same spelling takes the next number of
+    its kind.  A default reduction, rebuilt from its equations alone and
+    reduced again, comes back with every name unchanged.  (#117)
+  - `new_indices_start_at` is 1 by default, so the names count as a paper
+    does, `kappa_1, kappa_2, ...`; it was 0.  An index is a count within a
+    kind and not a column number, which `column_of` gives.  (#117)
+  - `PARAMETER_SCHEME_NAMES` and `GENERAL_SCHEME_NAMES` are replaced by
+    `DEFAULT_NAMING_SCHEME`, and `RESCALED_CLOCK_NAME` is removed: it is
+    `DEFAULT_NAMING_SCHEME['independent']`.  The naming scheme has a new
+    key, `parameter_auxiliaries`, for the `mu_i`; `auxiliaries` names the
+    `xi_i`.  A list of names for `dependents` names the invariants that
+    involve a variable under every scheme; under the general scheme it named
+    every invariant.  (#117)
+  - A naming scheme that gives one pattern to two kinds, such as
+    `{'auxiliaries': 'kappa'}`, is refused when it is set: both kinds would
+    be numbered `kappa_1, kappa_2, ...`.
+  - The column reports -- `column_names`, `column_kinds`,
+    `names_per_column`, `kinds_per_column` -- and the symbol graph name the
+    column a reduction takes as its clock after the clock, and call it
+    `'independent'`, as `translate()` does, whether it is an invariant such
+    as `k*t` or an auxiliary that is `t` itself.  They called the invariant a
+    dependent `y_1`.  (#100)
+  - `unit_table` under the dependent-variable scheme paired its names with
+    the wrong columns, one short of the multiplier; under that scheme the
+    column reports also name the clock as the naming scheme's `independent`
+    says.
+  - Under the dependent-variable scheme, `symbol_kinds` read the kinds off
+    the full multiplier rather than the one the scheme reduces with, and
+    could call a kept parameter a dependent.
+  - The clock keeps its name exactly while it denotes the original clock,
+    under every scheme; `rename_unchanged_symbols` no longer renames an
+    unrescaled clock under the parameter scheme alone.
+  - A column operation that builds the independent variable into a second
+    column, under a scaling that leaves it alone, gives the multiplier to the
+    general scheme.  `translate()` failed with a bare `NonSquareMatrixError`,
+    and `translate_dep_var` now says why it cannot reduce it.
+  - A list of names for `dependents`, with a reduction that keeps the clock
+    column beside a clock of the same name, is refused with a message that
+    says what to change; it was refused as a kept name meeting a generated
+    one.
+  - A name the translator gives a column, kept by the reduction or not, is
+    refused when the original system has a symbol of that name that means
+    something else.  The auxiliaries of the parameter scheme name the units
+    in `unit_table`, and a model whose clock was called `x0` met them there
+    unrefused.  A reduced abbreviation's name, such as `w_tilde`, is refused
+    when it is a symbol of the original system.  Two different sympy symbols
+    with one name, such as `Symbol('s', positive=True)` beside the plain `s`
+    an equation is read with, are refused when the system is built or a
+    symbol is added.  (#94)
+  - A naming scheme that gives one name to two columns, such as
+    `{'dependents': ['mu_1']}` beside the unit `mu_1`, is refused.  The
+    parameter scheme set the unit to 1 by name and wrote the dependent's
+    equation wrong.
   - A reduction names the symbols it generates with the index as a
-    subscript: `kappa_0`, `nu_1`, `x_0`, `y_2`, where it was `kappa0`,
-    `nu1`, `x0`, `y2`.  A reduced system is typeset with subscripts and reads
-    its own TeX back, initial conditions included (#116).  A naming-scheme
-    pattern is followed by an underscore and the index, `'theta'` giving
-    `theta_0`; a pattern that ends in an underscore, `'c_'`, gives `c_0`.
+    subscript: `kappa_1`, where it was `kappa0`.  A reduced system is typeset
+    with subscripts and reads its own TeX back, initial conditions included
+    (#116).  A naming-scheme pattern is followed by an underscore and the
+    index, `'theta'` giving `theta_1`; a pattern that ends in an underscore,
+    `'c_'`, gives `c_1`.
     (#112)
   - `to_tex` writes a name whose digits are part of it, such as `x1` or
     `totalCdc25`, upright, `\mathrm{x1}`, so that it reads back as that name.

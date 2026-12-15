@@ -89,26 +89,26 @@ def _reduced_kinds(translator, system):
     '''
     What each column is, in column order.
 
-    The invariants take the **role** that
-    :meth:`~desr.ode_translation.ODETranslator.symbol_kinds` gives them in the reduced
-    system -- not the structure of their monomial, because the two differ and the role is
-    what a reader of the figure is after.  Under the general and dependent-variable schemes
-    the reduction keeps the system's own independent variable, so an invariant that is a
-    rescaled one -- the enzyme chain's :math:`k_{23} t`, :cite:`Hubert2013c` 6.4's :math:`t` --
-    is a variable with an equation rather than the thing being integrated against.  Calling
-    it independent would say the reduced system has two independent variables.
+    The invariants take the role they have in the reduction
+    :meth:`~desr.ode_translation.ODETranslator.translate` performs, as
+    :meth:`~desr.ode_translation.ODETranslator.kinds_per_column` reports it: the column the
+    reduction takes as its clock -- the enzyme chain's :math:`k_{23} t`, named
+    :math:`\\tau` -- is ``'independent'``, and so is the system's own :math:`t` where the
+    dependent-variable scheme keeps it.  There is one of them, as the reduced system has.
 
     The auxiliaries cannot come from there: :meth:`symbol_kinds` reports every one of them
     as ``'auxiliary'``, which is a fact about the scaling rather than about what the symbol
     does, and under the parameter scheme it does not report them at all.  Being an
     auxiliary is orthogonal to being a parameter or a dependent -- the reduced system says
-    so itself, listing the enzyme chain's ``x_0``, ``x_1`` and ``x_2`` among its parameters --
+    so itself, listing the enzyme chain's ``mu_1``, ``mu_2`` and ``mu_3`` among its parameters --
     so the two are carried separately here and
     :meth:`~desr.ode_translation.ODETranslator.auxiliary_kinds` decides the second.
     '''
     roles = translator.kinds_per_column()
     auxiliaries = translator.auxiliary_kinds()
-    return [auxiliaries[column] if column < translator.r else role
+    # An auxiliary taken as the clock is the clock, whatever its monomial.
+    return [auxiliaries[column] if column < translator.r and role != 'independent'
+            else role
             for column, role in enumerate(roles)]
 
 
@@ -237,9 +237,9 @@ def symbol_graph(translator, direction=FORWARD):
     An edge is one exponent, and the invariant it points into is the monomial it belongs
     to:
 
-    >>> graph[('original', sympy.Symbol('k_2'))][('reduced', sympy.Symbol('kappa_0'))]
+    >>> graph[('original', sympy.Symbol('k_2'))][('reduced', sympy.Symbol('kappa_1'))]
     {'exponent': 1}
-    >>> graph.nodes[('reduced', sympy.Symbol('kappa_0'))]['monomial']
+    >>> graph.nodes[('reduced', sympy.Symbol('kappa_1'))]['monomial']
     k_2/(e_0*k_1)
 
     The reverse graph has the same vertices and different edges, and names a different set
@@ -250,7 +250,7 @@ def symbol_graph(translator, direction=FORWARD):
     14
     >>> sorted(str(symbol) for (layer, symbol), data in back.nodes(data=True)
     ...        if layer == 'reduced' and data['must_not_be_zero'])
-    ['x_0', 'x_1']
+    ['mu_1', 'mu_2']
 
     Composing the two is the identity, so a two-hop round trip from a symbol to itself has
     exponent products summing to 1, and to 0 for any other pair:
@@ -383,7 +383,7 @@ def symbol_graph(translator, direction=FORWARD):
         # would be reading one coordinate system in another: the reduction reaches that 1
         # by choosing a group element, which rescales the original symbols, so the
         # statement holds of the rescaled coordinates and not of the caller's.  Labelled
-        # `x_0 = 1/(k_1 s_0) = 1` it reads as a constraint on `k_1` and `s_0`, which are
+        # `mu_1 = 1/(k_1 s_0) = 1` it reads as a constraint on `k_1` and `s_0`, which are
         # the caller's to choose and are under no such constraint.  What is true of it --
         # that the reduction is free to normalise it away -- is said by `normalised`, and
         # shown by the hatch rather than by an equation.
@@ -479,7 +479,7 @@ def _node_label(data, with_monomial=False, latex=True, show_normalisation=True):
     :math:`\\nu_1(0) = 1`.
 
     Set in mathtext by default, which :mod:`matplotlib` renders itself -- no LaTeX
-    installation -- so ``kappa_0`` prints as :math:`\\kappa_0` and a quotient as a built-up
+    installation -- so ``kappa_1`` prints as :math:`\\kappa_1` and a quotient as a built-up
     fraction rather than with a slash.
     '''
     parts = [data['symbol']]
@@ -517,8 +517,8 @@ def _node_label_lines(data, with_monomial=False, latex=True, show_normalisation=
     A label as a symbol and two continuation lines, where it is long enough to want them.
 
     A parameter that is an initial value and also has an expression or a value reads
-    :math:`\\kappa_3 = \\nu_0(0) = c_0/e_0 = 0` in one line.  Here it is the symbol, then
-    ``= nu_0(0)``, then ``= c_0/e_0 = 0``, for the drawing to set on two lines with the
+    :math:`\\kappa_4 = \\nu_1(0) = c_0/e_0 = 0` in one line.  Here it is the symbol, then
+    ``= nu_1(0)``, then ``= c_0/e_0 = 0``, for the drawing to set on two lines with the
     equals signs under one another.  The same parts as :func:`_node_label`, in the same
     order.
 
@@ -588,7 +588,7 @@ _KIND_LABELS = {'parameter': 'parameter',
 
 #: Behind the label it is the fill alone, no hatch.  The hatch has to be dense to read as
 #: a pattern at marker size, and at that density it competes with the glyphs of a label
-#: like :math:`x_0 = 1/(k_1 s_0) = 1`.  The marker carries the pattern, the label carries
+#: like :math:`\mu_1 = 1/(k_1 s_0) = 1`.  The marker carries the pattern, the label carries
 #: the colour, and the two together still mark the whole quantity rather than a dot.
 _AUXILIARY_LABEL_HATCH = None
 
@@ -667,8 +667,8 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
         label_expressions (bool): On the layer the arrows point at, write what each symbol
             equals in terms of the other layer.  So the forward graph says what each
             invariant *is*, and the reverse one says how each original symbol comes back.
-        latex (bool): Set the labels in mathtext, so ``kappa_0`` reads as
-            :math:`\\kappa_0` and a quotient is a built-up fraction.  :mod:`matplotlib`
+        latex (bool): Set the labels in mathtext, so ``kappa_1`` reads as
+            :math:`\\kappa_1` and a quotient is a built-up fraction.  :mod:`matplotlib`
             renders this itself and no LaTeX installation is needed.
         legend (bool): A key to solid against dashed, and to the heavy border, which is
             only described when something carries it.
@@ -761,7 +761,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
                                          alpha=_GONE_ALPHA if gone else None)
 
     # Labels go *outside* the columns, not on the markers: a marker big enough to hold
-    # `kappa_0` or `c_0 = 0` would be a box of text rather than a vertex, and the middle of
+    # `kappa_1` or `c_0 = 0` would be a box of text rather than a vertex, and the middle of
     # the figure is needed for the edges.
     padding = label_padding * width
     target_layer = REDUCED if graph.graph.get('direction', FORWARD) == FORWARD else ORIGINAL

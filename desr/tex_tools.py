@@ -334,7 +334,7 @@ def variable_at_zero(text):
     This reads the plain ``C(0)`` that
     :meth:`desr.ode_system.ODESystem.update_initial_conditions` and
     :meth:`desr.ode_system.ODESystem.from_equations` accept.  In TeX, where a name may be
-    ``\\nu_{0}`` or carry an accent, the lexer reads the name and ``_at_zero`` the rest.
+    ``\\nu_{1}`` or carry an accent, the lexer reads the name and ``_at_zero`` the rest.
 
     Args:
         text (str): One side of an equation, or a dict key.
@@ -549,8 +549,8 @@ def tex_to_sympy_one_line(tex, primes='name', subscripts_as_digits=False):
         subscripts_as_digits (bool): Read a subscript of digits alone as part of the name,
             so ``z_{1}`` is the symbol ``z1``, which is how :func:`expr_to_tex` typesets
             ``z1`` with ``digits_as_subscripts``.  Off by default, because ``z_{1}`` is
-            then never ``z_1``, and the names a reduction makes, ``nu_0``, read back as
-            ``nu0``.
+            then never ``z_1``, and the names a reduction makes, ``nu_1``, read back as
+            ``nu1``.
 
     Returns:
         sympyfication of that line of code

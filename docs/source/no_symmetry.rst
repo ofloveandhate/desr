@@ -73,15 +73,16 @@ symbol's name, since the reduction did nothing to it, and here that is every sym
 The scheme that applies is the parameter scheme.  Its condition is that every auxiliary
 is a monomial in the parameters, and with no auxiliaries that holds.
 
-To have generated names throughout, set ``rename_unchanged_symbols`` to ``True`` in the naming
-scheme.  The equations are the same ones in different letters:
+To give the invariants generated names anyway, set ``rename_unchanged_symbols`` to ``True``
+in the naming scheme.  The equations are the same ones in different letters.  The clock
+keeps its name, as it does under every scheme while it denotes the original clock:
 
     >>> renaming = ODETranslator(system, naming_scheme={'rename_unchanged_symbols': True})
     >>> renaming.translate()
-    dtau/dtau = 1
-    dnu_0/dtau = nu_0 + tau + 1
+    dt/dt = 1
+    dnu_1/dt = nu_1 + t + 1
     >>> renaming.translate().named_symbols
-    {tau: t, nu_0: z}
+    {t: t, nu_1: z}
 
 :attr:`~desr.ode_translation.ODETranslator.num_scaling_symmetries` is the thing to check
 before a reduction if it matters whether anything will be removed.

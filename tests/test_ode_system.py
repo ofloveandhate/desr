@@ -74,7 +74,7 @@ class TestODESystemScaling(TestCase):
                                    hermite_multiplier=hermite_multiplier_example)
 
         translated = translator.translate_dep_var()
-        answer = ODESystem.from_equations('dx_0/dt = x_0*(y_0 + 1)\ndy_0/dt = y_0*(1 + 1/t)')
+        answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_1 + 1)\ndnu_1/dt = nu_1*(1 + 1/t)')
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
@@ -82,16 +82,16 @@ class TestODESystemScaling(TestCase):
         ## both of the further steps are turned off: they are departures from it.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
-        answer = ODESystem.from_equations('dx_0/dt = x_0*(y_0*y_1 + y_0)/t\ndy_0/dt = y_0/t\ndy_1/dt = y_1*(y_0 + 1)/t')
+        answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_2*nu_1 + nu_2)/t\ndnu_2/dt = nu_2/t\ndnu_1/dt = nu_1*(nu_2 + 1)/t')
         self.assertEqual(translated, answer)
 
-        ## By default y_0 is identified with t -- its monomial is t itself -- so the
-        ## equation dy_0/dt = y_0/t becomes dt/dt = 1, which the system already has.
-        ## The clock keeps the name t, because y_0's monomial is t itself and identifying
+        ## By default the invariant t is identified with the clock, so the equation
+        ## dnu_2/dt = nu_2/t becomes dt/dt = 1, which the system already has.
+        ## The clock keeps the name t, because that invariant is t itself and identifying
         ## the two changes what nothing denotes.  The name follows the denotation, not the
         ## fact of an identification: tau is for a clock that has become a rescaled time.
         default = translator.translate_general()
-        self.assertEqual(('t', 'x_0', 'y_1'), tuple(map(str, default.symbols)))
+        self.assertEqual(('t', 'xi_1', 'nu_1'), tuple(map(str, default.symbols)))
         self.assertEqual(system.independent_variable,
                          default.named_symbols[default.independent_variable])
 
@@ -104,7 +104,7 @@ class TestODESystemScaling(TestCase):
         ## Check our answer hasn't changed, using our own Hermite multiplier
         translator = ODETranslator(system)
         translated = translator.translate_dep_var()
-        answer = ODESystem.from_equations('dx_0/dt = x_0*(-y_0 - 1)\ndy_0/dt = y_0*(1 + 1/t)')
+        answer = ODESystem.from_equations('dxi_1/dt = xi_1*(-nu_1 - 1)\ndnu_1/dt = nu_1*(1 + 1/t)')
         self.assertEqual(translated, answer)
 
     def test_example_6_6_hub_lab(self):
@@ -132,7 +132,7 @@ class TestODESystemScaling(TestCase):
                                    hermite_multiplier=hermite_multiplier_ans)
 
         translated = translator.translate()
-        answer = ODESystem.from_equations('dx_0/dt = x_0*(2*y_0*y_1/3 - 1/3)/t\ndy_0/dt = y_0*(y_0*y_1 - 1)/t\ndy_1/dt = y_1*(y_1 + 1)/t')
+        answer = ODESystem.from_equations('dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t\ndnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t\ndnu_2/dt = nu_2*(nu_2 + 1)/t')
         self.assertEqual(translated, answer)
 
         ## Check reverse translation
@@ -191,24 +191,24 @@ class TestODESystemScaling(TestCase):
         # system is eligible for a scheme it used to be passed over for.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
-        self.assertEqual(('t', 'x_0', 'x_1', 'y_0', 'y_1'),
+        self.assertEqual(('t', 'mu_1', 'mu_2', 'tau', 'nu_1'),
                          tuple(map(str, translated.symbols)))
-        # x0 and x1 are monomials in the original parameters alone, so they are parameters
+        # mu_1 and mu_2 are monomials in the original parameters alone, so they are parameters
         # of the reduced system -- not dependents whose equation says zero.  They are also
         # the auxiliaries, which is a separate fact and recorded separately.
-        self.assertEqual(('x_0', 'x_1'), tuple(map(str, translated.parameters)))
-        self.assertEqual(('x_0', 'x_1'), tuple(map(str, translated.auxiliary_names)))
+        self.assertEqual(('mu_1', 'mu_2'), tuple(map(str, translated.parameters)))
+        self.assertEqual(('mu_1', 'mu_2'), tuple(map(str, translated.auxiliary_names)))
         self.assertEqual((), translated.conserved_variables)
-        self.assertEqual({'y_0': 'y_0/t', 'y_1': 'y_1*(-y_0*y_1 + y_0)/t'},
+        self.assertEqual({'tau': 'tau/t', 'nu_1': 'nu_1*(-nu_1*tau + tau)/t'},
                          {str(v): str(translated.derivative_dict[v])
                           for v in translated.dependents})
 
         ## Check reverse translation
         reduced_solutions = (sympy.var('t'),  # indep var t
-                     sympy.var('c_1'),  # x0
-                     sympy.var('c_2'),  # x1
-                     sympy.sympify('t'),  # y0
-                     sympy.sympify('1/(1+c*exp(-t))'))  # y1
+                     sympy.var('c_1'),  # mu_1
+                     sympy.var('c_2'),  # mu_2
+                     sympy.sympify('t'),  # tau
+                     sympy.sympify('1/(1+c*exp(-t))'))  # nu_1
 
         general_soln = translator.reverse_translate_general(reduced_solutions, system_indep_var_index=2)
         paper_soln = tuple(map(sympy.sympify, ['1/c_1', 'c_2', 'c_2/(c*exp(-t/c_1) + 1)']))
@@ -341,12 +341,12 @@ class TestInitialConditions(TestCase):
         reduced_system = max_scal1.translate()
         self.assertSetEqual(set(reduced_system.derivative_dict.items()),
                             set(map(lambda t: (sympy.sympify(t[0]), sympy.sympify(t[1])),
-                                    (('nu_0', '-kappa_0*nu_0 - kappa_1*nu_1 + kappa_2*nu_1 + nu_0*nu_1'),
-                                     ('nu_1', 'kappa_0*nu_0 - kappa_2*nu_1 - nu_0*nu_1'),
+                                    (('nu_1', '-kappa_1*nu_1 - kappa_2*nu_2 + kappa_3*nu_2 + nu_1*nu_2'),
+                                     ('nu_2', 'kappa_1*nu_1 - kappa_3*nu_2 - nu_1*nu_2'),
                                      ('tau', 1)))))
         self.assertSetEqual(set(reduced_system.initial_conditions.items()),
                             set(map(lambda t: (sympy.sympify(t[0]), sympy.sympify(t[1])),
-                                    (('nu_0', 1),))))
+                                    (('nu_1', 1),))))
 
 
 class TestCanonicalOrder(TestCase):
