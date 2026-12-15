@@ -151,7 +151,7 @@ class NumericTranslator(object):
     >>> original = {t: 2.0, n: 1.0, p: 0.5, K: 5.0, d: 0.7, h: 1.3, k: 0.9, r: 1.1, s: 0.4}
     >>> reduced_values = numeric.forward(original)
     >>> sorted(str(x) for x in reduced_values)
-    ['kappa_0', 'kappa_1', 'kappa_2', 'nu_0', 'nu_1', 'tau']
+    ['kappa_1', 'kappa_2', 'kappa_3', 'nu_1', 'nu_2', 'tau']
 
     And you can reverse-translate, given three values we already know.
 
@@ -636,7 +636,7 @@ class NumericTranslator(object):
         >>> moving.auxiliaries_are_constant
         False
         >>> moving.auxiliary_growth_rates()
-        [(2*y_0*y_1 - 1)/(3*t)]
+        [(2*nu_1*nu_2 - 1)/(3*t)]
         '''
         if self._growth_rates is None:
             if self.scheme == ReductionScheme.PARAMETER:
@@ -748,7 +748,7 @@ class NumericTranslator(object):
         denominator is evaluated along the samples first, and a zero is refused, because
         the integrator does not fail on a rate that is not finite -- it never returns.
         One case is not a singularity and is not refused: a reduction kept in Hubert &
-        Labahn's form writes :math:`y_0 / t` for an invariant :math:`y_0` that is a
+        Labahn's form writes :math:`\\tau / t` for an invariant :math:`\\tau` that is a
         constant multiple of the clock, which is :math:`0/0` at the origin and a constant
         everywhere.  That quotient is replaced by its constant.
 
@@ -886,7 +886,7 @@ class NumericTranslator(object):
 
         Hubert & Labahn write a system as :math:`t\\,dz/dt = z \\star F`, so a reduction
         that keeps their form carries a :math:`1/t` in every rate, and an invariant such
-        as :math:`y_0 = k_{23} t` beside it.  The quotient :math:`y_0 / t` is the constant
+        as :math:`\\tau = k_{23} t` beside it.  The quotient :math:`\\tau / t` is the constant
         :math:`k_{23}`, but at :math:`t = 0` it is evaluated as :math:`0/0`.  Nothing is
         singular there; the form only writes it that way.
 

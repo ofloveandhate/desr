@@ -716,7 +716,7 @@ def monomial_lines(names, monomials, images=None):
 
     The arrow appears on a row the normalisation reached and nowhere else, which is
     the rule the chain figure and the symbol graph both follow.  It is not an equals:
-    :math:`t = \\tau x_0 \\mapsto \\tau` claims nothing about :math:`x_0` being 1, only
+    :math:`t = \\tau \\mu_1 \\mapsto \\tau` claims nothing about :math:`\\mu_1` being 1, only
     that this is where the monomial goes once the unit is adopted.
     """
     lines = []

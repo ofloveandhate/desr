@@ -111,18 +111,18 @@ figure, (left, middle, right) = plt.subplots(1, 3, figsize=(13.0, 4.2))
 # What is actually solved: two equations instead of three.
 left.plot(solution.t, solution.y[0], color=FIRST, linewidth=2)
 left.plot(solution.t, solution.y[1], color=SECOND, linewidth=2)
-label_end(left, solution.t, solution.y[0], r'$y_0$', FIRST)
-label_end(left, solution.t, solution.y[1], r'$y_1$', SECOND)
-style(left, 'Numerical solution of reduced system', r'$t$', r'$y_0, y_1$')
+label_end(left, solution.t, solution.y[0], r'$\nu_1$', FIRST)
+label_end(left, solution.t, solution.y[1], r'$\nu_2$', SECOND)
+style(left, 'Numerical solution of reduced system', r'$t$', r'$\nu_1, \nu_2$')
 
 # What was dropped, put back.
 marks = slice(None, None, 20)
 middle.plot(times, quadrature_auxiliary, color=AUXILIARY, linewidth=2)
 middle.plot(times[marks], true_auxiliary[marks], linestyle='none', marker='o',
             markersize=8, markerfacecolor='none', markeredgewidth=1.6, color=AUXILIARY)
-label_end(middle, times, quadrature_auxiliary, r'$x_0$', AUXILIARY)
-style(middle, 'Auxiliary variable $x_0$ by quadrature',
-      r'$t$', '$x_0$')
+label_end(middle, times, quadrature_auxiliary, r'$\xi_1$', AUXILIARY)
+style(middle, r'Auxiliary $\xi_1$ by quadrature',
+      r'$t$', r'$\xi_1$')
 
 # The original system, reconstructed from both, against the paper's exact solution.
 right.plot(times, exact_z1(times), color=FIRST, linewidth=2, label='exact')
@@ -150,5 +150,5 @@ if __name__ == '__main__':
     print('largest difference from the exact solution:')
     print('  z_1: {:.2e}'.format(np.abs(recovered[z_1] - exact_z1(times)).max()))
     print('  z_2: {:.2e}'.format(np.abs(recovered[z_2] - exact_z2(times)).max()))
-    print('  x_0: {:.2e}'.format(np.abs(quadrature_auxiliary - true_auxiliary).max()))
+    print('  xi_1: {:.2e}'.format(np.abs(quadrature_auxiliary - true_auxiliary).max()))
     plt.show()

@@ -63,11 +63,11 @@ Of the four parameters, two remain after scaling symmetry reduction:
     >>> reduced = translator.translate()
     >>> reduced
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 + kappa_1*nu_1
-    dnu_1/dtau = -kappa_1*nu_1 - nu_1 + 1
-    parameters: kappa_0, kappa_1
+    dnu_1/dtau = -kappa_1*nu_1 + kappa_2*nu_2
+    dnu_2/dtau = -kappa_2*nu_2 - nu_2 + 1
+    parameters: kappa_1, kappa_2
     >>> reduced.named_symbols
-    {kappa_0: a_1/a_2, kappa_1: a_12/a_2, tau: a_2*t, nu_0: a_2*z_1/u_2, nu_1: a_2*z_2/u_2}
+    {kappa_1: a_1/a_2, kappa_2: a_12/a_2, tau: a_2*t, nu_1: a_2*z_1/u_2, nu_2: a_2*z_2/u_2}
 
 Time is measured in units of :math:`1/a_2`, and material in units of
 :math:`u_2 / a_2`.  The two parameters left are the other two rates, each as a
@@ -108,21 +108,21 @@ The reduced system has only one parameter:
     >>> reduced = translator.translate()
     >>> reduced
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 + nu_1
-    dnu_1/dtau = 1 - nu_1
-    parameters: kappa_0
+    dnu_1/dtau = -kappa_1*nu_1 + nu_2
+    dnu_2/dtau = 1 - nu_2
+    parameters: kappa_1
     >>> reduced.named_symbols
-    {kappa_0: a_1/b_22, tau: b_22*t, nu_0: b_22**2*z_1/(a_12*u_2), nu_1: b_22*z_2/u_2}
+    {kappa_1: a_1/b_22, tau: b_22*t, nu_1: b_22**2*z_1/(a_12*u_2), nu_2: b_22*z_2/u_2}
 
 This is a correct reduction of the two equations, and it is true of the model as well:
 put :math:`b_{22} = a_2 + a_{12}` into it and it still holds.  It says the dynamics
-depend on the rates only through :math:`\kappa_0 = a_1 / (a_2 + a_{12})`.
+depend on the rates only through :math:`\kappa_1 = a_1 / (a_2 + a_{12})`.
 
 What it costs is the common unit.  The two compartments are now measured in different
 units, :math:`z_1` in :math:`a_{12} u_2 / b_{22}^2` and :math:`z_2` in
 :math:`u_2 / b_{22}`,
-so the reduced :math:`\nu_0` and :math:`\nu_1` cannot be added to give a total amount.
-And :math:`\kappa_0` is not a product of powers of the model's parameters, because
+so the reduced :math:`\nu_1` and :math:`\nu_2` cannot be added to give a total amount.
+And :math:`\kappa_1` is not a product of powers of the model's parameters, because
 the extra symmetry rescales :math:`a_{12}` while leaving :math:`b_{22}`, which
 contains it, alone.
 
@@ -145,10 +145,10 @@ stands for.  The sum is then part of the system again, and the units it implies 
     {a_2: 1/[t], u_2: [z_1]/[t], a_1: 1/[t], a_12: 1/[t], b_22: 1/[t], t: [t], z_1: [z_1], z_2: [z_1]}
     >>> translator.translate()
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 + kappa_1*nu_1
-    dnu_1/dtau = -kappa_2*nu_1 + 1
-    kappa_2 := kappa_1 + 1
-    parameters: kappa_0, kappa_1, kappa_2
+    dnu_1/dtau = -kappa_1*nu_1 + kappa_2*nu_2
+    dnu_2/dtau = -kappa_3*nu_2 + 1
+    kappa_3 := kappa_2 + 1
+    parameters: kappa_1, kappa_2, kappa_3
 
 Two symmetries, one unit of material.  The units are those of the model as written,
 :math:`1/a_2` for time and :math:`u_2/a_2` for material.  The reduced system has three
@@ -170,9 +170,9 @@ enough:
     2
     >>> translator.translate()
     dtau/dtau = 1
-    dnu_0/dtau = -kappa_0*nu_0 + kappa_1*nu_1
-    dnu_1/dtau = 1 - nu_1
-    parameters: kappa_0, kappa_1
+    dnu_1/dtau = -kappa_1*nu_1 + kappa_2*nu_2
+    dnu_2/dtau = 1 - nu_2
+    parameters: kappa_1, kappa_2
 
 Summary
 ---------

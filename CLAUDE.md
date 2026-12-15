@@ -146,14 +146,16 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   model desr has never seen is as right as the library is. Keep it that way: if a figure
   needs a quantity, the library should be the one to work it out.
 - The naming scheme controls output variable names. It is a **dict** over the keys
-  `parameters`, `independent`, `dependents`, `auxiliaries` and `definitions` (the
-  suffix on a reduced abbreviation's name, `_tilde` by default); all are optional, and one left
-  out takes the default for whichever reduction scheme runs — `desr`'s own `tau`/`nu`/`kappa`
-  for the parameter scheme, Hubert & Labahn's `x` and `y` for the general and
-  dependent-variable schemes, which also keep the system's own clock unless `independent` says
-  otherwise. Whatever is set is honoured by all of them. The positional 3-tuple was removed in
-  2.0: its order followed the symbol order, which changed, so re-reading it would have
-  silently re-pointed every entry.
+  `parameters`, `independent`, `dependents`, `parameter_auxiliaries`, `auxiliaries` and
+  `definitions` (the suffix on a reduced abbreviation's name, `_tilde` by default); all are
+  optional, and one left out takes its value from `DEFAULT_NAMING_SCHEME`, the same under
+  every reduction scheme: `kappa_i`/`nu_i` for invariants in the parameters alone / involving
+  a variable, `mu_i`/`xi_i` for auxiliaries split the same way, and `tau` for a rescaled
+  clock (a clock that is not rescaled keeps its name). `ODETranslator._names_by_column` is
+  the one place names are made: each column is named by its role in the default reduction,
+  each kind counted from 1 (`new_indices_start_at`) without gaps. No two patterns may be the same. The positional
+  3-tuple was removed in 2.0: its order followed the symbol order, which changed, so
+  re-reading it would have silently re-pointed every entry.
 - `exponent_matrix` was previously called `power_matrix` — watch for stale references in docs/comments.
 
 ## Writing for GitHub

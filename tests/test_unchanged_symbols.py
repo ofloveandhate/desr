@@ -146,11 +146,12 @@ class TestWhatKeepsItsName(TestCase):
         self.assertNotEqual(system.independent_variable,
                             reduced.named_symbols[reduced.independent_variable])
 
-    def test_a_generated_name_keeps_its_index(self):
-        # `a` keeps its name and the next invariant is still `y1`: an index is a column.
+    def test_a_kept_name_uses_up_no_number(self):
+        # `a` keeps its name, and the invariant after it is the first that is generated,
+        # so it is `nu_1`: the numbers of a kind have no gaps.
         system = SYSTEMS['dependent-variable scheme with a parameter']()
         reduced = ODETranslator(system).translate()
-        self.assertEqual((S('t'), S('x_0'), S('a'), S('y_1')), tuple(reduced.symbols))
+        self.assertEqual((S('t'), S('xi_1'), S('a'), S('nu_1')), tuple(reduced.symbols))
 
 
 class TestWhatDoesNot(TestCase):
@@ -178,10 +179,11 @@ class TestWhatDoesNot(TestCase):
         self.assertEqual([], false_equations(system, reduced))
 
     def test_names_the_caller_wrote_out(self):
-        system = SYSTEMS['a dimensionless parameter']()
+        # A list of names covers every invariant that involves a variable, kept or not.
+        system = SYSTEMS['no symmetry']()
         reduced = ODETranslator(system, naming_scheme={'dependents': ['Q']}).translate()
-        self.assertEqual(S('q'), reduced.named_symbols[S('Q')])
-        self.assertNotIn(S('q'), reduced.symbols)
+        self.assertEqual(S('z'), reduced.named_symbols[S('Q')])
+        self.assertNotIn(S('z'), reduced.symbols)
 
 
 class TestTheSwitch(TestCase):
@@ -223,11 +225,11 @@ class TestTheSwitch(TestCase):
 
 class TestAKeptNameMeetingAGeneratedOne(TestCase):
     '''
-    A model whose own dimensionless parameter is called `y_1`, reduced by a scheme that
-    generates a `y_1`.  The reduced system would have two symbols with one name.
+    A model whose own dimensionless parameter is called `nu_1`, reduced by a scheme that
+    generates a `nu_1`.  The reduced system would have two symbols with one name.
     '''
 
-    EQUATIONS = ['dz_1/dt = y_1*z_1*(z_1**5*z_2 - 2)/(3*t)',
+    EQUATIONS = ['dz_1/dt = nu_1*z_1*(z_1**5*z_2 - 2)/(3*t)',
                  'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
 
     def test_it_is_refused(self):
@@ -235,19 +237,19 @@ class TestAKeptNameMeetingAGeneratedOne(TestCase):
         with self.assertRaises(ValueError) as caught:
             ODETranslator(system).translate()
         message = str(caught.exception)
-        self.assertIn('y_1 twice', message)
-        self.assertIn('patterns avoid y_1', message)
+        self.assertIn('nu_1 for two of its symbols', message)
+        self.assertIn('naming_scheme that avoids nu_1', message)
 
     def test_a_pattern_that_avoids_the_name_is_the_way_out(self):
         system = ODESystem.from_equations(self.EQUATIONS)
         reduced = ODETranslator(system, naming_scheme={'dependents': 'w'}).translate()
         self.assertEqual(len(reduced.symbols), len(set(reduced.symbols)))
-        self.assertEqual(S('y_1'), reduced.named_symbols[S('y_1')])
+        self.assertEqual(S('nu_1'), reduced.named_symbols[S('nu_1')])
         self.assertEqual([], false_equations(system, reduced))
 
     def test_renaming_it_is_not(self):
-        # Renamed, the parameter no longer holds the name `y1` -- but the scheme still
-        # generates a `y1` for another quantity, and the original still has one.  That
+        # Renamed, the parameter no longer holds the name `nu_1` -- but the scheme still
+        # generates a `nu_1` for another quantity, and the original still has one.  That
         # is the other refusal: one spelling across two systems for two quantities.
         system = ODESystem.from_equations(self.EQUATIONS)
         with self.assertRaises(ValueError) as caught:

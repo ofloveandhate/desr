@@ -42,7 +42,7 @@ class TestNumericTranslator(TestCase):
 
         reduced = {str(v): v for v in self.numeric.reduced.symbols}
         self.tau, self.u, self.v = reduced['tau'], reduced['u'], reduced['v']
-        self.c0, self.c1, self.c2 = reduced['c_0'], reduced['c_1'], reduced['c_2']
+        self.c1, self.c2, self.c3 = reduced['c_1'], reduced['c_2'], reduced['c_3']
 
         self.parameters = {self.k_1: 1.5, self.k_m1: 0.9, self.k_2: 0.4,
                            self.e_0: 0.3, self.s_0: 2.0}
@@ -167,7 +167,7 @@ class TestNumericTranslator(TestCase):
 
     def test_a_one_element_array_is_a_series(self):
         values = {x: numpy.array([float(self.start[x])]) for x in (self.tau, self.u, self.v)}
-        values.update({x: self.start[x] for x in (self.c0, self.c1, self.c2)})
+        values.update({x: self.start[x] for x in (self.c1, self.c2, self.c3)})
         with self.assertRaises(ValueError):
             self.numeric.reverse(values, known_values={self.k_1: 1.5, self.s: 2.0})
 
@@ -358,7 +358,7 @@ class TestTheNumericTranslatorNeedsOnlyTheReduction(TestCase):
                   (('k_0_1', 2.0), ('k_2_3', 3.0), ('k_4_5', 5.0), ('t', 1.5),
                    ('e', 0.7), ('f', 1.1), ('x', 0.9), ('y', 0.4), ('z', 0.2))}
         forward = numeric.forward(values)
-        self.assertAlmostEqual(0.9, float(forward[sympy.Symbol('x_3')]))
+        self.assertAlmostEqual(0.9, float(forward[sympy.Symbol('xi_1')]))
 
         recovered = numeric.reverse(forward, known_values={
             sympy.Symbol('k_0_1'): 2.0, sympy.Symbol('k_2_3'): 3.0,

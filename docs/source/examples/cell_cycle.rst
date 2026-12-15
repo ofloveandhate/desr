@@ -95,11 +95,9 @@ a fixed order, which is the order their reduced counterparts are numbered in.
 Scaling symmetries
 --------------------------
 
-    >>> translator = ODETranslator(system, new_indices_start_at=1)
+    >>> translator = ODETranslator(system)
     >>> translator.num_scaling_symmetries
     7
-
-``new_indices_start_at=1`` numbers the reduced symbols from 1 instead of 0.
 
 The units the reduction infers show what they are.  For the species:
 
@@ -210,7 +208,7 @@ symbols and named with a tilde:
     >>> names[sympy.Symbol('kappa_23')]
     V_2prime/V_2primeprime
 
-The free Cdk is :math:`1 - \nu_2 - \nu_3`, and the rate of degradation is
+The free Cdk is :math:`1 - \nu_3 - \nu_4`, and the rate of degradation is
 :math:`\kappa_{23} (1 - \nu_7) + \nu_7`.  Written out, the equation is
 
     >>> reduced.expanded().derivative_dict[sympy.Symbol('nu_1')]
@@ -232,7 +230,7 @@ The number of symmetries, and so the number of parameters removed, does not depe
 the order.  The choice of units does.  Left in desr's default symbol order (alphabetical, sorted as: params, time, dependents), the system reduces to twenty-three parameters as well:
 
     >>> default = ODESystem.from_tex(tex)
-    >>> other = ODETranslator(default, new_indices_start_at=1)
+    >>> other = ODETranslator(default)
     >>> other.num_scaling_symmetries
     7
     >>> otherwise = other.translate()

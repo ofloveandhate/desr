@@ -454,6 +454,46 @@ class ODESystem(object):
         system._setup(variables, derivatives, **options)
         return system
 
+    def _refuse_one_spelling_for_two_symbols(self, adding=()):
+        '''
+        Refuse a system in which two different sympy symbols have one name.
+
+        `adding` holds symbols about to join the system, checked with it before they do.
+
+        A sympy symbol made with assumptions, ``sympy.Symbol('s', positive=True)``, is a
+        different object from the plain ``s`` that desr reads a name as, so a system given
+        the one and equations written in the other would carry two symbols called `s`.
+        Which is meant cannot be told, and every later step would treat them as two.
+
+        Raises:
+            ValueError: naming the spelling and how the two differ.
+        '''
+        symbols = set(self._variables) | set(adding)
+        for derivative in self._derivatives:
+            if derivative is not None:
+                symbols |= sympy.sympify(derivative).free_symbols
+        by_name = {}
+        for symbol in symbols:
+            by_name.setdefault(str(symbol), set()).add(symbol)
+        for name, spelled in sorted(by_name.items()):
+            if len(spelled) < 2:
+                continue
+            # The assumptions as written, where sympy keeps them, rather than every one
+            # they imply.
+            written = [getattr(symbol, '_assumptions_orig', symbol.assumptions0)
+                       for symbol in spelled]
+            assumptions = sorted({', '.join('{}={}'.format(key, value)
+                                            for key, value in sorted(given.items()))
+                                  for given in written
+                                  if given and given != {'commutative': True}})
+            raise ValueError(
+                'Two different symbols are both called {name}{told}.  desr reads a name as a '
+                'plain symbol; give {name!r}, or sympy.Symbol({name!r}), wherever the symbol '
+                'is passed.'.format(
+                    name=name,
+                    told=(', one made with the assumptions {}'.format(', '.join(assumptions))
+                          if assumptions else '')))
+
     def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_units=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
                forward_monomials=None, physical_dimensions=None, definitions=None):
         self._variables = tuple(variables)
@@ -486,6 +526,7 @@ class ODESystem(object):
         # sanity checks
         assert len(self._variables) == len(self._derivatives)
         assert self._derivatives[self.independent_variable_index] == sympy.sympify(1)
+        self._refuse_one_spelling_for_two_symbols()
 
         # Reclassify before anything else reads the derivatives, so that the rest of
         # construction sees the system the caller asked for.
@@ -942,9 +983,9 @@ class ODESystem(object):
         >>> reduced = system.reduce_scaling_symmetries()
         >>> reduced
         dtau/dtau = 1
-        dnu_0/dtau = -nu_0**2 + nu_0
+        dnu_1/dtau = -nu_1**2 + nu_1
         >>> reduced.named_symbols
-        {tau: r*t, nu_0: n/K}
+        {tau: r*t, nu_1: n/K}
         '''
         return self.translator().translate(**options)
 
@@ -1031,7 +1072,7 @@ class ODESystem(object):
         What each symbol of this reduced system stands for.
 
         A map from the system's own symbol to the Laurent monomial in the **original**
-        system's symbols that it denotes -- ``{t: k_2_3*t, x_3: x, y_1: e*k_0_1/k_2_3, ...}``.
+        system's symbols that it denotes -- ``{tau: k_2_3*t, xi_1: x, nu_1: e*k_0_1/k_2_3, ...}``.
 
         :const:`None` for a system that is not a reduction, and for one reduced by hand
         rather than by a translation.  **Not an empty dict**: the map only means anything
@@ -1079,7 +1120,7 @@ class ODESystem(object):
         until a unit is named.
 
         **Substituting this into an invariant gives its value, not an equality.**  The
-        enzyme chain's :math:`y_1` is :math:`e k_{01}/k_{23}`, which is dimensionless.
+        enzyme chain's :math:`\\nu_1` is :math:`e k_{01}/k_{23}`, which is dimensionless.
         Substituting here turns it into :math:`e`, which is not -- what the result means
         is "the value of :math:`e` in the chosen units", and the dimensionless reading is
         only available in the first form.  This is why
@@ -1303,7 +1344,7 @@ class ODESystem(object):
         {y_0: 0}
 
         A reduced system is the other case: its symbols are dimensionless, so a number
-        there has no units to carry and stays a number.  That is how ``nu_0(0) = 1`` comes
+        there has no units to carry and stays a number.  That is how ``nu_1(0) = 1`` comes
         out of a reduction.
 
         An expression that is neither is still refused:
@@ -1341,7 +1382,7 @@ class ODESystem(object):
             #
             # A reduced system is the other case and keeps the number.  Its symbols are
             # dimensionless, so there are no units to carry and no `1`s of different units
-            # to confuse, which is how `nu_0(0) = 1` comes out of a reduction.
+            # to confuse, which is how `nu_1(0) = 1` comes out of a reduction.
             value = None
             if init_cond.is_number and not self.is_reduced:
                 init_cond, value = self._initial_condition_symbol(variable), init_cond
@@ -1365,7 +1406,7 @@ class ODESystem(object):
             # The expression is the case worth spelling out.  A reduced system's initial
             # condition need not be a single symbol: once a column operation changes what
             # a dependent is measured in, `v(0)` comes out as a monomial in two reduced
-            # parameters, such as `kappa_4/kappa_0`.  Adding that to the symbol list made it
+            # parameters, such as `kappa_5/kappa_1`.  Adding that to the symbol list made it
             # a "parameter" that is not a symbol at all, and the next `subs` died in
             # `_variable_sanity_check` saying so.
             new_symbols = sorted(init_cond.free_symbols - set(self.symbols), key=str)
@@ -2021,6 +2062,9 @@ class ODESystem(object):
         '''
         if not new_vars:
             return
+        # Before anything changes: a symbol made with assumptions is a second symbol of
+        # a name the system may already have.
+        self._refuse_one_spelling_for_two_symbols(new_vars)
         at = self.independent_variable_index
         variables = list(self._variables)
         derivatives = list(self._derivatives)
