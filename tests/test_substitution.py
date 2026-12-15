@@ -64,6 +64,51 @@ class TestRenamesAreBijections(TestCase):
                 self.assertEqual(symmetries(system.subs(to_sub)), symmetries(system))
 
 
+class TestANameTheSystemDoesNotHave(TestCase):
+    '''
+    A substitution names what it replaces.  A name the system does not have has nothing
+    to replace, and a misspelt name, or one a reduction no longer makes, used to give the
+    system back unchanged (#120).
+    '''
+
+    def setUp(self):
+        self.system = ODESystem(equations=['dx/dt = -k_1*x*y + k_2*y',
+                                           'dy/dt = k_1*x*y - k_2*y'])
+
+    def test_a_misspelt_parameter_is_refused_by_name(self):
+        with self.assertRaises(ValueError) as caught:
+            self.system.subs({'K': 'k_1'})
+        message = str(caught.exception)
+        self.assertIn('K is not a symbol of this system', message)
+        self.assertIn('k_1', message)
+
+    def test_a_reduced_systems_name_written_without_its_underscore(self):
+        reduced = ODETranslator(self.system).translate()
+        name = next(str(symbol) for symbol in reduced.dependents)
+        misspelt = name.replace('_', '')
+        with self.assertRaises(ValueError) as caught:
+            reduced.subs({misspelt: 'u'})
+        self.assertIn(misspelt, str(caught.exception))
+        # Spelt as the reduction spells it, it is made.
+        self.assertIn(sympy.Symbol('u'), reduced.subs({name: 'u'}).symbols)
+
+    def test_an_expression_with_one_unknown_name_in_it(self):
+        with self.assertRaises(ValueError) as caught:
+            self.system.subs({'k_1 + k_3': 'q'})
+        self.assertIn('k_3 is not a symbol', str(caught.exception))
+
+    def test_an_expression_in_the_systems_own_names_is_not_this_case(self):
+        # Written in the system's names, it is a definition even where the equations do
+        # not contain it as written.
+        named = self.system.subs({'k_1 + k_2': 'q'})
+        self.assertEqual(sympy.sympify('k_1 + k_2'), named.definitions[sympy.Symbol('q')])
+
+    def test_a_defined_name_is_a_name_the_system_has(self):
+        named = self.system.subs({'k_1 + k_2': 'q'})
+        renamed = named.subs({'q': 'Q'})
+        self.assertIn(sympy.Symbol('Q'), renamed.definitions)
+
+
 class TestASubstitutionIsOneMap(TestCase):
 
     def test_the_order_of_the_pairs_does_not_matter(self):

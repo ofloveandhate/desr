@@ -345,7 +345,7 @@ class TestStoredProvenance(TestCase):
 
     def test_the_provenance_survives_a_substitution(self):
         reduced = self.translator.translate_general()
-        substituted = reduced.subs({'y_3': 'Y'})
+        substituted = reduced.subs({'y_4': 'Y'})
         self.assertEqual(reduced.scheme, substituted.scheme)
         self.assertEqual(reduced.num_scaling_symmetries,
                          substituted.num_scaling_symmetries)
@@ -358,7 +358,7 @@ class TestStoredProvenance(TestCase):
         the record of how the system was reduced, which it cannot reconstruct.
         '''
         reduced = self.translator.translate_general(normalise_parameters=False)
-        substituted = reduced.subs({'y_3': 'Y'})
+        substituted = reduced.subs({'y_4': 'Y'})
         self.assertEqual(('x_0', 'x_1', 'x_2'),
                          tuple(map(str, substituted.auxiliary_names)))
         for auxiliary in reduced.auxiliary_names:

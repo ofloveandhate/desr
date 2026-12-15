@@ -81,6 +81,10 @@ replaces it.
   - `\dfrac`, `\tfrac` and `\cfrac` are read as `\frac`.  `\dfrac{a x}{b}`
     on a right-hand side was `a*d*x/b`, with a parameter `d` that nobody
     wrote; `\tfrac` multiplied by `t` and `\cfrac` by `c`.
+  - `subs` refuses a left-hand side that mentions a name the system does not
+    have, as a symbol or a defined name, and says which and what the system
+    has.  A misspelt name, or one a reduction no longer makes, gave the
+    system back unchanged.  (#120)
 
 ### Reading and writing TeX
 
