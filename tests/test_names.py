@@ -16,11 +16,12 @@ from desr.ode_translation import ReductionScheme
 from desr.chemical_reaction_network import ChemicalReactionNetwork, ChemicalSpecies, Complex, Reaction
 from desr.tex_tools import expr_to_tex
 
-#: Names of every shape that reads back today.  Names sympy styles (``xdot``, ``xprime``),
-#: names with two underscores and accent suffixes are #114's, and names sympy reads as one
-#: of its own objects (``Lambda``) are #110's; they are left out here.
+#: Names of every shape desr writes: digits as part of a name or after an underscore,
+#: Greek letters, several subscripts, accents, primes, and names sympy would style or read
+#: as its own (``xdot``, ``Alpha``, ``Lambda``, ``lambda``).
 NAMES = ['x', 'x1', 'x_1', 'x12', 'kappa12', 'alpha', 'totalCdc25', 'Cdc25P',
-         'CO2', 'H2O', 'k2a', 'k_25', 'k_m1', 'x1_a']
+         'CO2', 'H2O', 'k2a', 'k_25', 'k_m1', 'x1_a', 'k_0_1', 'k_max', 'x_alpha',
+         'xdot', 'xhat', 'Alpha', 'Lambda', 'lambda', 'x_tilde', 'Cdk_tilde', 'V_25prime']
 
 #: Hubert & Labahn's Example 6.4, in their notation.
 HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
@@ -81,7 +82,8 @@ class TestDigitsAsSubscripts(TestCase):
     '''
 
     #: Names whose digits are part of them, and names they must not disturb.
-    WRITTEN = ['dz1/dt = -k25*z1*z2 + alpha1*z2', 'dz2/dt = k_m1*z1 - totalCdc25*z2']
+    WRITTEN = ['dz1/dt = -k25*z1*z2 + alpha1*z2',
+               'dz2/dt = k_m1*z1 - totalCdc25*z2 + c1_tilde*k1_2']
 
     def test_a_name_is_typeset_as_sympy_typesets_it(self):
         for name in ['z1', 'k25', 'alpha1', 'totalCdc25', 'x', 'k_m1']:

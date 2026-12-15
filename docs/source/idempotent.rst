@@ -87,7 +87,7 @@ when :math:`x_3` is multiplied by a constant, and no other equation mentions
     >>> rebuilt_reduced_enzyme.maximal_scaling_matrix()
     Matrix([[0, 1, 0, 0, 0, 0]])
     >>> rebuilt_reduced_enzyme.scaling_symmetries()
-    [{x_3: lamda*x_3}]
+    [{x_3: lambda*x_3}]
 
 That freedom is the constant of integration of the quadrature.  It is not a symmetry
 the first reduction missed: the invariants :math:`y_1, \ldots, y_4` and the clock are

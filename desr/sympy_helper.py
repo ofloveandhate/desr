@@ -7,16 +7,41 @@ Author: Richard Tanburn (richard.tanburn@gmail.com)
 """
 
 import fractions
+import keyword
 import re
+from tokenize import NAME, OP, STRING
+
 import sympy
 from sympy.abc import _clash1, _clash2
+from sympy.parsing.sympy_parser import (TokenError, convert_xor, parse_expr,
+                                        standard_transformations)
 
 #: Names sympy would otherwise read as something other than a symbol.  `_clash1` holds the
 #: single letters -- `E I N O Q S` -- and `_clash2` the multi-letter ones -- `beta gamma
-#: pi zeta`.  A modeller writing `dS/dt = -beta*S*I` means five symbols, not Euler's
+#: pi zeta`; `Lambda` and `Chi` are Greek capitals that sympy also names a class and a
+#: function.  A modeller writing `dS/dt = -beta*S*I` means five symbols, not Euler's
 #: number, the imaginary unit and two sympy functions, so desr reads every name as a symbol
 #: unless told otherwise.
-SYMBOL_CLASHES = dict(_clash1, **_clash2)
+SYMBOL_CLASHES = dict(_clash1, **_clash2,
+                      **{name: sympy.Symbol(name) for name in ('Lambda', 'Chi')})
+
+
+def _keywords_as_symbols(tokens, local_dict, global_dict):
+    '''
+    A sympy parser transformation that makes a Python keyword a symbol of that name.
+
+    Python's parser reads ``lambda``, ``in``, ``is`` and the rest as syntax, so
+    ``-lambda*x`` is not an expression at all; and ``x and y`` is one, which evaluates to
+    ``y``.  Each keyword is turned into ``Symbol('lambda')`` before parsing.  ``None`` is
+    left alone, and stays an error.
+    '''
+    result = []
+    for number, value in tokens:
+        if number == NAME and keyword.iskeyword(value) and value != 'None':
+            result.extend([(NAME, 'Symbol'), (OP, '('), (STRING, repr(value)), (OP, ')')])
+        else:
+            result.append((number, value))
+    return result
 
 #: How close two floating-point values must be to count as the same one.
 #:
@@ -73,12 +98,30 @@ def sympify_expression(expr, numeric=()):
     pi*x
     >>> sympify_expression('pi*x', numeric=['pi']).free_symbols
     {x}
+
+    A Python keyword is a name like any other, so a rate constant called ``lambda`` is a
+    symbol, and ``x and y`` is not an expression:
+
+    >>> sympify_expression('-lambda*x')
+    -lambda*x
+    >>> sympify_expression('x and y')
+    Traceback (most recent call last):
+        ...
+    sympy.core.sympify.SympifyError: Sympify of expression 'could not parse 'x and y'' failed, because of exception being raised:
+    SyntaxError: invalid syntax (<string>, line 1)
     '''
     if not isinstance(expr, str):
         return sympy.sympify(expr)
     locals_ = {name: symbol for name, symbol in SYMBOL_CLASHES.items()
                if name not in set(numeric)}
-    return sympy.sympify(expr, locals=locals_)
+    # sympify's own reading of a string, with keywords made symbols first.
+    transformations = ((_keywords_as_symbols,) + standard_transformations
+                       + (convert_xor,))
+    try:
+        return parse_expr(expr.replace('\n', ''), local_dict=locals_,
+                          transformations=transformations)
+    except (TokenError, SyntaxError) as exc:
+        raise sympy.SympifyError('could not parse %r' % expr, exc)
 
 
 def to_symbol(name, numeric=()):
