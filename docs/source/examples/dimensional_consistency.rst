@@ -39,8 +39,8 @@ translating using desr leaves one parameter:
     Matrix([[b/a, a*t, x]])
     >>> translator.translate()
     dtau/dtau = 1
-    dx/dtau = kappa_0*x + kappa_0 + x
-    parameters: kappa_0
+    dx/dtau = kappa_1*x + kappa_1 + x
+    parameters: kappa_1
 
 A change of variables *seems* to give another symmetry
 -----------------------------------------------------------
@@ -74,7 +74,7 @@ Further, the reduction removes both parameters:
     Matrix([[c*t, c*x/b]])
     >>> translator.translate()
     dtau/dtau = 1
-    dnu_0/dtau = nu_0 + 1
+    dnu_1/dtau = nu_1 + 1
 
 This is a correct reduction of the equation :math:`dx/dt = c x + b`.  With
 :math:`\nu = c x / b` and :math:`\tau = c t` that equation is :math:`d\nu/d\tau = \nu + 1`
@@ -102,8 +102,8 @@ Two ways to keep the information
     {b: 1/[t], c: 1/[t], t: [t], x: 1}
     >>> translator.translate()
     dtau/dtau = 1
-    dx/dtau = kappa_0*x + 1
-    parameters: kappa_0
+    dx/dtau = kappa_1*x + 1
+    parameters: kappa_1
 
 One symmetry again, :math:`x` without a unit again, and one parameter left.
 
@@ -119,9 +119,9 @@ still related, and the definition is carried through the reduction:
     1
     >>> translator.translate()
     dtau/dtau = 1
-    dx/dtau = kappa_0*x + kappa_0 + x
-    kappa_1 := kappa_0 + 1
-    parameters: kappa_0, kappa_1
+    dx/dtau = kappa_1*x + kappa_1 + x
+    kappa_2 := kappa_1 + 1
+    parameters: kappa_1, kappa_2
 
 The four side by side
 -----------------------

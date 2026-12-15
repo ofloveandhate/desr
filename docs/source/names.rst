@@ -79,30 +79,29 @@ Names a reduction makes
 -----------------------
 
 A reduction names the symbols it introduces with an index as a subscript, so that the
-reduced equations typeset as they would be written by hand.  The parameter scheme uses
-``tau`` for the rescaled time, ``nu_0, nu_1, ...`` for the dependent variables and
-``kappa_0, kappa_1, ...`` for the parameters.  The general and dependent-variable schemes
-follow Hubert & Labahn :cite:`Hubert2013c`, with auxiliaries ``x_0, x_1, ...`` and
-invariants ``y_0, y_1, ...``.
+reduced equations typeset as they would be written by hand.  Every scheme uses the same
+names: ``tau`` for a rescaled time, ``nu_1, nu_2, ...`` for the invariants that involve a
+variable, ``kappa_1, kappa_2, ...`` for those in the parameters alone, and ``xi_1, ...``
+and ``mu_1, ...`` for the auxiliaries split the same way.  :ref:`default-names` says why.
 
     >>> enzyme = ODESystem(equations=['dx/dt = -k_1*x*y + k_2*y', 'dy/dt = k_1*x*y - k_2*y'])
     >>> reduced = ODETranslator(enzyme).translate()
     >>> reduced
     dtau/dtau = 1
-    dnu_0/dtau = -nu_0*nu_1 + nu_1
-    dnu_1/dtau = nu_0*nu_1 - nu_1
+    dnu_1/dtau = -nu_1*nu_2 + nu_2
+    dnu_2/dtau = nu_1*nu_2 - nu_2
     >>> print(reduced.to_tex())
     \frac{d\tau}{d\tau} &= 1 \\
-    \frac{d\nu_{0}}{d\tau} &= - \nu_{0} \nu_{1} + \nu_{1} \\
-    \frac{d\nu_{1}}{d\tau} &= \nu_{0} \nu_{1} - \nu_{1}
+    \frac{d\nu_{1}}{d\tau} &= - \nu_{1} \nu_{2} + \nu_{2} \\
+    \frac{d\nu_{2}}{d\tau} &= \nu_{1} \nu_{2} - \nu_{2}
 
 A naming scheme gives each kind of symbol a pattern of its own, and the index follows the
 pattern after an underscore:
 
     >>> ODETranslator(enzyme, naming_scheme={'dependents': 'u'}).translate()
     dtau/dtau = 1
-    du_0/dtau = -u_0*u_1 + u_1
-    du_1/dtau = u_0*u_1 - u_1
+    du_1/dtau = -u_1*u_2 + u_2
+    du_2/dtau = u_1*u_2 - u_2
 
 
 Taking care over names
@@ -127,7 +126,7 @@ name:
 
 Use the two together, and only for a system whose names do not also use subscripts of
 digits: with them ``x1`` and ``x_1`` are typeset alike, and the names a reduction makes,
-``nu_0``, read back as ``nu0``.
+``nu_1``, read back as ``nu1``.
 
 **Write TeX in a raw string.**  In a Python string that is not raw, ``'\tau'`` is a tab
 followed by ``au``.  :meth:`~desr.ode_system.ODESystem.from_tex` refuses a control
@@ -137,24 +136,24 @@ write it.
 **Look a symbol up by the name it has.**  A sympy symbol is the name it was made with,
 so to find a reduced symbol in a dict that `desr` returns, use its full name:
 
-    >>> reduced.derivative_dict[sympy.Symbol('nu_0')]
-    -nu_0*nu_1 + nu_1
-    >>> sympy.Symbol('nu0') in reduced.derivative_dict
+    >>> reduced.derivative_dict[sympy.Symbol('nu_1')]
+    -nu_1*nu_2 + nu_2
+    >>> sympy.Symbol('nu1') in reduced.derivative_dict
     False
 
 **Leave a reduction's names to the reduction.**  A symbol that a reduction leaves
 unchanged keeps its name.  If a system's own symbol has a name the reduction generates
-for something else, such as a parameter called ``kappa_0``, the reduced system would use
+for something else, such as a parameter called ``kappa_1``, the reduced system would use
 one name for two quantities, and the reduction is refused.  A naming scheme with another
 pattern is the way out:
 
-    >>> own = ODESystem(equations=['dx/dt = a*x - a*kappa_0*x - b*x*y', 'dy/dt = b*x*y - c*y'])
+    >>> own = ODESystem(equations=['dx/dt = a*x - a*kappa_1*x - b*x*y', 'dy/dt = b*x*y - c*y'])
     >>> ODETranslator(own).translate()
     Traceback (most recent call last):
         ...
-    ValueError: The reduced system would use the name kappa_0 twice: once for a symbol the reduction leaves unchanged, which keeps its name, and once as a generated name.  Pass a naming_scheme whose patterns avoid kappa_0.
+    ValueError: The reduced system would use the name kappa_1 for two of its symbols.  A symbol the reduction leaves unchanged keeps its name, and the naming scheme gives the others theirs; pass a naming_scheme that avoids kappa_1.
     >>> ODETranslator(own, naming_scheme={'parameters': 'theta'}).translate().parameters
-    (kappa_0, theta_0)
+    (kappa_1, theta_1)
 
 **Give each symbol one equation.**  A second equation for the same symbol is refused,
 rather than replacing the first:

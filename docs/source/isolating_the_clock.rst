@@ -35,14 +35,14 @@ gives these invariants:
 
 Both invariants contain :math:`t`.  The second, :math:`b^2 t`, is the independent variable times a
 parameter, so the reduction takes it as the clock :math:`\tau`.  The first is
-:math:`y_0 = a^2 u / t`, and its equation has :math:`\tau` in it:
+:math:`\nu_1 = a^2 u / t`, and its equation has :math:`\tau` in it:
 
     >>> translator.translate()
     dtau/dtau = 1
-    dy_0/dtau = 2*y_0 - y_0/tau + 1/tau
+    dnu_1/dtau = 2*nu_1 - nu_1/tau + 1/tau
 
 This is a correct reduction.  Sadly the resulting system is not autonomous, although the original is.
-The :math:`1/\tau` terms come from the :math:`1/t` inside :math:`y_0`: differentiating
+The :math:`1/\tau` terms come from the :math:`1/t` inside :math:`\nu_1`: differentiating
 :math:`a^2 u / t` differentiates the :math:`1/t` as well.
 
 Another basis of the same invariants
@@ -53,7 +53,7 @@ Observe first that the product of two invariants is an invariant.  For example
 
 .. math::
 
-    y_0 \cdot \tau = \frac{a^2 u}{t} \cdot b^2 t = a^2 b^2 u ,
+    \nu_1 \cdot \tau = \frac{a^2 u}{t} \cdot b^2 t = a^2 b^2 u ,
 
 which has no :math:`t`.  The pair :math:`(a^2 b^2 u,\ b^2 t)` generates the same
 invariants as the pair :math:`(a^2 u / t,\ b^2 t)`: each can be written as a product of
@@ -69,7 +69,7 @@ do, so a second translator is built here to keep the first for comparison:
     Matrix([[a**2*b**2*u, b**2*t]])
     >>> translator_with_isolate_enabled.translate()
     dtau/dtau = 1
-    dy_0/dtau = 2*y_0 + 1
+    dnu_1/dtau = 2*nu_1 + 1
 
 Writing :math:`\nu = a^2 b^2 u` and :math:`\tau = b^2 t`, this is
 :math:`d\nu/d\tau = 2\nu + 1`, which is autonomous.
