@@ -94,7 +94,7 @@ class TestDegenerateSystems(TestCase):
         self.assertEqual(len(reduced.symbols),
                          expected_symbol_count(translator))
         # Nothing is left but the independent variable and the one auxiliary.
-        self.assertEqual([str(v) for v in reduced.symbols], ['t', 'x_0'])
+        self.assertEqual([str(v) for v in reduced.symbols], ['t', 'xi_1'])
 
     def test_a_system_with_no_invariants_under_the_general_scheme(self):
         system = ODESystem.from_equations(['dz/dt = z'])

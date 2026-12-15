@@ -320,19 +320,19 @@ class TestASharedNameThatMeansTheSameThing(TestCase):
     '''
 
     def test_a_name_that_would_denote_something_else_is_still_refused(self):
-        # Predator-prey with its parameter `d` spelled `kappa_0`.  The reduction names an
-        # invariant `kappa_0` too, and that invariant is `kappa_0/K`: one spelling, two
+        # Predator-prey with its parameter `d` spelled `kappa_1`.  The reduction names an
+        # invariant `kappa_1` too, and that invariant is `kappa_1/K`: one spelling, two
         # quantities.
         system = ODESystem.from_equations(
-            ['dn/dt = n*( r*(1 - n/K) - k*p/(n+kappa_0) )', 'dp/dt = s*p*(1 - h*p / n)'])
+            ['dn/dt = n*( r*(1 - n/K) - k*p/(n+kappa_1) )', 'dp/dt = s*p*(1 - h*p / n)'])
         with self.assertRaises(ValueError) as caught:
             ODETranslator(system).translate()
-        self.assertIn('kappa_0', str(caught.exception))
+        self.assertIn('kappa_1', str(caught.exception))
         self.assertIn('two different quantities', str(caught.exception))
 
     def test_a_name_that_denotes_itself_is_not(self):
         # A system with no symmetry, already written in the names a reduction generates.
-        nu0, tau = sympy.symbols('nu_0 tau')
+        nu0, tau = sympy.symbols('nu_1 tau')
         system = ODESystem({nu0: nu0 + 1 + tau}, indep_var=tau)
         self.assertEqual(0, system.maximal_scaling_matrix().rows)
         reduced = ODETranslator(system).translate()

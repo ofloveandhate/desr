@@ -178,7 +178,7 @@ class TestTheReducedSystemIsTheDynamicsOfItsMonomials(SeriesCase):
         reduced = ODETranslator(system).translate()
 
         swapped = dict(reduced.named_symbols)
-        first, second = S('y_3'), S('y_4')
+        first, second = S('nu_3'), S('nu_4')
         swapped[first], swapped[second] = swapped[second], swapped[first]
         self.assertGreater(self.disagreement(original, reduced, swapped), 1e-2)
 
@@ -207,7 +207,7 @@ class TestTheReducedSystemIsTheDynamicsOfItsMonomials(SeriesCase):
 class TestASeriesThroughAReductionThatCarriesAnAuxiliary(SeriesCase):
     '''
     The enzyme chain's default reduction normalises three constant auxiliaries and keeps
-    the one that moves, `x_3`.  Its series is in the solution, so recovering the original
+    the one that moves, `xi_1`.  Its series is in the solution, so recovering the original
     system needs the three rate constants and nothing else.
     '''
 
@@ -227,9 +227,9 @@ class TestASeriesThroughAReductionThatCarriesAnAuxiliary(SeriesCase):
         # Three normalised, one carried: neither "carries its auxiliaries" nor "carries
         # none", which is the case the series path did not have.
         self.assertEqual(3, len(self.reduced.normalisations))
-        self.assertEqual((S('x_3'),), tuple(self.reduced.auxiliary_names))
+        self.assertEqual((S('xi_1'),), tuple(self.reduced.auxiliary_names))
         self.assertFalse(self.numeric.carries_auxiliaries)
-        self.assertEqual(1, np.ndim(self.forward[S('x_3')]))
+        self.assertEqual(1, np.ndim(self.forward[S('xi_1')]))
 
     def test_the_series_comes_back_from_the_constants_alone(self):
         recovered = self.numeric.reverse(self.forward, known_values=self.PARAMETERS)
@@ -376,7 +376,7 @@ class TestASeriesThatStartsAtZero(SeriesCase):
              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
         through_zero = {S('t'): np.linspace(0.0, 1.0, 5),
-                        S('y_0'): np.ones(5), S('y_1'): np.ones(5)}
+                        S('nu_1'): np.ones(5), S('nu_2'): np.ones(5)}
         with time_limit(60):
             with self.assertRaises(ValueError) as caught:
                 numeric.recover_auxiliaries(through_zero, auxiliaries=[1.0])
