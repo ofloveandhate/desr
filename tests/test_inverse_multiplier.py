@@ -10,9 +10,9 @@ from desr.ode_translation import ODETranslator, _int_inv, extend_rectangular_mat
 
 MICHAELIS_MENTEN = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
                     'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
-HL_6_4 = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
-HL_6_6 = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-          'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
+HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
+HL_6_6 = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+          'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
 
 
 class TestTheBlocksOfTheInverseMultiplier(TestCase):

@@ -151,7 +151,7 @@ class NumericTranslator(object):
     >>> original = {t: 2.0, n: 1.0, p: 0.5, K: 5.0, d: 0.7, h: 1.3, k: 0.9, r: 1.1, s: 0.4}
     >>> reduced_values = numeric.forward(original)
     >>> sorted(str(x) for x in reduced_values)
-    ['kappa0', 'kappa1', 'kappa2', 'nu0', 'nu1', 'tau']
+    ['kappa_0', 'kappa_1', 'kappa_2', 'nu_0', 'nu_1', 'tau']
 
     And you can reverse-translate, given three values we already know.
 
@@ -624,10 +624,10 @@ class NumericTranslator(object):
 
         A system with the independent variable in its right-hand side need not be so kind.
 
-        >>> equations = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-        ...              'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
+        >>> equations = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+        ...              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
         >>> system = ODESystem.from_equations(equations)
-        >>> system.reorder_symbols(['t', 'z1', 'z2'])
+        >>> system.reorder_symbols(['t', 'z_1', 'z_2'])
         >>> translator = ODETranslator(system)
         >>> moving = translator.translate_general(
         ...     include_aux_vars=False).numeric_translator()
@@ -636,7 +636,7 @@ class NumericTranslator(object):
         >>> moving.auxiliaries_are_constant
         False
         >>> moving.auxiliary_growth_rates()
-        [(2*y0*y1 - 1)/(3*t)]
+        [(2*y_0*y_1 - 1)/(3*t)]
         '''
         if self._growth_rates is None:
             if self.scheme == ReductionScheme.PARAMETER:

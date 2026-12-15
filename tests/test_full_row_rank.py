@@ -29,10 +29,10 @@ WITH_SYMMETRY = {
     'predator-prey': lambda: ODESystem.from_equations(
         ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )', 'dp/dt = s*p*(1 - h*p / n)']),
     'Hubert & Labahn 6.4': lambda: ODESystem.from_equations(
-        ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']),
+        ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']),
     'Hubert & Labahn 6.6': lambda: ODESystem.from_equations(
-        ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-         'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']),
+        ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+         'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']),
     'enzyme chain': lambda: ChemicalReactionNetwork.from_diagram(
         'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system(),
     'decay': lambda: ODESystem.from_equations(['dn/dt = -n/tc']),
@@ -320,19 +320,19 @@ class TestASharedNameThatMeansTheSameThing(TestCase):
     '''
 
     def test_a_name_that_would_denote_something_else_is_still_refused(self):
-        # Predator-prey with its parameter `d` spelled `kappa0`.  The reduction names an
-        # invariant `kappa0` too, and that invariant is `kappa0/K`: one spelling, two
+        # Predator-prey with its parameter `d` spelled `kappa_0`.  The reduction names an
+        # invariant `kappa_0` too, and that invariant is `kappa_0/K`: one spelling, two
         # quantities.
         system = ODESystem.from_equations(
-            ['dn/dt = n*( r*(1 - n/K) - k*p/(n+kappa0) )', 'dp/dt = s*p*(1 - h*p / n)'])
+            ['dn/dt = n*( r*(1 - n/K) - k*p/(n+kappa_0) )', 'dp/dt = s*p*(1 - h*p / n)'])
         with self.assertRaises(ValueError) as caught:
             ODETranslator(system).translate()
-        self.assertIn('kappa0', str(caught.exception))
+        self.assertIn('kappa_0', str(caught.exception))
         self.assertIn('two different quantities', str(caught.exception))
 
     def test_a_name_that_denotes_itself_is_not(self):
         # A system with no symmetry, already written in the names a reduction generates.
-        nu0, tau = sympy.symbols('nu0 tau')
+        nu0, tau = sympy.symbols('nu_0 tau')
         system = ODESystem({nu0: nu0 + 1 + tau}, indep_var=tau)
         self.assertEqual(0, system.maximal_scaling_matrix().rows)
         reduced = ODETranslator(system).translate()

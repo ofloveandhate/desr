@@ -13,6 +13,7 @@ Contents
 
    examples/_example_index
    symbol_kinds
+   names
    three_schemes
    isolating_the_clock
    no_symmetry

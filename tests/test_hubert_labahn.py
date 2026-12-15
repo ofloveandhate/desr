@@ -38,7 +38,7 @@ from desr.matrix_normal_forms import is_hnf_col, is_normal_hermite_multiplier, n
 from desr.ode_system import ODESystem
 from desr.ode_translation import ODETranslator
 
-t, z1, z2 = sympy.symbols('t z1 z2')
+t, z1, z2 = sympy.symbols('t z_1 z_2')
 
 
 class TestExample24(TestCase):
@@ -87,12 +87,12 @@ class TestExample66(TestCase):
     Example 6.6, pp. 503-504 -- the one the library's own examples and documentation
     reproduce, which makes it the test that matters most.
 
-    The paper prints the scaling matrix [3 -1 5] over (t, z1, z2), the invariants
-    y1 = t*z1**3 and y2 = z1**2*z2/t, and the auxiliary x = t*z1**2.
+    The paper prints the scaling matrix [3 -1 5] over (t, z_1, z_2), the invariants
+    y_1 = t*z_1**3 and y_2 = z_1**2*z_2/t, and the auxiliary x = t*z_1**2.
     '''
 
-    EQUATIONS = ['dz1/dt = z1/t * (-2/3 + 1/3 *z1**5 *z2 )',
-                 'dz2/dt = z2/t * ( 10/3 - 2/3 *z1**5 *z2 + z1**2*z2/t )']
+    EQUATIONS = ['dz_1/dt = z_1/t * (-2/3 + 1/3 *z_1**5 *z_2 )',
+                 'dz_2/dt = z_2/t * ( 10/3 - 2/3 *z_1**5 *z_2 + z_1**2*z_2/t )']
 
     SCALING_MATRIX = sympy.Matrix([[3, -1, 5]])
 

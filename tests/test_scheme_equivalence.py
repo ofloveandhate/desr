@@ -24,7 +24,7 @@ from oracles import false_equations
 
 MICHAELIS_MENTEN = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
                     'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
-HL_6_4 = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
 
 def disagreements(first, second):
@@ -86,8 +86,8 @@ class TestTheGeneralSchemeWithBothStepsIsTheParameterScheme(TestCase):
 class TestTheGeneralSchemeOnADependentVariableSystem(TestCase):
 
     SYSTEMS = {
-        'Hubert & Labahn 6.4': ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'],
-        'with a parameter': ['dz1/dt = a*z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'],
+        'Hubert & Labahn 6.4': ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'],
+        'with a parameter': ['dz_1/dt = a*z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'],
     }
 
     def test_it_is_the_dependent_variable_scheme_up_to_names(self):
@@ -110,8 +110,8 @@ class TestWithBothStepsOffItIsHubertAndLabahn(TestCase):
         # "t dy1/dt = y1 (y1 y2 - 1)  and  t dy2/dt = y2 (1 + y2)", for the invariants
         # t z1^3 and z1^2 z2 / t.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         reduced = ODETranslator(system).translate_general(normalise_parameters=False, rescale_clock=False)
         t, z1, z2 = system.symbols
         name = {monomial: symbol for symbol, monomial in reduced.named_symbols.items()}
@@ -123,7 +123,7 @@ class TestWithBothStepsOffItIsHubertAndLabahn(TestCase):
     def test_example_6_4(self):
         # "dy/dt = y (1 + 1/t)" for the invariant y = z1 z2.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
+            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         reduced = ODETranslator(system).translate_dep_var(normalise_parameters=False)
         t, z1, z2 = system.symbols
         name = {monomial: symbol for symbol, monomial in reduced.named_symbols.items()}
@@ -141,7 +141,7 @@ class TestATranslatorBuiltWithoutTheClocksColumn(TestCase):
     The constructor takes such a matrix to be the full one with that zero column.
     '''
 
-    HL_6_4 = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     def test_hubert_and_labahns_own_matrix_for_6_4(self):
         # They give A = [1, -1] on (z1, z2), and the reduced equation dy/dt = y (1 + 1/t)
@@ -162,7 +162,7 @@ class TestATranslatorBuiltWithoutTheClocksColumn(TestCase):
         # the scaling -- so what is required is a true reduction with n - r invariants,
         # the clock among them.
         system = ODESystem.from_equations(self.HL_6_4)
-        system.reorder_symbols('z1 t z2')
+        system.reorder_symbols('z_1 t z_2')
         self.assertEqual(1, system.independent_variable_index)
         full = ODETranslator(system)
         reduced = ODETranslator(system, scaling_matrix=sympy.Matrix([[1, -1]])).translate_dep_var()
@@ -199,7 +199,7 @@ class TestATranslatorBuiltWithoutTheClocksColumn(TestCase):
 
     def test_it_reduces_to_the_same_system(self):
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
+            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         full = ODETranslator(system)
         clock = system.independent_variable_index
         without_clock = full.scaling_matrix.copy()

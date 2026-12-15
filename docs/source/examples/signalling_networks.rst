@@ -82,15 +82,15 @@ The reduced system
     >>> reduced = translator.translate()
     >>> reduced
     dtau/dtau = 1
-    dnu0/dtau = kappa2*nu4 - nu0*nu2 + nu4
-    dnu1/dtau = -kappa0*nu1*nu3 + kappa1*nu5 + kappa3*nu5
-    dnu2/dtau = kappa1*nu5 + kappa2*nu4 - nu0*nu2
-    dnu3/dtau = -kappa0*nu1*nu3 + kappa3*nu5 + nu4
-    dnu4/dtau = -kappa2*nu4 + nu0*nu2 - nu4
-    dnu5/dtau = kappa0*nu1*nu3 - kappa1*nu5 - kappa3*nu5
-    parameters: kappa0, kappa1, kappa2, kappa3
+    dnu_0/dtau = kappa_2*nu_4 - nu_0*nu_2 + nu_4
+    dnu_1/dtau = -kappa_0*nu_1*nu_3 + kappa_1*nu_5 + kappa_3*nu_5
+    dnu_2/dtau = kappa_1*nu_5 + kappa_2*nu_4 - nu_0*nu_2
+    dnu_3/dtau = -kappa_0*nu_1*nu_3 + kappa_3*nu_5 + nu_4
+    dnu_4/dtau = -kappa_2*nu_4 + nu_0*nu_2 - nu_4
+    dnu_5/dtau = kappa_0*nu_1*nu_3 - kappa_1*nu_5 - kappa_3*nu_5
+    parameters: kappa_0, kappa_1, kappa_2, kappa_3
     >>> reduced.named_symbols
-    {kappa0: k3/k1, kappa1: k4/k2, kappa2: km1/k2, kappa3: km3/k2, tau: k2*t, nu0: Ev*k1/k2, nu1: F*k1/k2, nu2: S0*k1/k2, nu3: S1*k1/k2, nu4: X*k1/k2, nu5: Y*k1/k2}
+    {kappa_0: k3/k1, kappa_1: k4/k2, kappa_2: km1/k2, kappa_3: km3/k2, tau: k2*t, nu_0: Ev*k1/k2, nu_1: F*k1/k2, nu_2: S0*k1/k2, nu_3: S1*k1/k2, nu_4: X*k1/k2, nu_5: Y*k1/k2}
 
 Six species and four parameters.  Two rate constants have been used as units, and the
 four parameters left are the other four rate constants, each divided by the one of

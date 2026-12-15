@@ -28,9 +28,9 @@ invariants.  Michaelis-Menten is such a system:
     >>> result_first = ODETranslator(system).translate()
     >>> result_first
     dtau/dtau = 1
-    dnu0/dtau = -kappa0*nu0 - kappa1*nu0 - nu0*nu1 + nu1
-    dnu1/dtau = kappa1*nu0 + nu0*nu1 - nu1
-    parameters: kappa0, kappa1
+    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
+    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
+    parameters: kappa_0, kappa_1
 
 Rebuilt as a plain system, it has no scaling symmetry.  Its exponent matrix has full
 row rank, so its scaling matrix has no rows (see :ref:`no-symmetry`):
@@ -47,11 +47,11 @@ Reducing it returns the same system, under the same names:
     >>> result_second = ODETranslator(rebuilt_from_result).translate()
     >>> result_second
     dtau/dtau = 1
-    dnu0/dtau = -kappa0*nu0 - kappa1*nu0 - nu0*nu1 + nu1
-    dnu1/dtau = kappa1*nu0 + nu0*nu1 - nu1
-    parameters: kappa0, kappa1
+    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
+    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
+    parameters: kappa_0, kappa_1
     >>> result_second.named_symbols
-    {kappa0: kappa0, kappa1: kappa1, tau: tau, nu0: nu0, nu1: nu1}
+    {kappa_0: kappa_0, kappa_1: kappa_1, tau: tau, nu_0: nu_0, nu_1: nu_1}
 
 Every symbol denotes itself.  An invariant that is one of the original symbols keeps its
 name, and with no symmetry left that is all of them.
@@ -69,13 +69,13 @@ reduction keeps one, :math:`x_3`:
     >>> reduction_first_enzyme = ODETranslator(enzyme).translate()
     >>> reduction_first_enzyme
     dtau/dtau = 1
-    dx3/dtau = -x3*y1 + x3*y2*y4
-    dy1/dtau = 0
-    dy2/dtau = 0
-    dy3/dtau = y1*y3 + y1 - y2*y3*y4 - y3
-    dy4/dtau = y1*y4 - y2*y4**2 - y2*y4 + y3
+    dx_3/dtau = -x_3*y_1 + x_3*y_2*y_4
+    dy_1/dtau = 0
+    dy_2/dtau = 0
+    dy_3/dtau = y_1*y_3 + y_1 - y_2*y_3*y_4 - y_3
+    dy_4/dtau = y_1*y_4 - y_2*y_4**2 - y_2*y_4 + y_3
     >>> reduction_first_enzyme.auxiliary_names
-    (x3,)
+    (x_3,)
 
 This system does have a scaling symmetry left, and it is the auxiliary's own.  The
 equation for :math:`x_3` has the form :math:`dx_3/d\tau = x_3\,H(y)`, which is unchanged
@@ -87,7 +87,7 @@ when :math:`x_3` is multiplied by a constant, and no other equation mentions
     >>> rebuilt_reduced_enzyme.maximal_scaling_matrix()
     Matrix([[0, 1, 0, 0, 0, 0]])
     >>> rebuilt_reduced_enzyme.scaling_symmetries()
-    [{x3: lamda*x3}]
+    [{x_3: lamda*x_3}]
 
 That freedom is the constant of integration of the quadrature.  It is not a symmetry
 the first reduction missed: the invariants :math:`y_1, \ldots, y_4` and the clock are
@@ -97,14 +97,14 @@ Reducing a second time sees that one symmetry, with :math:`x_3` as its auxiliary
 
     >>> second_result_enzyme = ODETranslator(rebuilt_reduced_enzyme).translate()
     >>> second_result_enzyme.named_symbols
-    {tau: tau, x0: x3, y1: y1, y2: y2, y3: y3, y4: y4}
+    {tau: tau, x_0: x_3, y_1: y_1, y_2: y_2, y_3: y_3, y_4: y_4}
     >>> second_result_enzyme
     dtau/dtau = 1
-    dx0/dtau = x0*(-y1 + y2*y4)
-    dy1/dtau = 0
-    dy2/dtau = 0
-    dy3/dtau = y3*(y1 + y1/y3 - y2*y4 - 1)
-    dy4/dtau = y4*(y1 - y2*y4 - y2 + y3/y4)
+    dx_0/dtau = x_0*(-y_1 + y_2*y_4)
+    dy_1/dtau = 0
+    dy_2/dtau = 0
+    dy_3/dtau = y_3*(y_1 + y_1/y_3 - y_2*y_4 - 1)
+    dy_4/dtau = y_4*(y_1 - y_2*y_4 - y_2 + y_3/y_4)
 
 The clock and the four invariants are unchanged and keep their names.  The auxiliary is
 given a new name, as an auxiliary always is: the second reduction has one, so it is
@@ -115,7 +115,7 @@ A third reduction changes absolutely nothing.  The one auxiliary is named :math:
     >>> again = ODESystem(second_result_enzyme.derivative_dict,
     ...                   indep_var=second_result_enzyme.independent_variable)
     >>> ODETranslator(again).translate().named_symbols
-    {tau: tau, x0: x0, y1: y1, y2: y2, y3: y3, y4: y4}
+    {tau: tau, x_0: x_0, y_1: y_1, y_2: y_2, y_3: y_3, y_4: y_4}
 
 Silviana admits that her decision to make the subscripts correspond to the partition of symbols regardless of the keeping of auxiliaries or normalisation makes the third reduction the one that literally changes nothing.  C'est la vie.  I think it's a very sensible system as-implemented.
 

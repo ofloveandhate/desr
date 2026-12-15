@@ -46,10 +46,10 @@ Reduce it, naming the new variables :math:`\tau, u, v` and the new parameters :m
     >>> reduced_system = translator.translate()
     >>> reduced_system
     dtau/dtau = 1
-    du/dtau = -c0*u + c2*v + u*v
-    dv/dtau = c0*u - c1*v - c2*v - u*v
+    du/dtau = -c_0*u + c_2*v + u*v
+    dv/dtau = c_0*u - c_1*v - c_2*v - u*v
     u(0) = 1
-    parameters: c0, c1, c2
+    parameters: c_0, c_1, c_2
 
 Five parameters have become three -- revealing that there are :math:`r = 2` scaling symmetries in this system:
 

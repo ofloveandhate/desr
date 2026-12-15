@@ -71,9 +71,9 @@ Actually do the reduction by calling the ``translate`` method on the ``ODETransl
 
     >>> translator.translate()
     dtau/dtau = 1
-    du/dtau = c1*v + u*v - u
-    dv/dtau = -c0*v - c1*v - u*v + u
-    parameters: c0, c1
+    du/dtau = c_1*v + u*v - u
+    dv/dtau = -c_0*v - c_1*v - u*v + u
+    parameters: c_0, c_1
 
 
 

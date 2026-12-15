@@ -10,6 +10,29 @@ removals those fixes call for.  Not source-compatible with 3.x: a public name
 that was renamed or removed has no alias, and its entry here says what
 replaces it.
 
+### Names
+
+  - A reduction names the symbols it generates with the index as a
+    subscript: `kappa_0`, `nu_1`, `x_0`, `y_2`, where it was `kappa0`,
+    `nu1`, `x0`, `y2`.  A reduced system is typeset with subscripts, and its
+    equations read back from its own TeX; its initial conditions,
+    `nu_0(0) = ...`, do not (#116).  A naming-scheme pattern is followed by
+    an underscore and the index, `'theta'` giving `theta_0`; a pattern that
+    ends in an underscore, `'c_'`, gives `c_0`.  (#112)
+  - `to_tex` writes a name whose digits are part of it, such as `x1` or
+    `totalCdc25`, upright, `\mathrm{x1}`, so that it reads back as that name.
+    `x1` and `x_1` were both typeset `x_{1}`, and a system with both lost one
+    of its equations when its TeX was read back.  See the page *Naming
+    symbols*.  (#112)
+  - One symbol given two equations is refused, naming the symbol and both
+    equations, however the system is given.  `equations=` and `tex=` kept the
+    later equation without a message.
+  - A reduction in which a symbol it keeps unchanged has the name it
+    generates for another column is refused with a `ValueError` that names
+    it and points to `naming_scheme`, by every scheme.  The parameter scheme
+    failed with a bare `AssertionError`, and so did the general scheme when
+    the name was an auxiliary's.  (#113)
+
 ### Building a system
 
   - An equation for the independent variable other than `dt/dt = 1` is

@@ -47,13 +47,13 @@ class TestODESystemScaling(TestCase):
 
     def test_example_6_4_hub_lab(self):
         ''' Predator prey model from :cite:`Hubert2013c`, example 6.4
-            dz1/dt = z1*(1+z1*z2)
-            dz2/dt = z2*(1/t - z1*z2)
+            dz_1/dt = z_1*(1+z_1*z_2)
+            dz_2/dt = z_2*(1/t - z_1*z_2)
         '''
-        equations = '''dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'''.split(';')
+        equations = '''dz_1/dt = z_1*(1+z_1*z_2);dz_2/dt = z_2*(1/t - z_1*z_2)'''.split(';')
 
         system = ODESystem.from_equations(equations)
-        var_order = ['t', 'z1', 'z2']
+        var_order = ['t', 'z_1', 'z_2']
         system.reorder_symbols(var_order)
 
         ## Check against the answer in the paper
@@ -74,7 +74,7 @@ class TestODESystemScaling(TestCase):
                                    hermite_multiplier=hermite_multiplier_example)
 
         translated = translator.translate_dep_var()
-        answer = ODESystem.from_equations('dx0/dt = x0*(y0 + 1)\ndy0/dt = y0*(1 + 1/t)')
+        answer = ODESystem.from_equations('dx_0/dt = x_0*(y_0 + 1)\ndy_0/dt = y_0*(1 + 1/t)')
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
@@ -82,21 +82,21 @@ class TestODESystemScaling(TestCase):
         ## both of the further steps are turned off: they are departures from it.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
-        answer = ODESystem.from_equations('dx0/dt = x0*(y0*y1 + y0)/t\ndy0/dt = y0/t\ndy1/dt = y1*(y0 + 1)/t')
+        answer = ODESystem.from_equations('dx_0/dt = x_0*(y_0*y_1 + y_0)/t\ndy_0/dt = y_0/t\ndy_1/dt = y_1*(y_0 + 1)/t')
         self.assertEqual(translated, answer)
 
-        ## By default y0 is identified with t -- its monomial is t itself -- so the
-        ## equation dy0/dt = y0/t becomes dt/dt = 1, which the system already has.
-        ## The clock keeps the name t, because y0's monomial is t itself and identifying
+        ## By default y_0 is identified with t -- its monomial is t itself -- so the
+        ## equation dy_0/dt = y_0/t becomes dt/dt = 1, which the system already has.
+        ## The clock keeps the name t, because y_0's monomial is t itself and identifying
         ## the two changes what nothing denotes.  The name follows the denotation, not the
         ## fact of an identification: tau is for a clock that has become a rescaled time.
         default = translator.translate_general()
-        self.assertEqual(('t', 'x0', 'y1'), tuple(map(str, default.symbols)))
+        self.assertEqual(('t', 'x_0', 'y_1'), tuple(map(str, default.symbols)))
         self.assertEqual(system.independent_variable,
                          default.named_symbols[default.independent_variable])
 
         ## Test reverse translating
-        t_var, c1_var, c2_var = sympy.var('t c1 c2')
+        t_var, c1_var, c2_var = sympy.var('t c_1 c_2')
         reduced_soln = (c2_var*sympy.exp(t_var+c1_var*(1-t_var)*sympy.exp(t_var)), c1_var * t_var * sympy.exp(t_var))
         orig_soln = translator.reverse_translate_dep_var(reduced_soln, system.indep_var_index)
         self.assertTupleEqual(orig_soln, (reduced_soln[0], reduced_soln[1] / reduced_soln[0]))
@@ -104,18 +104,18 @@ class TestODESystemScaling(TestCase):
         ## Check our answer hasn't changed, using our own Hermite multiplier
         translator = ODETranslator(system)
         translated = translator.translate_dep_var()
-        answer = ODESystem.from_equations('dx0/dt = x0*(-y0 - 1)\ndy0/dt = y0*(1 + 1/t)')
+        answer = ODESystem.from_equations('dx_0/dt = x_0*(-y_0 - 1)\ndy_0/dt = y_0*(1 + 1/t)')
         self.assertEqual(translated, answer)
 
     def test_example_6_6_hub_lab(self):
         ''' Example 6.6 from :cite:`Hubert2013c`, where we act on time
-            dz1/dt = z1*(z1**5*z2 - 2)/(3*t)
-            dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)
+            dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)
+            dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)
         '''
-        equations = '''dz1/dt = z1*(z1**5*z2 - 2)/(3*t);dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'''.split(';')
+        equations = '''dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t);dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'''.split(';')
 
         system = ODESystem.from_equations(equations)
-        system.reorder_symbols(['t', 'z1', 'z2'])
+        system.reorder_symbols(['t', 'z_1', 'z_2'])
 
         ## Check against the answer in the paper
         # Match the maximal scaling matrix
@@ -132,21 +132,21 @@ class TestODESystemScaling(TestCase):
                                    hermite_multiplier=hermite_multiplier_ans)
 
         translated = translator.translate()
-        answer = ODESystem.from_equations('dx0/dt = x0*(2*y0*y1/3 - 1/3)/t\ndy0/dt = y0*(y0*y1 - 1)/t\ndy1/dt = y1*(y1 + 1)/t')
+        answer = ODESystem.from_equations('dx_0/dt = x_0*(2*y_0*y_1/3 - 1/3)/t\ndy_0/dt = y_0*(y_0*y_1 - 1)/t\ndy_1/dt = y_1*(y_1 + 1)/t')
         self.assertEqual(translated, answer)
 
         ## Check reverse translation
         reduced_soln = (sympy.var('t'),
-                        sympy.sympify('c3/(t**(1/3)*(ln(t-c1)-ln(t)+c2)**(2/3))'),  # x
-                        sympy.sympify('c1/(t*(ln(t-c1)-ln(t)+c2))'),  # y1
-                        sympy.sympify('t/(c1 - t)'))  # y2
+                        sympy.sympify('c_3/(t**(1/3)*(ln(t-c_1)-ln(t)+c_2)**(2/3))'),  # x
+                        sympy.sympify('c_1/(t*(ln(t-c_1)-ln(t)+c_2))'),  # y1
+                        sympy.sympify('t/(c_1 - t)'))  # y2
 
         orig_soln = translator.reverse_translate_general(reduced_soln)
 
         # Solution from the paper
         orig_soln_paper = [reduced_soln[2] / reduced_soln[1],
                                           reduced_soln[1] ** 5 * reduced_soln[3] / reduced_soln[2] ** 4]
-        orig_soln_paper = [soln.subs({sympy.var('t'): sympy.sympify('t / (c3**3 / c1**2)')}) for soln in orig_soln_paper]
+        orig_soln_paper = [soln.subs({sympy.var('t'): sympy.sympify('t / (c_3**3 / c_1**2)')}) for soln in orig_soln_paper]
 
         self.assertEqual(len(orig_soln), len(orig_soln_paper))
         for sol1, sol2 in zip(orig_soln, orig_soln_paper):
@@ -191,27 +191,27 @@ class TestODESystemScaling(TestCase):
         # system is eligible for a scheme it used to be passed over for.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
-        self.assertEqual(('t', 'x0', 'x1', 'y0', 'y1'),
+        self.assertEqual(('t', 'x_0', 'x_1', 'y_0', 'y_1'),
                          tuple(map(str, translated.symbols)))
         # x0 and x1 are monomials in the original parameters alone, so they are parameters
         # of the reduced system -- not dependents whose equation says zero.  They are also
         # the auxiliaries, which is a separate fact and recorded separately.
-        self.assertEqual(('x0', 'x1'), tuple(map(str, translated.parameters)))
-        self.assertEqual(('x0', 'x1'), tuple(map(str, translated.auxiliary_names)))
+        self.assertEqual(('x_0', 'x_1'), tuple(map(str, translated.parameters)))
+        self.assertEqual(('x_0', 'x_1'), tuple(map(str, translated.auxiliary_names)))
         self.assertEqual((), translated.conserved_variables)
-        self.assertEqual({'y0': 'y0/t', 'y1': 'y1*(-y0*y1 + y0)/t'},
+        self.assertEqual({'y_0': 'y_0/t', 'y_1': 'y_1*(-y_0*y_1 + y_0)/t'},
                          {str(v): str(translated.derivative_dict[v])
                           for v in translated.dependents})
 
         ## Check reverse translation
         reduced_solutions = (sympy.var('t'),  # indep var t
-                     sympy.var('c1'),  # x0
-                     sympy.var('c2'),  # x1
+                     sympy.var('c_1'),  # x0
+                     sympy.var('c_2'),  # x1
                      sympy.sympify('t'),  # y0
                      sympy.sympify('1/(1+c*exp(-t))'))  # y1
 
         general_soln = translator.reverse_translate_general(reduced_solutions, system_indep_var_index=2)
-        paper_soln = tuple(map(sympy.sympify, ['1/c1', 'c2', 'c2/(c*exp(-t/c1) + 1)']))
+        paper_soln = tuple(map(sympy.sympify, ['1/c_1', 'c_2', 'c_2/(c*exp(-t/c_1) + 1)']))
         self.assertTupleEqual(general_soln, paper_soln)
 
         ## And desr's own Hermite multiplier is the paper's, with no reordering needed.
@@ -341,12 +341,12 @@ class TestInitialConditions(TestCase):
         reduced_system = max_scal1.translate()
         self.assertSetEqual(set(reduced_system.derivative_dict.items()),
                             set(map(lambda t: (sympy.sympify(t[0]), sympy.sympify(t[1])),
-                                    (('nu0', '-kappa0*nu0 - kappa1*nu1 + kappa2*nu1 + nu0*nu1'),
-                                     ('nu1', 'kappa0*nu0 - kappa2*nu1 - nu0*nu1'),
+                                    (('nu_0', '-kappa_0*nu_0 - kappa_1*nu_1 + kappa_2*nu_1 + nu_0*nu_1'),
+                                     ('nu_1', 'kappa_0*nu_0 - kappa_2*nu_1 - nu_0*nu_1'),
                                      ('tau', 1)))))
         self.assertSetEqual(set(reduced_system.initial_conditions.items()),
                             set(map(lambda t: (sympy.sympify(t[0]), sympy.sympify(t[1])),
-                                    (('nu0', 1),))))
+                                    (('nu_0', 1),))))
 
 
 class TestCanonicalOrder(TestCase):
@@ -1294,7 +1294,7 @@ class TestScalingSymmetries(TestCase):
 
     MICHAELIS_MENTEN = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
                         'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
-    HL64 = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    HL64 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     def systems(self):
         from desr.chemical_reaction_network import ChemicalReactionNetwork
@@ -1337,7 +1337,7 @@ class TestScalingSymmetries(TestCase):
         system = ODESystem.from_equations(self.HL64)
         symmetry, = system.scaling_symmetries()
         self.assertNotIn(system.indep_var, symmetry)
-        self.assertEqual({sympy.Symbol('z1'), sympy.Symbol('z2')}, set(symmetry))
+        self.assertEqual({sympy.Symbol('z_1'), sympy.Symbol('z_2')}, set(symmetry))
 
     def test_the_images_read_as_a_change_of_unit(self):
         # t lengthens by lambda and the rate constants shorten by it, which is what
@@ -1363,11 +1363,11 @@ class TestScalingSymmetries(TestCase):
 
     def test_one_scaling_keeps_the_bare_name(self):
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         symmetry, = system.scaling_symmetries()
-        self.assertEqual(sympy.Symbol('z1') / sympy.Symbol('lamda'),
-                         symmetry[sympy.Symbol('z1')])
+        self.assertEqual(sympy.Symbol('z_1') / sympy.Symbol('lamda'),
+                         symmetry[sympy.Symbol('z_1')])
 
     def test_the_factor_can_be_renamed(self):
         system = ODESystem.from_equations(self.MICHAELIS_MENTEN)
@@ -1404,9 +1404,9 @@ class TestStructuralDimensions(TestCase):
     MICHAELIS_MENTEN = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
                         'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
     ENZYME_CHAIN = 'x + e -> y + e\ny -> z\nz + f -> x + f'
-    HL66 = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-            'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
-    HL64 = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    HL66 = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+            'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
+    HL64 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     def systems(self):
         from desr.chemical_reaction_network import ChemicalReactionNetwork
@@ -1483,8 +1483,8 @@ class TestStructuralDimensions(TestCase):
         # the other one is presentation and changes no matrix.
         system = ODESystem.from_equations(self.HL66)
         dimensions = system.dimensions_of()
-        self.assertEqual(sympy.Symbol('[z1]'), dimensions[sympy.Symbol('z1')])
-        self.assertEqual(sympy.Symbol('[z1]') ** -3, dimensions[sympy.Symbol('t')])
+        self.assertEqual(sympy.Symbol('[z_1]'), dimensions[sympy.Symbol('z_1')])
+        self.assertEqual(sympy.Symbol('[z_1]') ** -3, dimensions[sympy.Symbol('t')])
 
     def test_the_clock_can_be_dimensionless(self):
         # Hubert & Labahn 6.4's scaling does not act on t, which is the condition the
@@ -1809,7 +1809,7 @@ class TestDimensionlessExpressions(TestCase):
                 ('enzyme chain', ChemicalReactionNetwork.from_diagram(
                     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()),
                 ('HL 6.4', ODESystem.from_equations(
-                    ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])))
+                    ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])))
 
     def test_their_terms_are_the_exponent_matrix_s_columns(self):
         # The whole claim.  A figure or a reader that works through these has worked
@@ -1870,8 +1870,8 @@ class TestDimensionOfAMonomial(TestCase):
                 ('enzyme chain', ChemicalReactionNetwork.from_diagram(
                     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()),
                 ('HL 6.6', ODESystem.from_equations(
-                    ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])))
+                    ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                     'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])))
 
     @staticmethod
     def by_hand(monomial, system):
@@ -1940,10 +1940,10 @@ class TestDimensionMatrix(TestCase):
                 ('enzyme chain', ChemicalReactionNetwork.from_diagram(
                     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()),
                 ('HL 6.6', ODESystem.from_equations(
-                    ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])),
+                    ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                     'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])),
                 ('HL 6.4', ODESystem.from_equations(
-                    ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])))
+                    ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])))
 
     def test_a_column_is_that_symbol_s_dimension(self):
         # The whole claim.  Read a column down the names and the monomial that comes
@@ -1984,11 +1984,11 @@ class TestDimensionMatrix(TestCase):
         # and it sits at -1, so the scaling matrix read as dimensions would have every
         # exponent backwards.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         self.assertEqual(sympy.Matrix([[3, -1, 5]]), system.maximal_scaling_matrix())
         names, matrix = system.dimension_matrix()
-        self.assertEqual([sympy.Symbol('[z1]')], names)
+        self.assertEqual([sympy.Symbol('[z_1]')], names)
         self.assertEqual(sympy.Matrix([[-3, 1, -5]]), matrix)
 
     def test_michaelis_menten_needs_no_negation(self):
@@ -2228,9 +2228,9 @@ class TestTheShortWays(TestCase):
 
     SYSTEMS = {
         'Michaelis-Menten': MICHAELIS_MENTEN,
-        'Hubert & Labahn 6.4': ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'],
-        'Hubert & Labahn 6.6': ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                                'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'],
+        'Hubert & Labahn 6.4': ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'],
+        'Hubert & Labahn 6.6': ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                                'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'],
     }
 
     def test_the_translator_is_the_one_built_from_the_system(self):

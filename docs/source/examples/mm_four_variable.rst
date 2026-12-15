@@ -50,11 +50,11 @@ Since the Hermite multiplier and inverse are compatible with the simplest parame
     >>> print(f'Reduced system:\n{max_scal1.translate()}')
     Reduced system:
     dt/dt = 1
-    dC/dt = -C*c0 - C + E*S
-    dE/dt = C*c0 + C - E*S
+    dC/dt = -C*c_0 - C + E*S
+    dE/dt = C*c_0 + C - E*S
     dP/dt = C
-    dS/dt = C*c0 - E*S
-    parameters: c0
+    dS/dt = C*c_0 - E*S
+    parameters: c_0
 
 
 
@@ -80,11 +80,11 @@ Now we can reduce to find another, equivalent system.
     >>> reduced_system = max_scal1_reorder.translate()
     >>> reduced_system
     dt/dt = 1
-    dC/dt = -C*c0 - C + E*S
-    dE/dt = C*c0 + C - E*S
-    dP/dt = C*c0
+    dC/dt = -C*c_0 - C + E*S
+    dE/dt = C*c_0 + C - E*S
+    dP/dt = C*c_0
     dS/dt = C - E*S
-    parameters: c0
+    parameters: c_0
 
 Extending a choice of invariants
 --------------------------------
@@ -157,11 +157,11 @@ which applies only when the clock is left alone, does not fit either.
     Matrix([[k_2*t, C*k_1/k_2, P*k_1/k_m1, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2]])
     >>> max_scal2.translate()
     dtau/dtau = 1
-    dy1/dtau = -y1 - y1*y4/y2 + y3*y5
-    dy2/dtau = y1*y2/y4
-    dy3/dtau = y1 + y1*y4/y2 - y3*y5
-    dy4/dtau = y1
-    dy5/dtau = y1*y4/y2 - y3*y5
+    dy_1/dtau = -y_1 - y_1*y_4/y_2 + y_3*y_5
+    dy_2/dtau = y_1*y_2/y_4
+    dy_3/dtau = y_1 + y_1*y_4/y_2 - y_3*y_5
+    dy_4/dtau = y_1
+    dy_5/dtau = y_1*y_4/y_2 - y_3*y_5
 
 The reduced system is autonomous and has no parameters at all.  Two things got it there,
 and both can be turned off.
@@ -174,8 +174,8 @@ recorded in the caller's own symbols:
     >>> max_scal2.translate().normalisations
     {k_1: 1, k_2: 1}
 
-With :math:`k_2` pinned to 1, the invariant :code:`y0 = k_2*t` **is** :math:`t`, which the
-reduced system already carries, and its equation :code:`dy0/dt = y0/t` reads
+With :math:`k_2` pinned to 1, the invariant :code:`y_0 = k_2*t` **is** :math:`t`, which the
+reduced system already carries, and its equation :code:`dy_0/dt = y_0/t` reads
 :math:`\frac{dt}{dt} = 1` -- which the system already has.  So the two are one quantity
 under two names, one of them is kept, and every :math:`1/t` cancels.  That is what makes
 the result autonomous.
@@ -186,9 +186,9 @@ that unit; :attr:`~desr.ode_system.ODESystem.named_symbols` says which quantity 
 reduced symbol stands for, and the clock is in there with the rest.
 
     >>> max_scal2.translate().named_symbols
-    {tau: k_2*t, y1: C*k_1/k_2, y2: P*k_1/k_m1, y3: E*k_1/k_2, y4: P*k_1/k_2, y5: S*k_1/k_2}
+    {tau: k_2*t, y_1: C*k_1/k_2, y_2: P*k_1/k_m1, y_3: E*k_1/k_2, y_4: P*k_1/k_2, y_5: S*k_1/k_2}
 
-The remaining variables :code:`(y1, y2, y3, y4, y5) = (C*k_1/k_2, P*k_1/k_m1, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2)`
+The remaining variables :code:`(y_1, y_2, y_3, y_4, y_5) = (C*k_1/k_2, P*k_1/k_m1, E*k_1/k_2, P*k_1/k_2, S*k_1/k_2)`
 are our new dependent invariants; the first two are exactly the invariants we chose to study.
 They come after :math:`k_2 t` because the columns are in the order the schemes read: the
 invariant with the clock before those with a dependent variable.
@@ -201,13 +201,13 @@ alone and so cannot vary -- being auxiliaries is a separate fact, recorded in
     >>> max_scal2.translate(normalise_parameters=False,
     ...                     rescale_clock=False)
     dt/dt = 1
-    dy0/dt = y0/t
-    dy1/dt = y1*(-y0 - y0*y4/y2 + y0*y3*y5/y1)/t
-    dy2/dt = y0*y1*y2/(t*y4)
-    dy3/dt = y3*(y0*y1/y3 + y0*y1*y4/(y2*y3) - y0*y5)/t
-    dy4/dt = y0*y1/t
-    dy5/dt = y5*(y0*y1*y4/(y2*y5) - y0*y3)/t
-    parameters: x0, x1
+    dy_0/dt = y_0/t
+    dy_1/dt = y_1*(-y_0 - y_0*y_4/y_2 + y_0*y_3*y_5/y_1)/t
+    dy_2/dt = y_0*y_1*y_2/(t*y_4)
+    dy_3/dt = y_3*(y_0*y_1/y_3 + y_0*y_1*y_4/(y_2*y_3) - y_0*y_5)/t
+    dy_4/dt = y_0*y_1/t
+    dy_5/dt = y_5*(y_0*y_1*y_4/(y_2*y_5) - y_0*y_3)/t
+    parameters: x_0, x_1
 
 The parameter scheme can be reached from here.  It needs a parameter invariant, and none
 of the six above is a monomial in the parameters alone.  One column operation makes one:
@@ -236,7 +236,7 @@ Named for the paper, and reduced:
 
     >>> max_scal3.set_naming_scheme({'parameters': 'c', 'independent': 't',
     ...                              'dependents': ['C', 'E', 'P', 'S']})
-    >>> print(max_scal3.translate().subs({'c0':'alpha'}))
+    >>> print(max_scal3.translate().subs({'c_0':'alpha'}))
     dt/dt = 1
     dC/dt = -C - C/alpha + E*S
     dE/dt = C + C/alpha - E*S
@@ -296,23 +296,23 @@ it is zero.
 
     >>> translator.translate()
     dtau/dtau = 1
-    dnu0/dtau = -kappa0*nu0 - kappa1*nu0 + nu1*nu3
-    dnu1/dtau = kappa0*nu0 + kappa1*nu0 - nu1*nu3
-    dnu2/dtau = kappa0*nu0
-    dnu3/dtau = kappa1*nu0 - nu1*nu3
-    nu0(0) = kappa3
-    nu1(0) = kappa2
-    nu2(0) = kappa4
-    nu3(0) = 1
-    parameters: kappa0, kappa1, kappa2, kappa3, kappa4
-    parameter values: kappa3 = 0, kappa4 = 0
+    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 + nu_1*nu_3
+    dnu_1/dtau = kappa_0*nu_0 + kappa_1*nu_0 - nu_1*nu_3
+    dnu_2/dtau = kappa_0*nu_0
+    dnu_3/dtau = kappa_1*nu_0 - nu_1*nu_3
+    nu_0(0) = kappa_3
+    nu_1(0) = kappa_2
+    nu_2(0) = kappa_4
+    nu_3(0) = 1
+    parameters: kappa_0, kappa_1, kappa_2, kappa_3, kappa_4
+    parameter values: kappa_3 = 0, kappa_4 = 0
 
 :math:`\kappa_3` is :math:`C_0/S_0` and :math:`\kappa_4` is :math:`P_0/S_0`, so both are
 zero.  Read as values, the substrate starts at one and the complex and the product at
 nothing:
 
     >>> translator.translate().initial_condition_values
-    {nu3: 1, nu0: 0, nu2: 0}
+    {nu_3: 1, nu_0: 0, nu_2: 0}
 
 .. todo::
 
