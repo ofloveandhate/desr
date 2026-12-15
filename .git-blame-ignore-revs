@@ -1,0 +1,8 @@
+# Commits that change every line of a file and the content of none.  `git blame` looks
+# past them to the commit that last changed each line's content.  GitHub reads this file;
+# locally, run once per clone:
+#
+#     git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# desr/sympy_helper.py: CRLF line endings to LF (#121)
+76c5b5dced4bcc289634ac7e1ef2478e686e5872
