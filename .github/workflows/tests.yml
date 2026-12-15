@@ -161,29 +161,70 @@ jobs:
   # There is no threshold, on purpose.  The number is not the point: the report is here
   # so that a gap is visible before it ships, and the useful reading of it is the list of
   # lines nothing reaches.  See .coveragerc.
-  coverage:
-    name: coverage
+  #
+  # The three measurements run side by side, one job each, and `coverage` combines them.
+  # They run on Python 3.14, where coverage measures branches through sys.monitoring
+  # rather than a tracing function, which costs far less; COVERAGE_CORE says so, so that
+  # coverage warns if it has to fall back.
+  coverage-measure:
+    name: coverage of ${{ matrix.part }}
     runs-on: ubuntu-latest
+    env:
+      COVERAGE_CORE: sysmon
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: tests
+            run: -m pytest tests/ -q
+          - part: modules
+            run: -m pytest --doctest-modules desr/ -q
+          - part: sphinx
+            run: -m sphinx -b doctest docs/source docs/build/doctest
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: '3.14'
 
       - name: Install desr, the docs toolchain and coverage
         run: |
           python -m pip install --upgrade pip
           python -m pip install . matplotlib pytest coverage sphinx sphinxcontrib-bibtex sphinx-rtd-theme
 
-      - name: Coverage from the unit tests
-        run: python -m coverage run --data-file=.coverage.tests -m pytest tests/ -q
+      - name: Coverage from the ${{ matrix.part }}
+        run: python -m coverage run --data-file=.coverage.${{ matrix.part }} ${{ matrix.run }}
 
-      - name: Coverage from the module doctests
-        run: python -m coverage run --data-file=.coverage.modules -m pytest --doctest-modules desr/ -q
+      - name: Keep the data for the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-data-${{ matrix.part }}
+          path: .coverage.${{ matrix.part }}
+          include-hidden-files: true
+          retention-days: 1
 
-      - name: Coverage from the Sphinx doctests
-        run: python -m coverage run --data-file=.coverage.sphinx -m sphinx -b doctest docs/source docs/build/doctest
+  coverage:
+    name: coverage
+    needs: coverage-measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      # desr itself too: a measurement may have run the installed copy, and the report
+      # reads the source it measured.
+      - name: Install desr and coverage
+        run: python -m pip install . coverage
+
+      - name: Fetch the three measurements
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
 
       - name: What the unit tests reach on their own
         run: python -m coverage report --data-file=.coverage.tests
