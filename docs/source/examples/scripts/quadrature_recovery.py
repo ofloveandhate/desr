@@ -27,11 +27,11 @@ INK = '#0b0b0b'
 INK_SOFT = '#52514e'
 GRID = '#dcdbd7'
 
-EQUATIONS = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
+EQUATIONS = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
 
 system = ODESystem.from_equations(EQUATIONS)
-system.reorder_symbols(['t', 'z1', 'z2'])
+system.reorder_symbols(['t', 'z_1', 'z_2'])
 translator = ODETranslator(system)
 # desr computes the basis Hubert & Labahn use on p. 504 directly, so the figure matches the
 # paper with no column operations.
@@ -39,7 +39,7 @@ with_aux = translator.translate_general()
 reduced = translator.translate_general(include_aux_vars=False)
 numeric = reduced.numeric_translator()
 
-t, z1, z2 = system.symbols
+t, z_1, z_2 = system.symbols
 x0 = with_aux.symbols[1]
 y0, y1 = numeric.invariant_names
 
@@ -68,14 +68,14 @@ def as_function(a_system):
 
 times = np.linspace(start_time, final_time, 300)
 
-start = numeric.forward({t: start_time, z1: initial_state[0], z2: initial_state[1]})
+start = numeric.forward({t: start_time, z_1: initial_state[0], z_2: initial_state[1]})
 solution = solve_ivp(as_function(reduced), (start_time, final_time),
                      [float(start[y0]), float(start[y1])],
                      t_eval=times, rtol=1e-11, atol=1e-13, dense_output=True)
 
-# This system has no constants, so the only thing we can know is a point value: z1 at the
+# This system has no constants, so the only thing we can know is a point value: z_1 at the
 # start.  That determines the auxiliary at that one point ...
-at_start = numeric.auxiliaries_from(start, known_values={z1: initial_state[0]})
+at_start = numeric.auxiliaries_from(start, known_values={z_1: initial_state[0]})
 
 # ... and from there the series is rebuilt, integrating the auxiliary along the way.
 reduced_values = {reduced.indep_var: solution.t, y0: solution.y[0], y1: solution.y[1]}
@@ -127,10 +127,10 @@ style(middle, 'Auxiliary variable $x_0$ by quadrature',
 # The original system, reconstructed from both, against the paper's exact solution.
 right.plot(times, exact_z1(times), color=FIRST, linewidth=2, label='exact')
 right.plot(times, exact_z2(times), color=SECOND, linewidth=2)
-right.plot(times[marks], recovered[z1][marks], linestyle='none', marker='o', markersize=8,
+right.plot(times[marks], recovered[z_1][marks], linestyle='none', marker='o', markersize=8,
            markerfacecolor='none', markeredgewidth=1.6, color=FIRST,
            label='numerical, reverse translated from reduced')
-right.plot(times[marks], recovered[z2][marks], linestyle='none', marker='o', markersize=8,
+right.plot(times[marks], recovered[z_2][marks], linestyle='none', marker='o', markersize=8,
            markerfacecolor='none', markeredgewidth=1.6, color=SECOND)
 label_end(right, times, exact_z1(times), r'$z_1$', FIRST)
 label_end(right, times, exact_z2(times), r'$z_2$', SECOND)
@@ -148,7 +148,7 @@ if __name__ == '__main__':
     print(reduced)
     print('growth rate of the auxiliary:', numeric.auxiliary_growth_rates())
     print('largest difference from the exact solution:')
-    print('  z1: {:.2e}'.format(np.abs(recovered[z1] - exact_z1(times)).max()))
-    print('  z2: {:.2e}'.format(np.abs(recovered[z2] - exact_z2(times)).max()))
-    print('  x0: {:.2e}'.format(np.abs(quadrature_auxiliary - true_auxiliary).max()))
+    print('  z_1: {:.2e}'.format(np.abs(recovered[z_1] - exact_z1(times)).max()))
+    print('  z_2: {:.2e}'.format(np.abs(recovered[z_2] - exact_z2(times)).max()))
+    print('  x_0: {:.2e}'.format(np.abs(quadrature_auxiliary - true_auxiliary).max()))
     plt.show()

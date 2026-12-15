@@ -138,13 +138,13 @@ Here it is with **nothing declared**, which is all `desr` needs:
     ...             str(row['symbol']), str(row['denotes']), row['role'],
     ...             row['of'], row['measured_in'], row['dimension']))
     >>> print_table(ODETranslator(bare))
-    x0      1/(e_0*k_1)    unit  None  None  [t]
-    x1      e_0            unit  None  None  [e_0]
-    kappa0  k_2/(e_0*k_1)  value k_2   1/x0  1
-    kappa1  k_m1/(e_0*k_1) value k_m1  1/x0  1
-    tau     e_0*k_1*t      value t     x0    1
-    nu0     c/e_0          value c     x1    1
-    nu1     s/e_0          value s     x1    1
+    x_0     1/(e_0*k_1)    unit  None  None  [t]
+    x_1     e_0            unit  None  None  [e_0]
+    kappa_0 k_2/(e_0*k_1)  value k_2   1/x_0 1
+    kappa_1 k_m1/(e_0*k_1) value k_m1  1/x_0 1
+    tau     e_0*k_1*t      value t     x_0   1
+    nu_0    c/e_0          value c     x_1   1
+    nu_1    s/e_0          value s     x_1   1
 
 The two auxiliaries are the units, and the table already knows one measures whatever
 :math:`t` is measured in and the other whatever :math:`e_0` is.  Everything else is a
@@ -157,13 +157,13 @@ time and concentration are the two dimensions in this system.  Amazing.
 Now the **same table with two declarations**:
 
     >>> print_table(ODETranslator(sys_w_declared_dimensions))
-    x0      1/(e_0*k_1)    unit  None  None  time
-    x1      e_0            unit  None  None  concentration
-    kappa0  k_2/(e_0*k_1)  value k_2   1/x0  1
-    kappa1  k_m1/(e_0*k_1) value k_m1  1/x0  1
-    tau     e_0*k_1*t      value t     x0    1
-    nu0     c/e_0          value c     x1    1
-    nu1     s/e_0          value s     x1    1
+    x_0     1/(e_0*k_1)    unit  None  None  time
+    x_1     e_0            unit  None  None  concentration
+    kappa_0 k_2/(e_0*k_1)  value k_2   1/x_0 1
+    kappa_1 k_m1/(e_0*k_1) value k_m1  1/x_0 1
+    tau     e_0*k_1*t      value t     x_0   1
+    nu_0    c/e_0          value c     x_1   1
+    nu_1    s/e_0          value s     x_1   1
 
 Only the last column changed, from `desr`'s own names for the dimensions to yours.
 That is the overlay in one picture: every monomial, every role and every pairing is the

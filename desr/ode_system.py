@@ -20,6 +20,29 @@ _DERIVATIVE_LINE = re.compile(
     r'^\s*d\s*([A-Za-z_]\w*)\s*/\s*d\s*([A-Za-z_]\w*)\s*=+\s*(.*)$', re.DOTALL)
 
 
+def _equations_by_symbol(equations, indep_var):
+    '''
+    ``{symbol: rate}`` from ``(name, rate)`` pairs, refusing a second equation for a symbol.
+
+    Every way of building a system collects its equations here, so that two equations for
+    one symbol are refused however they were written, rather than the later one silently
+    replacing the earlier.  Names and rates may be strings or sympy objects.
+
+    Raises:
+        ValueError: If one symbol is given two equations.
+    '''
+    by_symbol = {}
+    for name, rate in equations:
+        symbol = to_symbol(name) if isinstance(name, str) else name
+        rate = sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate)
+        if symbol in by_symbol:
+            raise ValueError(
+                '{0} is given two equations, d{0}/d{1} = {2} and d{0}/d{1} = {3}.'.format(
+                    symbol, indep_var, by_symbol[symbol], rate))
+        by_symbol[symbol] = rate
+    return by_symbol
+
+
 def _as_equation_sides(equation, what, method):
     '''
     Split a whole equation into its two sides.
@@ -919,9 +942,9 @@ class ODESystem(object):
         >>> reduced = system.reduce_scaling_symmetries()
         >>> reduced
         dtau/dtau = 1
-        dnu0/dtau = -nu0**2 + nu0
+        dnu_0/dtau = -nu_0**2 + nu_0
         >>> reduced.named_symbols
-        {tau: r*t, nu0: n/K}
+        {tau: r*t, nu_0: n/K}
         '''
         return self.translator().translate(**options)
 
@@ -1008,7 +1031,7 @@ class ODESystem(object):
         What each symbol of this reduced system stands for.
 
         A map from the system's own symbol to the Laurent monomial in the **original**
-        system's symbols that it denotes -- ``{t: k_2_3*t, x3: x, y1: e*k_0_1/k_2_3, ...}``.
+        system's symbols that it denotes -- ``{t: k_2_3*t, x_3: x, y_1: e*k_0_1/k_2_3, ...}``.
 
         :const:`None` for a system that is not a reduction, and for one reduced by hand
         rather than by a translation.  **Not an empty dict**: the map only means anything
@@ -1280,7 +1303,7 @@ class ODESystem(object):
         {y_0: 0}
 
         A reduced system is the other case: its symbols are dimensionless, so a number
-        there has no units to carry and stays a number.  That is how ``nu0(0) = 1`` comes
+        there has no units to carry and stays a number.  That is how ``nu_0(0) = 1`` comes
         out of a reduction.
 
         An expression that is neither is still refused:
@@ -1318,7 +1341,7 @@ class ODESystem(object):
             #
             # A reduced system is the other case and keeps the number.  Its symbols are
             # dimensionless, so there are no units to carry and no `1`s of different units
-            # to confuse, which is how `nu0(0) = 1` comes out of a reduction.
+            # to confuse, which is how `nu_0(0) = 1` comes out of a reduction.
             value = None
             if init_cond.is_number and not self.is_reduced:
                 init_cond, value = self._initial_condition_symbol(variable), init_cond
@@ -1342,7 +1365,7 @@ class ODESystem(object):
             # The expression is the case worth spelling out.  A reduced system's initial
             # condition need not be a single symbol: once a column operation changes what
             # a dependent is measured in, `v(0)` comes out as a monomial in two reduced
-            # parameters, such as `kappa4/kappa0`.  Adding that to the symbol list made it
+            # parameters, such as `kappa_4/kappa_0`.  Adding that to the symbol list made it
             # a "parameter" that is not a symbol at all, and the next `subs` died in
             # `_variable_sanity_check` saying so.
             new_symbols = sorted(init_cond.free_symbols - set(self.symbols), key=str)
@@ -2655,7 +2678,8 @@ class ODESystem(object):
                 lhs = 'd{}/d{}'.format(match.group(1), match.group(2))
             relations.append((line, match, lhs, rhs))
 
-        deriv_dict = dict(parse_de(line, indep_var=clock) for line in derivative_lines)
+        deriv_dict = _equations_by_symbol(
+            [parse_de(line, indep_var=clock) for line in derivative_lines], indep_var)
         system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, is_reduced=is_reduced, parameters=parameters)
 
         # The definitions first: a constraint, a value or an initial condition may be about
@@ -2735,9 +2759,7 @@ class ODESystem(object):
         # `from_equations` reads them.
         if isinstance(indep_var, str):
             indep_var = to_symbol(indep_var)
-        deriv_dict = {(to_symbol(symbol) if isinstance(symbol, str) else symbol):
-                      (sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate))
-                      for symbol, rate in deriv_dict.items()}
+        deriv_dict = _equations_by_symbol(deriv_dict.items(), indep_var)
 
         # A system is first order and explicit: each rate is an expression in the symbols.
         for symbol, rate in deriv_dict.items():
@@ -2957,7 +2979,7 @@ class ODESystem(object):
         parameters: k_1, k_2, k_m1, S_0, C_0
         parameter values: C_0 = 0
         """
-        derivative_dict = {}
+        derivatives = []
         # The variable each derivative line is written in, with the first line that is.
         written_in = {}
 
@@ -2992,7 +3014,7 @@ class ODESystem(object):
 
             else:
                 # add to the dict from which we will construct the system
-                derivative_dict[eqn.lhs.args[0]] = eqn.rhs
+                derivatives.append((eqn.lhs.args[0], eqn.rhs))
 
                 # A prime read as a derivative does not name the variable it is in; every
                 # other derivative does.
@@ -3020,8 +3042,9 @@ class ODESystem(object):
             indep_var = to_symbol('t')
 
         # make the system which we will eventually return.
-        system = cls.from_dict(deriv_dict=derivative_dict, indep_var=indep_var,
-                               is_reduced=is_reduced, parameters=parameters)
+        system = cls.from_dict(deriv_dict=_equations_by_symbol(derivatives, indep_var),
+                               indep_var=indep_var, is_reduced=is_reduced,
+                               parameters=parameters)
 
         # The definitions first: a constraint or a value may be about a defined parameter.
         for name, expression in definitions:
@@ -3795,20 +3818,20 @@ class ODESystem(object):
         :math:`\\pm 1` is :math:`z_1`, at :math:`-1`, so its row is negated:
 
         >>> hl = ODESystem.from_equations(
-        ...     ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-        ...      'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+        ...     ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+        ...      'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         >>> hl.maximal_scaling_matrix()
         Matrix([[3, -1, 5]])
         >>> names, matrix = hl.dimension_matrix()
         >>> names
-        [[z1]]
+        [[z_1]]
         >>> matrix
         Matrix([[-3, 1, -5]])
 
         >>> hl.symbols
-        (t, z1, z2)
+        (t, z_1, z_2)
         >>> hl.dimensions_of()[sympy.Symbol('t')]
-        [z1]**(-3)
+        [z_1]**(-3)
         '''
         if scaling_matrix is None:
             scaling_matrix = self.maximal_scaling_matrix()
@@ -4109,10 +4132,10 @@ class ODESystem(object):
         A system with one scaling keeps the bare name:
 
         >>> hl = ODESystem.from_equations(
-        ...     ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-        ...      'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        >>> hl.scaling_symmetries()[0][sympy.Symbol('z1')]
-        z1/lamda
+        ...     ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+        ...      'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        >>> hl.scaling_symmetries()[0][sympy.Symbol('z_1')]
+        z_1/lamda
 
         The first is a change of the unit of time, the second of concentration, which is
         what :meth:`dimensions_of` names those directions after.

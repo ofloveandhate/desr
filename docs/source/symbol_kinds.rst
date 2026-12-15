@@ -112,12 +112,12 @@ monomial in the parameters alone, so every auxiliary is constant, so all :math:`
 can be set to 1 once and discarded:
 
     >>> translator.substitutions()
-    {e_0: 1, k_1: 1, k_2: kappa0, k_m1: kappa1, t: tau, c: nu0, s: nu1}
+    {e_0: 1, k_1: 1, k_2: kappa_0, k_m1: kappa_1, t: tau, c: nu_0, s: nu_1}
     >>> translator.translate()
     dtau/dtau = 1
-    dnu0/dtau = -kappa0*nu0 - kappa1*nu0 - nu0*nu1 + nu1
-    dnu1/dtau = kappa1*nu0 + nu0*nu1 - nu1
-    parameters: kappa0, kappa1
+    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
+    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
+    parameters: kappa_0, kappa_1
 
 The reduced system keeps no auxiliaries at all, which is why there are no names for them
 to have:
@@ -172,16 +172,16 @@ parameters and one into the dependents:
 
     >>> reduced = transl.translate_general(normalise_parameters=False)
     >>> reduced.auxiliary_names
-    (x0, x1, x2, x3)
+    (x_0, x_1, x_2, x_3)
     >>> reduced.parameters
-    (x0, x1, x2)
+    (x_0, x_1, x_2)
     >>> reduced.dependents
-    (x3, y1, y2, y3, y4)
+    (x_3, y_1, y_2, y_3, y_4)
 
 :math:`x_3` is the one with an equation, and it is the only auxiliary that has one:
 
-    >>> reduced.derivative_dict[sympy.Symbol('x3')]
-    -x3*y1 + x3*y2*y4
+    >>> reduced.derivative_dict[sympy.Symbol('x_3')]
+    -x_3*y_1 + x_3*y_2*y_4
 
 The independent variable's row has an occupant on the fixed side: the invariant
 :math:`k_{23} t` is the clock times a parameter, so the reduction takes it as its clock
@@ -204,7 +204,7 @@ above had to be asked not to:
 
     >>> reduced = transl.translate()
     >>> reduced.auxiliary_names
-    (x3,)
+    (x_3,)
     >>> reduced.normalisations
     {k_0_1: 1, k_2_3: 1, k_4_5: 1}
 
@@ -217,8 +217,8 @@ What that buys is a smaller reduced system.  :math:`x_3`'s equation is the same 
 one above, and the three constant auxiliaries have left the parameters, which are now
 none at all:
 
-    >>> reduced.derivative_dict[sympy.Symbol('x3')]
-    -x3*y1 + x3*y2*y4
+    >>> reduced.derivative_dict[sympy.Symbol('x_3')]
+    -x_3*y_1 + x_3*y_2*y_4
     >>> reduced.parameters
     ()
 
@@ -259,4 +259,4 @@ integrated.  There is a worked figure in :doc:`examples/mm_init_cond`.
     >>> graph = transl.symbol_graph()
     >>> sorted((str(data['symbol']), data['kind'])
     ...        for _, data in graph.nodes(data=True) if data['auxiliary'])
-    [('x0', 'parameter'), ('x1', 'parameter'), ('x2', 'parameter'), ('x3', 'dependent')]
+    [('x_0', 'parameter'), ('x_1', 'parameter'), ('x_2', 'parameter'), ('x_3', 'dependent')]

@@ -119,13 +119,13 @@ class TestTheReducedSystemIsTheDynamicsOfItsMonomials(SeriesCase):
             {S('c'): 0.05, S('s'): 1.2}, (0.5, 4.0)),
         'Hubert & Labahn 6.4, dependent-variable scheme': (
             lambda: ODESystem.from_equations(
-                ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']),
-            {}, {S('z1'): 0.3, S('z2'): 0.5}, (1.0, 1.6)),
+                ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']),
+            {}, {S('z_1'): 0.3, S('z_2'): 0.5}, (1.0, 1.6)),
         'Hubert & Labahn 6.6, general scheme, nothing identified': (
             lambda: ODESystem.from_equations(
-                ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                 'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']),
-            {}, {S('z1'): 0.9, S('z2'): 0.6}, (1.0, 2.0)),
+                ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                 'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']),
+            {}, {S('z_1'): 0.9, S('z_2'): 0.6}, (1.0, 2.0)),
     }
 
     def reductions(self, system):
@@ -178,7 +178,7 @@ class TestTheReducedSystemIsTheDynamicsOfItsMonomials(SeriesCase):
         reduced = ODETranslator(system).translate()
 
         swapped = dict(reduced.named_symbols)
-        first, second = S('y3'), S('y4')
+        first, second = S('y_3'), S('y_4')
         swapped[first], swapped[second] = swapped[second], swapped[first]
         self.assertGreater(self.disagreement(original, reduced, swapped), 1e-2)
 
@@ -207,7 +207,7 @@ class TestTheReducedSystemIsTheDynamicsOfItsMonomials(SeriesCase):
 class TestASeriesThroughAReductionThatCarriesAnAuxiliary(SeriesCase):
     '''
     The enzyme chain's default reduction normalises three constant auxiliaries and keeps
-    the one that moves, `x3`.  Its series is in the solution, so recovering the original
+    the one that moves, `x_3`.  Its series is in the solution, so recovering the original
     system needs the three rate constants and nothing else.
     '''
 
@@ -227,9 +227,9 @@ class TestASeriesThroughAReductionThatCarriesAnAuxiliary(SeriesCase):
         # Three normalised, one carried: neither "carries its auxiliaries" nor "carries
         # none", which is the case the series path did not have.
         self.assertEqual(3, len(self.reduced.normalisations))
-        self.assertEqual((S('x3'),), tuple(self.reduced.auxiliary_names))
+        self.assertEqual((S('x_3'),), tuple(self.reduced.auxiliary_names))
         self.assertFalse(self.numeric.carries_auxiliaries)
-        self.assertEqual(1, np.ndim(self.forward[S('x3')]))
+        self.assertEqual(1, np.ndim(self.forward[S('x_3')]))
 
     def test_the_series_comes_back_from_the_constants_alone(self):
         recovered = self.numeric.reverse(self.forward, known_values=self.PARAMETERS)
@@ -298,9 +298,9 @@ class TestWhatASeriesIsToldWhenNoConstantCanHelp(SeriesCase):
 
     def test_a_system_with_no_constants_at_all(self):
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        original = trajectory(system, {}, {S('z1'): 0.9, S('z2'): 0.6}, (1.0, 2.0))
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        original = trajectory(system, {}, {S('z_1'): 0.9, S('z_2'): 0.6}, (1.0, 2.0))
         numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
         with self.assertRaises(InsufficientKnownValues) as caught:
             numeric.reverse(numeric.forward(original))
@@ -372,11 +372,11 @@ class TestASeriesThatStartsAtZero(SeriesCase):
 
     def test_a_real_singularity_is_refused(self):
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
         through_zero = {S('t'): np.linspace(0.0, 1.0, 5),
-                        S('y0'): np.ones(5), S('y1'): np.ones(5)}
+                        S('y_0'): np.ones(5), S('y_1'): np.ones(5)}
         with time_limit(60):
             with self.assertRaises(ValueError) as caught:
                 numeric.recover_auxiliaries(through_zero, auxiliaries=[1.0])
@@ -386,9 +386,9 @@ class TestASeriesThatStartsAtZero(SeriesCase):
 
     def test_the_same_system_away_from_zero_is_untouched(self):
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        original = trajectory(system, {}, {S('z1'): 0.9, S('z2'): 0.6}, (1.0, 2.0))
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        original = trajectory(system, {}, {S('z_1'): 0.9, S('z_2'): 0.6}, (1.0, 2.0))
         numeric = NumericTranslator(ODETranslator(system).translate())
         with time_limit(60):
             recovered = numeric.reverse(numeric.forward(original))
@@ -400,8 +400,8 @@ class TestASeriesUnderTheDependentVariableScheme(SeriesCase):
 
     def test_it_round_trips_and_the_clock_is_untouched(self):
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
-        original = trajectory(system, {}, {S('z1'): 0.3, S('z2'): 0.5}, (1.0, 1.6))
+            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
+        original = trajectory(system, {}, {S('z_1'): 0.3, S('z_2'): 0.5}, (1.0, 1.6))
         reduced = ODETranslator(system).translate()
         numeric = NumericTranslator(reduced)
         forward = numeric.forward(original)
@@ -425,9 +425,9 @@ class TestAReducedSolutionWhoseClockIsNotTheOriginalTime(SeriesCase):
     time through its monomial, whatever `c` is, and that is the time `reverse` must give.
     '''
 
-    HL_6_6 = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-              'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
-    START = {S('z1'): 0.9, S('z2'): 0.6}
+    HL_6_6 = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
+    START = {S('z_1'): 0.9, S('z_2'): 0.6}
 
     def setUp(self):
         self.system = ODESystem.from_equations(self.HL_6_6)

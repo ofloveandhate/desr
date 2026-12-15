@@ -166,39 +166,39 @@ is rescaled time, and each species is measured in its total:
     V_2primeprime*t*totalAPC
     >>> for symbol in reduced.dependents:
     ...     print(symbol, '=', names[symbol])
-    nu1 = Cyclin/totalCdk
-    nu2 = MPF/totalCdk
-    nu3 = preMPF/totalCdk
-    nu4 = Cdc25P/totalCdc25
-    nu5 = Wee1P/totalWee1
-    nu6 = IEP/totalIE
-    nu7 = APC/totalAPC
+    nu_1 = Cyclin/totalCdk
+    nu_2 = MPF/totalCdk
+    nu_3 = preMPF/totalCdk
+    nu_4 = Cdc25P/totalCdc25
+    nu_5 = Wee1P/totalWee1
+    nu_6 = IEP/totalIE
+    nu_7 = APC/totalAPC
 
 Among the twenty-three parameters, the first is what is left of the phosphatase, and
 the next eight are the Michaelis constants, each as a fraction of the total of its
 species:
 
     >>> for index in range(1, 10):
-    ...     symbol = sympy.Symbol('kappa{}'.format(index))
+    ...     symbol = sympy.Symbol('kappa_{}'.format(index))
     ...     print(symbol, '=', names[symbol])
-    kappa1 = PPase*k_h/(V_2primeprime*totalAPC*totalIE)
-    kappa2 = K_a/totalCdc25
-    kappa3 = K_b/totalCdc25
-    kappa4 = K_c/totalAPC
-    kappa5 = K_d/totalAPC
-    kappa6 = K_e/totalWee1
-    kappa7 = K_f/totalWee1
-    kappa8 = K_g/totalIE
-    kappa9 = K_h/totalIE
+    kappa_1 = PPase*k_h/(V_2primeprime*totalAPC*totalIE)
+    kappa_2 = K_a/totalCdc25
+    kappa_3 = K_b/totalCdc25
+    kappa_4 = K_c/totalAPC
+    kappa_5 = K_d/totalAPC
+    kappa_6 = K_e/totalWee1
+    kappa_7 = K_f/totalWee1
+    kappa_8 = K_g/totalIE
+    kappa_9 = K_h/totalIE
 
 The equation of the reduced system for cyclin:
 
-    >>> reduced.derivative_dict[sympy.Symbol('nu1')]
-    -Cdk_tilde*kappa11*nu1 - k_2_tilde*nu1 + kappa10
-    >>> for name in ('kappa10', 'kappa11'):
+    >>> reduced.derivative_dict[sympy.Symbol('nu_1')]
+    -Cdk_tilde*kappa_11*nu_1 - k_2_tilde*nu_1 + kappa_10
+    >>> for name in ('kappa_10', 'kappa_11'):
     ...     print(name, '=', names[sympy.Symbol(name)])
-    kappa10 = k_1/(V_2primeprime*totalAPC*totalCdk)
-    kappa11 = k_3*totalCdk/(V_2primeprime*totalAPC)
+    kappa_10 = k_1/(V_2primeprime*totalAPC*totalCdk)
+    kappa_11 = k_3*totalCdk/(V_2primeprime*totalAPC)
 
 It is the original equation, :math:`k_1 - k_2 [\mathrm{Cyclin}] - k_3
 [\mathrm{Cyclin}][\mathrm{Cdk}]`, in the reduced symbols.  The four abbreviations come
@@ -206,15 +206,15 @@ through the reduction as abbreviations of the reduced system, each written in it
 symbols and named with a tilde:
 
     >>> reduced.definitions
-    {Cdk_tilde: -nu2 - nu3 + 1, k_25_tilde: kappa19*(1 - nu4) + kappa20*nu4, k_wee_tilde: kappa21*nu5 + kappa22*(1 - nu5), k_2_tilde: kappa23*(1 - nu7) + nu7}
-    >>> names[sympy.Symbol('kappa23')]
+    {Cdk_tilde: -nu_2 - nu_3 + 1, k_25_tilde: kappa_19*(1 - nu_4) + kappa_20*nu_4, k_wee_tilde: kappa_21*nu_5 + kappa_22*(1 - nu_5), k_2_tilde: kappa_23*(1 - nu_7) + nu_7}
+    >>> names[sympy.Symbol('kappa_23')]
     V_2prime/V_2primeprime
 
 The free Cdk is :math:`1 - \nu_2 - \nu_3`, and the rate of degradation is
 :math:`\kappa_{23} (1 - \nu_7) + \nu_7`.  Written out, the equation is
 
-    >>> reduced.expanded().derivative_dict[sympy.Symbol('nu1')]
-    kappa10 + kappa11*nu1*nu2 + kappa11*nu1*nu3 - kappa11*nu1 + kappa23*nu1*nu7 - kappa23*nu1 - nu1*nu7
+    >>> reduced.expanded().derivative_dict[sympy.Symbol('nu_1')]
+    kappa_10 + kappa_11*nu_1*nu_2 + kappa_11*nu_1*nu_3 - kappa_11*nu_1 + kappa_23*nu_1*nu_7 - kappa_23*nu_1 - nu_1*nu_7
 
 The whole reduced system can be printed with ``reduced`` or typeset with
 :meth:`~desr.ode_system.ODESystem.to_tex`.
@@ -246,7 +246,7 @@ constants, which come before the totals in the alphabet:
     >>> for symbol in otherwise.dependents:
     ...     if len(images[symbol].free_symbols) == 2: # only print those with two symbols. this is a sympy function
     ...         print(symbol, '=', images[symbol])
-    nu1 = APC/K_c
-    nu2 = Cdc25P/K_a
-    nu4 = IEP/K_g
-    nu6 = Wee1P/K_e
+    nu_1 = APC/K_c
+    nu_2 = Cdc25P/K_a
+    nu_4 = IEP/K_g
+    nu_6 = Wee1P/K_e

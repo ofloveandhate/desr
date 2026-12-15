@@ -22,9 +22,9 @@ from desr.ode_translation import ODETranslator, ReductionScheme       # noqa: E4
 
 def decay_chain(length):
     """A linear chain of `length` species, each decaying into the next."""
-    equations = ['da0/dt = -r0*a0']
+    equations = ['da_0/dt = -r_0*a_0']
     for index in range(1, length):
-        equations.append('da{}/dt = r{}*a{} - r{}*a{}'.format(
+        equations.append('da_{}/dt = r_{}*a_{} - r_{}*a_{}'.format(
             index, index - 1, index - 1, index, index))
     return ODESystem.from_equations(equations)
 
@@ -38,10 +38,10 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
                 ('enzyme chain', ChemicalReactionNetwork.from_diagram(
                     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()),
                 ('HL 6.6', ODESystem.from_equations(
-                    ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])),
+                    ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                     'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])),
                 ('HL 6.4, which keeps its clock', ODESystem.from_equations(
-                    ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])),
+                    ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])),
                 ('a decay chain', decay_chain(4)))
 
     @staticmethod
@@ -104,7 +104,7 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
         self.assertEqual(1, len(sizes))
 
     def test_the_unit_column_gives_a_unit_its_dimension_and_a_value_its_unit(self):
-        # Michaelis-Menten: x0 = 1/(e_0 k_1) is the unit of time and x1 = e_0 the unit
+        # Michaelis-Menten: x_0 = 1/(e_0 k_1) is the unit of time and x_1 = e_0 the unit
         # of concentration.  Their rows state their dimensions; every other row names
         # the unit it is measured in, and nothing in the column is a sentence.
         system = self.with_initial()
@@ -119,7 +119,7 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
         for row in units:
             stated = [words for words in written
                       if words.startswith('$\\left[{}\\right] = '.format(
-                          str(row['symbol'])[0] + '_{' + str(row['symbol'])[1:] + '}'))]
+                          str(row['symbol']).replace('_', '_{', 1) + '}'))]
             self.assertEqual(1, len(stated), row['symbol'])
         self.assertFalse([words for words in written if 'in units of' in words])
         self.assertFalse([words for words in written if words.startswith('unit of')])
@@ -157,7 +157,7 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
         from desr.figures.symbol_map import step_labels
         tau = sympy.Symbol('tau')
         self.assertEqual(('forward', 'normalise', 'clock is $\\tau$', 'reverse'),
-                         step_labels({sympy.Symbol('x0')}, {sympy.Symbol('y3'): tau}))
+                         step_labels({sympy.Symbol('x_0')}, {sympy.Symbol('y_3'): tau}))
         self.assertEqual(('forward', 'nothing to normalise', 'clock unchanged', 'reverse'),
                          step_labels(set(), {}))
 
@@ -213,7 +213,7 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
         # and labelling the columns has to put it back or everything after it is
         # paired with the wrong symbol.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
+            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         translator = ODETranslator(system)
         self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
         self.assertEqual(6.5, round(flowchart_figure(system).get_size_inches()[0], 2))

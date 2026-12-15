@@ -208,7 +208,7 @@ class TestMonomialsVersusNames(TestCase):
     An invariant has two faces, and the accessors say which one they give.
 
     `invariant_monomials()` gives the expressions -- `d/K`, `k*t/h` -- and
-    `invariant_names()` gives the names those get -- `kappa0`, `tau`.  Neither is spelled
+    `invariant_names()` gives the names those get -- `kappa_0`, `tau`.  Neither is spelled
     with the bare word, so there is no accessor whose aspect you have to guess.
     '''
 
@@ -250,7 +250,7 @@ class TestMonomialsVersusNames(TestCase):
         monomials = list(self.translator.auxiliary_monomials())
         names = self.translator.translate_general(normalise_parameters=False).auxiliary_names
         self.assertEqual(len(monomials), len(names))
-        self.assertEqual(('x0', 'x1', 'x2'), tuple(map(str, names)))
+        self.assertEqual(('x_0', 'x_1', 'x_2'), tuple(map(str, names)))
 
     def test_the_parameter_scheme_names_no_auxiliaries(self):
         ''' It normalises them to 1 and keeps none, so there is nothing to name. '''
@@ -313,7 +313,7 @@ class TestStoredProvenance(TestCase):
         reduced = self.translator.translate_general(normalise_parameters=False)
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
         self.assertEqual(self.translator.r, reduced.num_scaling_symmetries)
-        self.assertEqual(('x0', 'x1', 'x2'),
+        self.assertEqual(('x_0', 'x_1', 'x_2'),
                          tuple(map(str, reduced.auxiliary_names)))
 
     def test_dropping_the_auxiliaries_records_none(self):
@@ -322,8 +322,8 @@ class TestStoredProvenance(TestCase):
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
 
     def test_the_dep_var_scheme_records_itself(self):
-        system = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
-                                           'dz2/dt = z2*(1/t - z1*z2)'])
+        system = ODESystem.from_equations(['dz_1/dt = z_1*(1+z_1*z_2)',
+                                           'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         translator = ODETranslator(system)
         reduced = translator.translate_dep_var()
         self.assertEqual(ReductionScheme.DEP_VAR, reduced.scheme)
@@ -331,9 +331,9 @@ class TestStoredProvenance(TestCase):
 
     def test_is_auxiliary_takes_a_string_or_a_symbol(self):
         reduced = self.translator.translate_general(normalise_parameters=False)
-        self.assertTrue(reduced.is_auxiliary('x0'))
-        self.assertTrue(reduced.is_auxiliary(sympy.Symbol('x0')))
-        self.assertFalse(reduced.is_auxiliary('y3'))
+        self.assertTrue(reduced.is_auxiliary('x_0'))
+        self.assertTrue(reduced.is_auxiliary(sympy.Symbol('x_0')))
+        self.assertFalse(reduced.is_auxiliary('y_3'))
 
     def test_the_provenance_survives_a_copy(self):
         reduced = self.translator.translate_general()
@@ -345,7 +345,7 @@ class TestStoredProvenance(TestCase):
 
     def test_the_provenance_survives_a_substitution(self):
         reduced = self.translator.translate_general()
-        substituted = reduced.subs({'y3': 'Y'})
+        substituted = reduced.subs({'y_3': 'Y'})
         self.assertEqual(reduced.scheme, substituted.scheme)
         self.assertEqual(reduced.num_scaling_symmetries,
                          substituted.num_scaling_symmetries)
@@ -358,21 +358,21 @@ class TestStoredProvenance(TestCase):
         the record of how the system was reduced, which it cannot reconstruct.
         '''
         reduced = self.translator.translate_general(normalise_parameters=False)
-        substituted = reduced.subs({'y3': 'Y'})
-        self.assertEqual(('x0', 'x1', 'x2'),
+        substituted = reduced.subs({'y_3': 'Y'})
+        self.assertEqual(('x_0', 'x_1', 'x_2'),
                          tuple(map(str, substituted.auxiliary_names)))
         for auxiliary in reduced.auxiliary_names:
             self.assertIn(auxiliary, substituted.symbols)
 
     def test_renaming_an_equation_less_parameter_renames_it_in_place(self):
         '''
-        A rename is a rename whether or not the symbol occurs in an expression: x0 is an
+        A rename is a rename whether or not the symbol occurs in an expression: x_0 is an
         auxiliary that is a parameter, in no equation, and renaming it gives it the new
         name in its place, with its record.
         '''
         reduced = self.translator.translate_general(normalise_parameters=False)
-        substituted = reduced.subs({'x0': 'w0'})
-        x0, w0 = sympy.symbols('x0 w0')
+        substituted = reduced.subs({'x_0': 'w_0'})
+        x0, w0 = sympy.symbols('x_0 w_0')
         self.assertNotIn(x0, substituted.symbols)
         self.assertEqual(substituted.symbols.index(w0), reduced.symbols.index(x0))
         self.assertIn(w0, substituted.auxiliary_names)
@@ -395,10 +395,10 @@ class TestAuxiliaryNessIsOrthogonal(TestCase):
                 self.assertIn(auxiliary, reduced.parameters)
 
     def test_an_auxiliary_can_be_a_dependent(self):
-        ''' Hubert & Labahn 6.6: the auxiliary is t*z1**2, which evolves. '''
+        ''' Hubert & Labahn 6.6: the auxiliary is t*z_1**2, which evolves. '''
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         reduced = ODETranslator(system).translate_general()
         auxiliary, = reduced.auxiliary_names
         self.assertIn(auxiliary, reduced.dependents)
@@ -407,8 +407,8 @@ class TestAuxiliaryNessIsOrthogonal(TestCase):
     def test_both_kinds_of_auxiliary_are_still_auxiliaries(self):
         for equations in (['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
                            'dp/dt = s*p*(1 - h*p / n)'],
-                          ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                           'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']):
+                          ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                           'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']):
             with self.subTest(equations=equations[0]):
                 system = ODESystem.from_equations(equations)
                 translator = ODETranslator(system)
@@ -573,7 +573,7 @@ class TestTheDependentVariableSchemesNames(TestCase):
     which is why it survived.
     '''
 
-    EQUATIONS = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    EQUATIONS = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     def setUp(self):
         self.system = ODESystem.from_equations(self.EQUATIONS)
@@ -754,8 +754,8 @@ class TestForwardAndReverseMeanTheSameOnBothClasses(TestCase):
                 ('enzyme chain', ChemicalReactionNetwork.from_diagram(
                     self.ENZYME_CHAIN).to_ode_system()),
                 ('HL 6.6', ODESystem.from_equations(
-                    ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                     'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])))
+                    ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                     'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])))
 
     def test_a_reduced_system_carries_the_translator_s_forward_monomials(self):
         for label, system in self.systems():

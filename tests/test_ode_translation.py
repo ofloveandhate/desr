@@ -49,24 +49,24 @@ class TestODETranslatorTraps(TestCase):
 
     def test_invariant_constant_that_cancels_is_still_a_variable(self):
         # Hubert & Labahn 6.6, with initial-condition constants adjoined so that each z_i0
-        # scales like its z_i.  kappa0 = t0*z10**3 is the reduced initial time: it appears
+        # scales like its z_i.  kappa_0 = t_0*z10**3 is the reduced initial time: it appears
         # in no right-hand side, but it is one of the n - r coordinates of the reduced
         # system, and substitutions() names it.  Building the reduced
         # system from the symbols surviving into the equations used to lose it.
-        eq1 = 'dz1/dt = z1/t * (-2/3 + 1/3 *z1**5 *z2 )'
-        eq2 = 'dz2/dt = z2/t * ( 10/3 - 2/3 *z1**5 *z2 + z1**2*z2/t )'
+        eq1 = 'dz_1/dt = z_1/t * (-2/3 + 1/3 *z_1**5 *z_2 )'
+        eq2 = 'dz_2/dt = z_2/t * ( 10/3 - 2/3 *z_1**5 *z_2 + z_1**2*z_2/t )'
         system = ODESystem.from_equations([eq1, eq2])
-        t0, z10, z20 = sympy.symbols('t0 z10 z20')
+        t0, z10, z20 = sympy.symbols('t_0 z10 z20')
         extended = ODESystem._from_variables(list(system.symbols) + [t0, z10, z20],
                              list(system.derivatives) + [None, None, None],
                              indep_var=system.indep_var)
         # Parameters, then the independent variable, then the dependents.  The scaling
         # matrix below is unchanged by the move because its pattern repeats with period 3.
-        extended.reorder_symbols(['t0', 'z10', 'z20', 't', 'z1', 'z2'])
+        extended.reorder_symbols(['t_0', 'z10', 'z20', 't', 'z_1', 'z_2'])
         # Each constant is a starting value, measured in the unit of its variable.
-        extended.require_same_unit({'t0': 't', 'z10': 'z1', 'z20': 'z2'})
+        extended.require_same_unit({'t_0': 't', 'z10': 'z_1', 'z20': 'z_2'})
         translator = ODETranslator(extended)
-        # The one symmetry: t, z1, z2 scale as 3, -1, 5, and each constant as its variable.
+        # The one symmetry: t, z_1, z_2 scale as 3, -1, 5, and each constant as its variable.
         self.assertEqual(1, translator.r)
         self.assertIn(translator.scaling_matrix,
                       (sympy.Matrix([[3, -1, 5, 3, -1, 5]]), -sympy.Matrix([[3, -1, 5, 3, -1, 5]])))
@@ -105,8 +105,8 @@ class TestODETranslatorTraps(TestCase):
                          list(system.symbols))
 
         # With every auxiliary 1, it is what substitutions() says each symbol is.
-        auxiliaries = sympy.symbols('x1:{}'.format(translator.r + 1))
-        reduced = list(auxiliaries) + list(sympy.symbols('c0 c1 c2 t n p'))
+        auxiliaries = sympy.symbols('x_1:{}'.format(translator.r + 1))
+        reduced = list(auxiliaries) + list(sympy.symbols('c_0 c_1 c_2 t n p'))
         values = translator.reverse_translate_parameter(reduced)
         ones = {x: 1 for x in auxiliaries}
         substitutions = translator.substitutions()
@@ -115,26 +115,26 @@ class TestODETranslatorTraps(TestCase):
                 self.assertEqual(sympy.simplify(value.subs(ones) - substitutions[symbol]), 0)
 
     def test_reverse_translate_dispatches_by_count(self):
-        hl_6_4 = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
-                                           'dz2/dt = z2*(1/t - z1*z2)'])
+        hl_6_4 = ODESystem.from_equations(['dz_1/dt = z_1*(1+z_1*z_2)',
+                                           'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         translator = ODETranslator(hl_6_4, scaling_matrix=sympy.Matrix([[0, 1, -1]]),
                                      hermite_multiplier=sympy.Matrix([[0, 1, 0],
                                                                       [1, 0, 1],
                                                                       [0, 0, 1]]))
-        t, x0, y0 = sympy.symbols('t x0 y0')
+        t, x0, y0 = sympy.symbols('t x_0 y_0')
         self.assertEqual(translator.reverse_translate((x0, y0), 0), (x0, y0 / x0))
         self.assertEqual(translator.reverse_translate((x0, t, y0), 0), (t, x0, y0 / x0))
         # The general branch checks its inputs are genuine solutions, so use the exact one.
-        hl_6_6 = ODESystem.from_equations(['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-            'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+        hl_6_6 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+            'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         general = ODETranslator(hl_6_6, scaling_matrix=sympy.Matrix([[3, -1, 5]]),
                                  hermite_multiplier=sympy.Matrix([[1, 1, -1],
                                                                   [2, 3, 2],
                                                                   [0, 0, 1]]))
         exact = (t,
-                 sympy.sympify('c3/(t**(1/3)*(ln(t-c1)-ln(t)+c2)**(2/3))'),
-                 sympy.sympify('c1/(t*(ln(t-c1)-ln(t)+c2))'),
-                 sympy.sympify('t/(c1 - t)'))
+                 sympy.sympify('c_3/(t**(1/3)*(ln(t-c_1)-ln(t)+c_2)**(2/3))'),
+                 sympy.sympify('c_1/(t*(ln(t-c_1)-ln(t)+c_2))'),
+                 sympy.sympify('t/(c_1 - t)'))
         self.assertEqual(general.reverse_translate(exact),
                          general.reverse_translate_general(exact))
 
@@ -147,7 +147,7 @@ class TestATranslatorIsBuiltFromItsSystem(TestCase):
 
     PREDATOR_PREY = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
                      'dp/dt = s*p*(1 - h*p / n)']
-    HL_6_4 = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     def test_no_public_method_takes_a_system(self):
         import inspect
@@ -259,7 +259,7 @@ class TestColumnLookup(TestCase):
     def test_the_auxiliary_columns_come_first(self):
         ''' V_i then V_n, which is the multiplier's own column order. '''
         names = self.translator.column_names()
-        self.assertEqual(('x0', 'x1'), tuple(map(str, names[:self.translator.r])))
+        self.assertEqual(('x_0', 'x_1'), tuple(map(str, names[:self.translator.r])))
 
     def test_auxiliary_columns_are_named_even_under_the_parameter_scheme(self):
         '''
@@ -344,8 +344,8 @@ class TestInvariantClassification(TestCase):
         self.prey_predator = ODESystem.from_equations(
             'dn/dt = n*( r*(1 - n/K) - k*p/(n+d) );dp/dt = s*p*(1 - h*p / n)'.split(';'))
         self.hl66 = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
 
     def test_a_parameter_monomial_is_a_parameter(self):
         translator = ODETranslator(self.prey_predator)
@@ -384,7 +384,7 @@ class TestInvariantClassification(TestCase):
 
     def test_an_entangled_clock_is_reported_as_empty(self):
         '''
-        HL 6.6's invariants are t*z1**3 and z1**2*z2/t.  Both move, so there is no
+        HL 6.6's invariants are t*z_1**3 and z_1**2*z_2/t.  Both move, so there is no
         invariant that is a function of t and the parameters alone, and saying so is
         better than handing back one that also moves.
         '''
@@ -463,12 +463,12 @@ class TestInvariantClassification(TestCase):
         meanings = translator.named_symbols()
         kinds = translator.symbol_kinds()
         self.assertEqual(list(meanings), list(kinds))
-        self.assertEqual({'kappa0': ('d/K', 'parameter'),
-                          'kappa1': ('h*r/k', 'parameter'),
-                          'kappa2': ('h*s/k', 'parameter'),
+        self.assertEqual({'kappa_0': ('d/K', 'parameter'),
+                          'kappa_1': ('h*r/k', 'parameter'),
+                          'kappa_2': ('h*s/k', 'parameter'),
                           'tau': ('k*t/h', 'independent'),
-                          'nu0': ('n/K', 'dependent'),
-                          'nu1': ('h*p/K', 'dependent')},
+                          'nu_0': ('n/K', 'dependent'),
+                          'nu_1': ('h*p/K', 'dependent')},
                          {str(name): (str(meanings[name]), kinds[name])
                           for name in meanings})
 
@@ -593,7 +593,7 @@ class TestInvariantClassification(TestCase):
         kinds = translator.translate_general(normalise_parameters=False).symbol_kinds
         auxiliaries = [name for name, kind in kinds.items() if kind == 'auxiliary']
         self.assertEqual(translator.r, len(auxiliaries))
-        self.assertEqual(('x0', 'x1', 'x2'), tuple(map(str, auxiliaries)))
+        self.assertEqual(('x_0', 'x_1', 'x_2'), tuple(map(str, auxiliaries)))
         # And the parameter scheme makes none.
         kinds = translator.symbol_kinds(scheme='parameter')
         self.assertNotIn('auxiliary', kinds.values())
@@ -604,9 +604,9 @@ class TestInvariantClassification(TestCase):
         is normalised, so the ones a reduction still carries are exactly the ones that
         move.
         Prey-predator's three are all parameter monomials and none survive; Hubert &
-        Labahn 6.6's single auxiliary is t*z1**2, which moves, and does.
+        Labahn 6.6's single auxiliary is t*z_1**2, which moves, and does.
         '''
-        for system, surviving in ((self.prey_predator, ()), (self.hl66, ('x0',))):
+        for system, surviving in ((self.prey_predator, ()), (self.hl66, ('x_0',))):
             with self.subTest(variables=tuple(map(str, system.symbols))):
                 translator = ODETranslator(system)
                 kinds = translator.translate_general().symbol_kinds
@@ -628,7 +628,7 @@ class TestInvariantClassification(TestCase):
 
     def test_the_general_scheme_names_follow_hubert_labahn(self):
         translator = ODETranslator(self.hl66)
-        self.assertEqual({'t': 't', 'x0': 't*z1**2', 'y0': 't*z1**3', 'y1': 'z1**2*z2/t'},
+        self.assertEqual({'t': 't', 'x_0': 't*z_1**2', 'y_0': 't*z_1**3', 'y_1': 'z_1**2*z_2/t'},
                          {str(name): str(monomial) for name, monomial
                           in translator.named_symbols().items()})
 
@@ -640,20 +640,20 @@ class TestInvariantClassification(TestCase):
         translator = ODETranslator(self.prey_predator)
         inferred = translator.named_symbols()
         general = translator.named_symbols(scheme='general')
-        self.assertEqual(('kappa0', 'kappa1', 'kappa2', 'tau', 'nu0', 'nu1'),
+        self.assertEqual(('kappa_0', 'kappa_1', 'kappa_2', 'tau', 'nu_0', 'nu_1'),
                          tuple(str(n) for n in inferred))
         # `tau` under both schemes, and the same monomial under both: the general scheme
         # takes the clock invariant `k*t/h` as its clock, which is the quantity the
         # parameter scheme's `tau` already was.  The dimensionless parameters are `kappa`
         # under both too.  What differs is the stem for the rest, and the general
         # scheme's index, which is the column's.
-        self.assertEqual(('tau', 'kappa0', 'kappa1', 'kappa2', 'y4', 'y5'),
+        self.assertEqual(('tau', 'kappa_0', 'kappa_1', 'kappa_2', 'y_4', 'y_5'),
                          tuple(str(n) for n in general))
-        for shared in ('tau', 'kappa0', 'kappa1', 'kappa2'):
+        for shared in ('tau', 'kappa_0', 'kappa_1', 'kappa_2'):
             self.assertEqual(inferred[sympy.Symbol(shared)], general[sympy.Symbol(shared)])
         faithful = translator.translate_general(normalise_parameters=False,
             rescale_clock=False).named_symbols
-        self.assertEqual(('t', 'x0', 'x1', 'x2', 'kappa0', 'kappa1', 'kappa2', 'y3', 'y4', 'y5'),
+        self.assertEqual(('t', 'x_0', 'x_1', 'x_2', 'kappa_0', 'kappa_1', 'kappa_2', 'y_3', 'y_4', 'y_5'),
                          tuple(str(n) for n in faithful))
 
 
@@ -669,9 +669,9 @@ class TestNamingScheme(TestCase):
     def setUp(self):
         # Hubert & Labahn 6.6: the general scheme, with one auxiliary and two invariants.
         self.general_system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
-        self.general_system.reorder_symbols(['t', 'z1', 'z2'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        self.general_system.reorder_symbols(['t', 'z_1', 'z_2'])
         # Michaelis-Menten: the parameter scheme.
         self.parameter_system = ODESystem.from_equations(
             ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
@@ -705,12 +705,12 @@ class TestNamingScheme(TestCase):
     def test_parameter_scheme_defaults_are_unchanged(self):
         translator = ODETranslator(self.parameter_system)
         reduced = translator.translate()
-        self.assertEqual(('kappa0', 'kappa1', 'tau', 'nu0', 'nu1'), self.names(reduced))
+        self.assertEqual(('kappa_0', 'kappa_1', 'tau', 'nu_0', 'nu_1'), self.names(reduced))
 
     def test_general_scheme_defaults_follow_hubert_labahn(self):
         translator = ODETranslator(self.general_system)
         reduced = translator.translate_general()
-        self.assertEqual(('t', 'x0', 'y0', 'y1'), self.names(reduced))
+        self.assertEqual(('t', 'x_0', 'y_0', 'y_1'), self.names(reduced))
 
     def test_general_scheme_honours_the_scheme(self):
         ''' The regression: this used to be discarded in full. '''
@@ -718,19 +718,19 @@ class TestNamingScheme(TestCase):
             naming_scheme={'independent': 'T', 'dependents': ['alpha', 'beta'],
                            'auxiliaries': 'aux'})
         reduced = translator.translate_general()
-        self.assertEqual(('T', 'aux0', 'alpha', 'beta'), self.names(reduced))
+        self.assertEqual(('T', 'aux_0', 'alpha', 'beta'), self.names(reduced))
 
     def test_general_scheme_renames_only_the_auxiliaries_if_that_is_all_that_is_set(self):
         translator = ODETranslator(self.general_system,
                                                    naming_scheme={'auxiliaries': 'w'})
         reduced = translator.translate_general()
-        self.assertEqual(('t', 'w0', 'y0', 'y1'), self.names(reduced))
+        self.assertEqual(('t', 'w_0', 'y_0', 'y_1'), self.names(reduced))
 
     def test_parameter_scheme_takes_a_partial_scheme(self):
         translator = ODETranslator(self.parameter_system,
                                                    naming_scheme={'parameters': 'c'})
         reduced = translator.translate()
-        self.assertEqual(('c0', 'c1', 'tau', 'nu0', 'nu1'), self.names(reduced))
+        self.assertEqual(('c_0', 'c_1', 'tau', 'nu_0', 'nu_1'), self.names(reduced))
 
     def test_one_scheme_serves_both_reductions(self):
         '''
@@ -739,9 +739,9 @@ class TestNamingScheme(TestCase):
         '''
         shared = {'parameters': 'p', 'independent': 'T', 'auxiliaries': 'aux'}
         reduced = ODETranslator(self.parameter_system, naming_scheme=shared).translate()
-        self.assertEqual(('p0', 'p1', 'T', 'nu0', 'nu1'), self.names(reduced))
+        self.assertEqual(('p_0', 'p_1', 'T', 'nu_0', 'nu_1'), self.names(reduced))
         reduced = ODETranslator(self.general_system, naming_scheme=shared).translate_general()
-        self.assertEqual(('T', 'aux0', 'y0', 'y1'), self.names(reduced))
+        self.assertEqual(('T', 'aux_0', 'y_0', 'y_1'), self.names(reduced))
 
     def test_a_wrong_length_dependents_list_is_refused_with_both_counts(self):
         translator = ODETranslator(self.general_system, naming_scheme={'dependents': ['only_one']})
@@ -908,7 +908,7 @@ class TestBothDirections(TestCase):
 
     def test_the_reverse_answer_is_over_the_reduced_symbols(self):
         reverse = self.translator.reverse_symbols_that_must_not_be_zero()
-        self.assertEqual(reverse, tuple(sympy.symbols('x0 x1')))
+        self.assertEqual(reverse, tuple(sympy.symbols('x_0 x_1')))
 
     def test_the_round_trip_recovers_every_original_symbol(self):
         # The orientation oracle, and the check this class was missing.  Going out and
@@ -975,7 +975,7 @@ class TestBothDirections(TestCase):
 
         self.assertNotIn(sympy.Symbol('k_m1'),
                          self.translator.forward_symbols_that_must_not_be_zero())
-        self.assertIn(sympy.Symbol('kappa1'),
+        self.assertIn(sympy.Symbol('kappa_1'),
                       self.translator.reverse_symbols_that_must_not_be_zero())
 
         # And the recovery of k_2 is where it sits.
@@ -983,7 +983,7 @@ class TestBothDirections(TestCase):
         recovered = self.translator.reverse_translate_parameter(names)
         k_2 = recovered[list(self.translator.symbols_domain).index(sympy.Symbol('k_2'))]
         _, denominator = sympy.fraction(sympy.together(k_2))
-        self.assertIn(sympy.Symbol('kappa1'), denominator.free_symbols)
+        self.assertIn(sympy.Symbol('kappa_1'), denominator.free_symbols)
 
     def test_a_zero_reduced_parameter_is_fine_when_nothing_divides_by_it(self):
         # The companion case: k_2 = 0 makes kappa0 zero, and kappa0 is in no denominator,
@@ -995,9 +995,9 @@ class TestBothDirections(TestCase):
         reduced = self.translator.translate()
         self.assertNotIn(sympy.Symbol('k_2'),
                          self.translator.forward_symbols_that_must_not_be_zero())
-        self.assertNotIn(sympy.Symbol('kappa0'),
+        self.assertNotIn(sympy.Symbol('kappa_0'),
                          self.translator.reverse_symbols_that_must_not_be_zero())
-        self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa0')],
+        self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa_0')],
                          sympy.Integer(0))
 
 
@@ -1018,14 +1018,14 @@ class TestParameterValuesThroughTranslation(TestCase):
         # kappa0 = k_2/(e_0*k_1), so all three are needed before it is known.
         system.update_parameter_values({'k_2': 6, 'e_0': 2, 'k_1': 3})
         reduced = ODETranslator(system).translate()
-        self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa0')],
+        self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa_0')],
                          sympy.Integer(1))
 
     def test_a_partly_known_invariant_gets_none(self):
         system = self.system()
         system.update_parameter_values({'k_2': 6})
         reduced = ODETranslator(system).translate()
-        self.assertNotIn(sympy.Symbol('kappa0'), reduced.parameter_values)
+        self.assertNotIn(sympy.Symbol('kappa_0'), reduced.parameter_values)
 
     def test_no_values_means_no_values(self):
         system = self.system()
@@ -1046,7 +1046,7 @@ class TestParameterValuesThroughTranslation(TestCase):
         system.update_parameter_values({'k_1': 2, 'k_2': 3, 'k_m1': 4, 'e_0': 5})
         reduced = ODETranslator(system).translate_general()
         # kappa0 = k_2/(e_0*k_1) = 3/10
-        self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa0')],
+        self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa_0')],
                          sympy.Rational(3, 10))
 
     def test_the_general_scheme_values_its_auxiliaries(self):
@@ -1055,7 +1055,7 @@ class TestParameterValuesThroughTranslation(TestCase):
         system = self.system()
         system.update_parameter_values({'k_1': 2, 'k_2': 3, 'k_m1': 4, 'e_0': 5})
         reduced = ODETranslator(system).translate_general(normalise_parameters=False)
-        self.assertEqual(reduced.parameter_values[sympy.Symbol('x1')],   # x1 = e_0
+        self.assertEqual(reduced.parameter_values[sympy.Symbol('x_1')],   # x1 = e_0
                          sympy.Integer(5))
 
     def test_a_normalised_auxiliary_has_no_value_to_report(self):
@@ -1068,7 +1068,7 @@ class TestParameterValuesThroughTranslation(TestCase):
         system = self.system()
         system.update_parameter_values({'k_1': 2, 'k_2': 3, 'k_m1': 4, 'e_0': 5})
         reduced = ODETranslator(system).translate_general()
-        self.assertNotIn(sympy.Symbol('x1'), reduced.parameter_values)
+        self.assertNotIn(sympy.Symbol('x_1'), reduced.parameter_values)
         self.assertEqual({sympy.Symbol('e_0'): sympy.Integer(1),
                           sympy.Symbol('k_1'): sympy.Integer(1)},
                          reduced.normalisations)
@@ -1079,8 +1079,8 @@ class TestParameterValuesThroughTranslation(TestCase):
         system = self.system()
         system.update_parameter_values({'k_1': 2, 'k_2': 3, 'k_m1': 4, 'e_0': 5})
         reduced = ODETranslator(system).translate_general(include_aux_vars=False)
-        self.assertNotIn(sympy.Symbol('x1'), reduced.parameter_values)
-        self.assertIn(sympy.Symbol('kappa0'), reduced.parameter_values)
+        self.assertNotIn(sympy.Symbol('x_1'), reduced.parameter_values)
+        self.assertIn(sympy.Symbol('kappa_0'), reduced.parameter_values)
 
     def test_the_parameter_scheme_records_the_units_it_chose(self):
         # It normalises every auxiliary, so it has the most to record, not the least.
@@ -1105,10 +1105,10 @@ class TestParameterValuesThroughTranslation(TestCase):
                 ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
                  'dp/dt = s*p*(1 - h*p / n)']),
             'HL 6.6': ODESystem.from_equations(
-                ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                 'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']),
+                ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                 'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']),
             'HL 6.4': ODESystem.from_equations(
-                ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']),
+                ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']),
             'decay': ODESystem.from_equations(['dn/dt = -n/tc']),
             'enzyme chain': ChemicalReactionNetwork.from_diagram(
                 'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system(),
@@ -1130,8 +1130,8 @@ class TestParameterValuesThroughTranslation(TestCase):
             {}, dict(translator.translate_general(normalise_parameters=False).normalisations))
 
     def test_the_dependent_variable_scheme_propagates_too(self):
-        system = ODESystem.from_equations(['dz1/dt = a*z1*(1+z1*z2)',
-                                           'dz2/dt = z2*(1/t - z1*z2)'])
+        system = ODESystem.from_equations(['dz_1/dt = a*z_1*(1+z_1*z_2)',
+                                           'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         system.update_parameter_values({'a': 7})
         translator = ODETranslator(system)
         self.assertEqual(translator.scheme(), ReductionScheme.DEP_VAR)
@@ -1145,8 +1145,8 @@ class TestParameterValuesThroughTranslation(TestCase):
         # Asked to rename it, the value follows it to the generated name.
         renaming = ODETranslator(system, naming_scheme={'rename_unchanged_symbols': True})
         renamed = renaming.translate_dep_var()
-        self.assertEqual(a, renamed.named_symbols[sympy.Symbol('kappa0')])
-        self.assertEqual(renamed.parameter_values[sympy.Symbol('kappa0')], sympy.Integer(7))
+        self.assertEqual(a, renamed.named_symbols[sympy.Symbol('kappa_0')])
+        self.assertEqual(renamed.parameter_values[sympy.Symbol('kappa_0')], sympy.Integer(7))
 
     def test_every_scheme_values_exactly_its_known_parameters(self):
         # The invariant across all three: a reduced parameter has a value exactly when the
@@ -1174,16 +1174,16 @@ class TestGeneratedNameClashes(TestCase):
     already has is refused.
     '''
 
-    def test_a_parameter_already_called_kappa0_is_refused(self):
-        # It used to reduce quietly, and the reduced `kappa0` was an invariant monomial in
-        # the original `c_1` and `kappa0` -- same spelling, different quantity.
-        system = ODESystem.from_equations(['dx/dt = kappa0*x*y',
+    def test_a_parameter_already_called_kappa_0_is_refused(self):
+        # It used to reduce quietly, and the reduced `kappa_0` was an invariant monomial in
+        # the original `c_1` and `kappa_0` -- same spelling, different quantity.
+        system = ODESystem.from_equations(['dx/dt = kappa_0*x*y',
                                            'dy/dt = c_1*(1-x)*(1-y)'])
         translator = ODETranslator(system)
         with self.assertRaises(ValueError) as caught:
             translator.translate()
         message = str(caught.exception)
-        self.assertIn('kappa0', message)
+        self.assertIn('kappa_0', message)
         self.assertIn('naming_scheme', message)
 
     def test_a_naming_scheme_colliding_with_a_minted_name_is_refused(self):
@@ -1210,7 +1210,7 @@ class TestGeneratedNameClashes(TestCase):
         self.assertEqual(set(system.symbols) & set(reduced.symbols), set())
 
     def test_a_scheme_that_avoids_the_clash_is_accepted(self):
-        system = ODESystem.from_equations(['dx/dt = kappa0*x*y',
+        system = ODESystem.from_equations(['dx/dt = kappa_0*x*y',
                                            'dy/dt = c_1*(1-x)*(1-y)'])
         translator = ODETranslator(system, naming_scheme={'parameters': 'theta'})
         reduced = translator.translate()
@@ -1219,7 +1219,7 @@ class TestGeneratedNameClashes(TestCase):
     def test_keeping_the_systems_own_clock_is_not_a_clash(self):
         # The general and dependent-variable schemes retain the independent variable on
         # purpose, so that one shared name is allowed.
-        equations = 'dz1/dt = z1*(1+z1*z2);dz2/dt = z2*(1/t - z1*z2)'.split(';')
+        equations = 'dz_1/dt = z_1*(1+z_1*z_2);dz_2/dt = z_2*(1/t - z_1*z_2)'.split(';')
         system = ODESystem.from_equations(equations)
         reduced = ODETranslator(system).translate()
         self.assertEqual(reduced.independent_variable, system.independent_variable)
@@ -1254,12 +1254,12 @@ class TestExplicitNamesAreTheCallersChoice(TestCase):
 
     def test_a_generated_name_landing_on_an_original_is_still_refused(self):
         # Same system, but `n` arrives from the pattern rather than from a list.
-        system = ODESystem.from_equations(['dx/dt = n0*x*y', 'dy/dt = c_1*(1-x)*(1-y)'])
+        system = ODESystem.from_equations(['dx/dt = n_0*x*y', 'dy/dt = c_1*(1-x)*(1-y)'])
         translator = ODETranslator(system,
                                                    naming_scheme={'parameters': 'n'})
         with self.assertRaises(ValueError) as caught:
             translator.translate()
-        self.assertIn('n0', str(caught.exception))
+        self.assertIn('n_0', str(caught.exception))
 
     def test_an_explicit_independent_variable_name_is_allowed(self):
         system = self.system()
@@ -1528,10 +1528,10 @@ class TestMurraySixTwenty(TestCase):
     def test_the_invariants_before_any_operation(self):
         named = dict(zip(map(str, self.translator.invariant_names()),
                          self.translator.invariant_monomials()))
-        self.assertEqual(named['c0'], sympify_expression('e_0/s0'))
-        self.assertEqual(named['c1'], sympify_expression('k_2/(k_1*s0)'))
-        self.assertEqual(named['c2'], sympify_expression('k_m1/(k_1*s0)'))
-        self.assertEqual(named['c3'], sympify_expression('Km/s0'))
+        self.assertEqual(named['c_0'], sympify_expression('e_0/s0'))
+        self.assertEqual(named['c_1'], sympify_expression('k_2/(k_1*s0)'))
+        self.assertEqual(named['c_2'], sympify_expression('k_m1/(k_1*s0)'))
+        self.assertEqual(named['c_3'], sympify_expression('Km/s0'))
 
     def test_the_two_operations_give_murrays_groups(self):
         self.murrays_groups()
@@ -1547,9 +1547,9 @@ class TestMurraySixTwenty(TestCase):
         self.murrays_groups()
         named = dict(zip(map(str, self.translator.invariant_names()),
                          self.translator.invariant_monomials()))
-        self.assertEqual(named['c0'], sympify_expression('e_0/s0'))      # epsilon
-        self.assertEqual(named['c1'], sympify_expression('k_2/(k_1*s0)'))  # lambda
-        self.assertEqual(named['c3'], sympify_expression('Km/s0'))       # K
+        self.assertEqual(named['c_0'], sympify_expression('e_0/s0'))      # epsilon
+        self.assertEqual(named['c_1'], sympify_expression('k_2/(k_1*s0)'))  # lambda
+        self.assertEqual(named['c_3'], sympify_expression('Km/s0'))       # K
 
     def test_the_renaming_leaves_no_definition(self):
         # Km's definition reduces to c3 := c1 + c2.  Under Murray's names it reads
@@ -1602,7 +1602,7 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
     '''
     A reduced system's initial condition need not be a single symbol.  Once a column
     operation changes what a dependent is measured in, `v(0)` comes out as a monomial in
-    two reduced parameters -- `kappa4/kappa0` -- and two things went wrong with that:
+    two reduced parameters -- `kappa_4/kappa_0` -- and two things went wrong with that:
 
     - `update_initial_conditions` added the whole expression to the symbol list, making a
       "parameter" that is not a variable at all, which the next `subs` died on inside
@@ -1634,7 +1634,7 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
     def test_the_initial_condition_really_is_a_monomial(self):
         reduced = self.translator.translate()
         self.assertEqual(reduced.initial_conditions[sympy.Symbol('v')],
-                         sympify_expression('kappa4/kappa0'))
+                         sympify_expression('kappa_4/kappa_0'))
 
     def test_the_expression_is_not_added_as_a_parameter(self):
         reduced = self.translator.translate()
@@ -1649,15 +1649,15 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
 
     def test_renaming_only_parameters_reaches_the_initial_condition(self):
         reduced = self.translator.translate()
-        renamed = reduced.subs({'kappa0': 'epsilon', 'kappa4': 'gamma'})
+        renamed = reduced.subs({'kappa_0': 'epsilon', 'kappa_4': 'gamma'})
         self.assertEqual(renamed.initial_conditions[sympy.Symbol('v')],
                          sympify_expression('gamma/epsilon'))
 
     def test_no_stale_symbol_survives_the_renaming(self):
         reduced = self.translator.translate()
-        renamed = reduced.subs({'kappa0': 'epsilon', 'kappa4': 'gamma'})
-        self.assertNotIn(sympy.Symbol('kappa0'), renamed.symbols)
-        self.assertNotIn(sympy.Symbol('kappa4'), renamed.symbols)
+        renamed = reduced.subs({'kappa_0': 'epsilon', 'kappa_4': 'gamma'})
+        self.assertNotIn(sympy.Symbol('kappa_0'), renamed.symbols)
+        self.assertNotIn(sympy.Symbol('kappa_4'), renamed.symbols)
 
     def test_the_value_face_gives_the_zero_through_the_monomial(self):
         # gamma is zero, so v(0) = gamma/epsilon is zero whatever epsilon is.  This is the
@@ -1668,7 +1668,7 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
 
     def test_substituting_the_known_zero_removes_the_group(self):
         reduced = self.translator.translate()
-        renamed = reduced.subs({'kappa0': 'epsilon', 'kappa4': 'gamma'})
+        renamed = reduced.subs({'kappa_0': 'epsilon', 'kappa_4': 'gamma'})
         final = renamed.subs({'gamma': 0})
         self.assertEqual(final.initial_conditions[sympy.Symbol('v')],
                          sympy.Integer(0))
@@ -1678,7 +1678,7 @@ class TestAnInitialConditionThatIsAMonomial(TestCase):
         # gamma is known to be 0.  Substituting 1 would contradict that, and would fix a
         # unit besides; a number other than 0 is refused before either matters.
         reduced = self.translator.translate()
-        renamed = reduced.subs({'kappa4': 'gamma'})
+        renamed = reduced.subs({'kappa_4': 'gamma'})
         with self.assertRaises(ValueError) as caught:
             renamed.subs({'gamma': 1})
         self.assertIn('update_parameter_values', str(caught.exception))
@@ -1741,10 +1741,10 @@ class TestFourVariableWithZeroInitialConditions(TestCase):
         reduced = self.translator.translate()
         values = reduced.initial_condition_values
         # The substrate starts at one, the complex and the product at nothing.
-        self.assertEqual(sorted(map(str, values)), ['nu0', 'nu2', 'nu3'])
-        self.assertEqual(values[sympy.Symbol('nu3')], sympy.Integer(1))
-        self.assertEqual(values[sympy.Symbol('nu0')], sympy.Integer(0))
-        self.assertEqual(values[sympy.Symbol('nu2')], sympy.Integer(0))
+        self.assertEqual(sorted(map(str, values)), ['nu_0', 'nu_2', 'nu_3'])
+        self.assertEqual(values[sympy.Symbol('nu_3')], sympy.Integer(1))
+        self.assertEqual(values[sympy.Symbol('nu_0')], sympy.Integer(0))
+        self.assertEqual(values[sympy.Symbol('nu_2')], sympy.Integer(0))
 
     def test_the_zeros_are_derived_not_restated(self):
         # Each zero is the value of the invariant that holds C_0 or P_0 in its numerator,
@@ -1829,7 +1829,7 @@ class TestFourVariableImposedInvariants(TestCase):
         chosen.order_invariant_columns()
         chosen.set_naming_scheme({'parameters': 'c', 'independent': 't',
                                   'dependents': ['C', 'E', 'P', 'S']})
-        reduced = chosen.translate().subs({'c0': 'alpha'})
+        reduced = chosen.translate().subs({'c_0': 'alpha'})
         C, E, P, S, alpha = sympy.symbols('C E P S alpha')
         derivatives = reduced.derivative_dict
         self.assertEqual(set(map(str, reduced.parameters)), {'alpha'})
@@ -1887,14 +1887,14 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
     def test_the_initial_complex_is_a_ratio_and_still_zero(self):
         reduced = self.translator.translate()
         self.assertEqual(reduced.initial_conditions[sympy.Symbol('v')],
-                         sympify_expression('kappa4/kappa0'))
+                         sympify_expression('kappa_4/kappa_0'))
         self.assertEqual(reduced.initial_condition_values[sympy.Symbol('v')],
                          sympy.Integer(0))
 
     def test_substituting_the_known_zero_gives_murrays_three_groups(self):
         reduced = self.translator.translate()
-        named = reduced.subs({'kappa0': 'epsilon', 'kappa1': 'L',
-                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'})
+        named = reduced.subs({'kappa_0': 'epsilon', 'kappa_1': 'L',
+                              'kappa_2': 'K-L', 'kappa_3': 'K', 'kappa_4': 'gamma'})
         self.assertEqual(named.constraints, [])
         final = named.subs({'gamma': 0})
         self.assertEqual(set(map(str, final.parameters)), {'K', 'L', 'epsilon'})
@@ -1905,8 +1905,8 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
 
     def test_the_equations_are_murrays_six_thirteen(self):
         reduced = self.translator.translate()
-        named = reduced.subs({'kappa0': 'epsilon', 'kappa1': 'L',
-                              'kappa2': 'K-L', 'kappa3': 'K', 'kappa4': 'gamma'}
+        named = reduced.subs({'kappa_0': 'epsilon', 'kappa_1': 'L',
+                              'kappa_2': 'K-L', 'kappa_3': 'K', 'kappa_4': 'gamma'}
                              ).subs({'gamma': 0})
         u, v, K, L, epsilon = sympy.symbols('u v K L epsilon')
         derivatives = named.derivative_dict
@@ -2058,8 +2058,8 @@ class TestUnitTable(TestCase):
         system = self.enzyme()
         measured = {str(row['symbol']): row['of'] for row in self.table(system)
                     if row['role'] == 'value'}
-        self.assertEqual(sympy.Symbol('t'), measured['y0'])
-        self.assertEqual(sympy.Symbol('e'), measured['y1'])
+        self.assertEqual(sympy.Symbol('t'), measured['y_0'])
+        self.assertEqual(sympy.Symbol('e'), measured['y_1'])
 
     def test_a_value_is_its_symbol_divided_by_its_unit(self):
         # The sentence the two halves of the table make together, checked as algebra.
@@ -2080,8 +2080,8 @@ class TestUnitTable(TestCase):
         # units to go round and one invariant is nobody's value.  Guessing would be
         # worse than saying so.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         values = [row for row in self.table(system) if row['role'] == 'value']
         orphans = [row for row in values if row['of'] is None]
         self.assertTrue(orphans)
@@ -2105,11 +2105,11 @@ class TestUnitTable(TestCase):
         system.set_dimensions({'t': 'time', 'x': 'concentration'})
         dimensions = {str(row['symbol']): row['dimension']
                       for row in self.table(system)}
-        self.assertEqual(sympy.Symbol('time'), dimensions['x0'])
+        self.assertEqual(sympy.Symbol('time'), dimensions['x_0'])
         self.assertTrue(any(str(name).startswith('[')
-                            for name in dimensions['x1'].free_symbols))
+                            for name in dimensions['x_1'].free_symbols))
         self.assertEqual(system.physical_dimensions_of()[sympy.Symbol('e')],
-                         dimensions['x1'])
+                         dimensions['x_1'])
         self.assertEqual(
             {'units': 4, 'dimensions': None},
             ODETranslator(system).num_units_and_dimensions())
@@ -2144,9 +2144,9 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
     scaling does move the clock.
     '''
 
-    DEP_VAR = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
-    GENERAL = ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-               'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
+    DEP_VAR = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
+    GENERAL = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+               'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
 
     def test_the_scaling_fixes_the_clock_exactly_when_the_scheme_is_dep_var(self):
         for label, equations, expected in (
@@ -2177,8 +2177,8 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
         names = translator.names_per_column()
         monomials = translator.forward_monomials()
 
-        self.assertEqual((sympy.Symbol('x0'), sympy.Symbol('t'),
-                          sympy.Symbol('y0')), names)
+        self.assertEqual((sympy.Symbol('x_0'), sympy.Symbol('t'),
+                          sympy.Symbol('y_0')), names)
         self.assertEqual(system.independent_variable, monomials[1])
         self.assertEqual('independent', translator.kinds_per_column()[1])
 
@@ -2224,11 +2224,11 @@ class TestWhatTheReducedClockDenotes(TestCase):
     '''
 
     #: Hubert & Labahn 6.4: the scaling fixes the clock.
-    DEP_VAR = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    DEP_VAR = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     #: The same shape of system carrying parameters, still with the clock fixed.
-    DEP_VAR_WITH_PARAMETERS = ['dz1/dt = a*z1*(1+z1*z2)',
-                               'dz2/dt = b*z2*(1/t - z1*z2)']
+    DEP_VAR_WITH_PARAMETERS = ['dz_1/dt = a*z_1*(1+z_1*z_2)',
+                               'dz_2/dt = b*z_2*(1/t - z_1*z_2)']
 
     @staticmethod
     def denotation(reduced):
@@ -2292,8 +2292,8 @@ class TestWhatTheReducedClockDenotes(TestCase):
         # auxiliary, but neither invariant becomes `t` -- both involve a dependent
         # variable -- so nothing is identified with the clock and the clock is still `t`.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-             'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+            ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         translator = ODETranslator(system)
         self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
         self.assertEqual((), translator.indep_var_invariants())
@@ -2338,9 +2338,9 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
                             'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'],
         'predator-prey': ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
                           'dp/dt = s*p*(1 - h*p / n)'],
-        'HL 6.6': ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                   'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'],
-        'HL 6.4': ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'],
+        'HL 6.6': ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                   'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'],
+        'HL 6.4': ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'],
         'decay': ['dn/dt = -n/tc'],
     }
 
@@ -2375,8 +2375,8 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         self.assertEqual(reduced.independent_variable,
                          translator.substitutions()[system.independent_variable])
         # And it is not the column that invariant occupies, which is still named.
-        self.assertIn(sympy.Symbol('y0'), translator.names_per_column())
-        self.assertNotIn(sympy.Symbol('y0'), reduced.symbols)
+        self.assertIn(sympy.Symbol('y_0'), translator.names_per_column())
+        self.assertNotIn(sympy.Symbol('y_0'), reduced.symbols)
 
     def test_without_an_identification_the_clock_is_an_ordinary_monomial(self):
         # The other side of it, and not the same as "the clock maps to itself".  HL 6.6
@@ -2390,7 +2390,7 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         image = translator.substitutions()[system.independent_variable]
 
         self.assertEqual((), translator.indep_var_invariants())
-        self.assertEqual(sympify_expression('x0**3/y0**2'), image)
+        self.assertEqual(sympify_expression('x_0**3/y_0**2'), image)
         self.assertNotEqual(reduced.independent_variable, image)
         self.assertEqual(set(), image.free_symbols - set(reduced.symbols))
 
@@ -2407,8 +2407,8 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
     the clock.
 
     A report that describes the reduced system must speak the first vocabulary, and
-    `substitutions` once did not: it wrote `t -> y0` for a reduction that had spent the
-    `y0` column on the clock.  This is the sweep that was missing, over every report
+    `substitutions` once did not: it wrote `t -> y_0` for a reduction that had spent the
+    `y_0` column on the clock.  This is the sweep that was missing, over every report
     that claims to name what the reduction produced.
 
     `reverse_symbols_that_must_not_be_zero` is deliberately **not** in the list.  It
@@ -2469,7 +2469,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
                         'system cannot show the distinction')
         # Both kinds of spent column are among them: normalised auxiliaries and the
         # invariant identified with the clock.
-        for spent in ('x0', 'x1', 'x2', 'y0'):
+        for spent in ('x_0', 'x_1', 'x_2', 'y_0'):
             self.assertIn(sympy.Symbol(spent), columns - carried)
 
     def test_the_zero_report_speaks_the_other_vocabulary_on_purpose(self):
@@ -2510,9 +2510,9 @@ class TestTheClockIsNotAlsoAnAuxiliary(TestCase):
     UNAFFECTED = {
         'mm two variable': ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
                             'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'],
-        'HL 6.6': ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-                   'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'],
-        'HL 6.4': ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'],
+        'HL 6.6': ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+                   'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'],
+        'HL 6.4': ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'],
         'decay': ['dn/dt = -n/tc'],
     }
 
@@ -2602,7 +2602,7 @@ class TestTheClockIsNotAlsoAnAuxiliary(TestCase):
         for symbol, value in original.items():
             self.assertAlmostEqual(value, float(recovered[symbol]), places=9)
 
-        self.assertNotIn(sympy.Symbol('x0'), reduced.symbols)
+        self.assertNotIn(sympy.Symbol('x_0'), reduced.symbols)
 
     def test_numerics_does_not_list_the_clock_among_the_auxiliaries(self):
         # The column's monomial is `t`, and the reduced symbol denoting `t` is the clock,

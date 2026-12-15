@@ -1,0 +1,116 @@
+.. _names:
+
+Naming symbols
+==============
+
+`desr` keeps every name as it is written.  A name is a symbol, and two names are two
+symbols: ``x1`` and ``x_1`` are different symbols, as ``k`` and ``K`` are.  This page
+describes how a name is typeset, which names a reduction makes, and what to take care
+over when naming the symbols of a system.
+
+
+How a name is typeset
+---------------------
+
+:meth:`~desr.ode_system.ODESystem.to_tex` writes each name so that
+:meth:`~desr.ode_system.ODESystem.from_tex` reads it back as the same name.
+
+- An underscore begins a subscript: ``x_1`` is :math:`x_1`, and ``k_25`` is
+  :math:`k_{25}`.  An ``m`` that begins a subscript is written as a minus sign, so
+  ``k_m1`` is :math:`k_{-1}`.
+- Digits written without an underscore are part of the name.  A name whose first part --
+  everything before an underscore -- ends in digits, such as ``x1``, ``totalCdc25`` or
+  ``CO2``, is written upright, as a word, so that it is not mistaken for a symbol with a
+  subscript.  Digits inside a name, as in ``Cdc25P``, are typeset as written.
+- The name of a Greek letter is that letter: ``alpha`` is :math:`\alpha`.  ``alpha1``
+  is a name with digits, and is written as the word alpha1.
+
+A system with both ``x1`` and ``x_1`` has two dependent variables, and its TeX keeps them
+apart:
+
+    >>> system = ODESystem({'x1': '-k*x_1', 'x_1': 'k*x1'})
+    >>> print(system.to_tex())
+    \frac{dt}{dt} &= 1 \\
+    \frac{d\mathrm{x1}}{dt} &= - k x_{1} \\
+    \frac{dx_{1}}{dt} &= k \mathrm{x1}
+    >>> ODESystem.from_tex(system.to_tex()) == system
+    True
+
+
+Names a reduction makes
+-----------------------
+
+A reduction names the symbols it introduces with an index as a subscript, so that the
+reduced equations typeset as they would be written by hand.  The parameter scheme uses
+``tau`` for the rescaled time, ``nu_0, nu_1, ...`` for the dependent variables and
+``kappa_0, kappa_1, ...`` for the parameters.  The general and dependent-variable schemes
+follow Hubert & Labahn :cite:`Hubert2013c`, with auxiliaries ``x_0, x_1, ...`` and
+invariants ``y_0, y_1, ...``.
+
+    >>> enzyme = ODESystem(equations=['dx/dt = -k_1*x*y + k_2*y', 'dy/dt = k_1*x*y - k_2*y'])
+    >>> reduced = ODETranslator(enzyme).translate()
+    >>> reduced
+    dtau/dtau = 1
+    dnu_0/dtau = -nu_0*nu_1 + nu_1
+    dnu_1/dtau = nu_0*nu_1 - nu_1
+    >>> print(reduced.to_tex())
+    \frac{d\tau}{d\tau} &= 1 \\
+    \frac{d\nu_{0}}{d\tau} &= - \nu_{0} \nu_{1} + \nu_{1} \\
+    \frac{d\nu_{1}}{d\tau} &= \nu_{0} \nu_{1} - \nu_{1}
+
+A naming scheme gives each kind of symbol a pattern of its own, and the index follows the
+pattern after an underscore:
+
+    >>> ODETranslator(enzyme, naming_scheme={'dependents': 'u'}).translate()
+    dtau/dtau = 1
+    du_0/dtau = -u_0*u_1 + u_1
+    du_1/dtau = u_0*u_1 - u_1
+
+
+Taking care over names
+----------------------
+
+**Write the underscore for a subscript.**  ``z_1`` is typeset :math:`z_1`; ``z1`` is
+typeset as the word z1.  The examples from Hubert & Labahn in this documentation are
+written ``z_1`` and ``z_2``, as the paper writes them.
+
+**Look a symbol up by the name it has.**  A sympy symbol is the name it was made with,
+so to find a reduced symbol in a dict that `desr` returns, use its full name:
+
+    >>> reduced.derivative_dict[sympy.Symbol('nu_0')]
+    -nu_0*nu_1 + nu_1
+    >>> sympy.Symbol('nu0') in reduced.derivative_dict
+    False
+
+**Leave a reduction's names to the reduction.**  A symbol that a reduction leaves
+unchanged keeps its name.  If a system's own symbol has a name the reduction generates
+for something else, such as a parameter called ``kappa_0``, the reduced system would use
+one name for two quantities, and the reduction is refused.  A naming scheme with another
+pattern is the way out:
+
+    >>> own = ODESystem(equations=['dx/dt = a*x - a*kappa_0*x - b*x*y', 'dy/dt = b*x*y - c*y'])
+    >>> ODETranslator(own).translate()
+    Traceback (most recent call last):
+        ...
+    ValueError: The reduced system would use the name kappa_0 twice: once for a symbol the reduction leaves unchanged, which keeps its name, and once as a generated name.  Pass a naming_scheme whose patterns avoid kappa_0.
+    >>> ODETranslator(own, naming_scheme={'parameters': 'theta'}).translate().parameters
+    (kappa_0, theta_0)
+
+**Give each symbol one equation.**  A second equation for the same symbol is refused,
+rather than replacing the first:
+
+    >>> ODESystem(equations=['dx/dt = -x', 'dx/dt = -2*x'])
+    Traceback (most recent call last):
+        ...
+    ValueError: x is given two equations, dx/dt = -x and dx/dt = -2*x.
+
+**Some names do not read back from TeX.**  These are typeset, but
+:meth:`~desr.ode_system.ODESystem.from_tex` does not read them back as the same names:
+
+- names that sympy typesets with a decoration, such as ``xdot``, ``xhat`` and ``xprime``;
+- names with more than one underscore, such as ``k_0_1``, which is how a chemical
+  reaction network names its rate constants;
+- names that are also sympy's own, such as ``Lambda``;
+- a Greek letter in a subscript, such as ``x_alpha``;
+- the initial condition of a symbol named for a Greek letter, such as ``alpha(0)``, and so
+  the initial conditions of a reduced system, ``nu_0(0)``.

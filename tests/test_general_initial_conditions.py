@@ -63,8 +63,8 @@ class TestTheInitialValueIsTheMonomialAtTheStart(TestCase):
         yield 'dx/dt = x**2', square
         # Hubert & Labahn's example 6.6 shape: the scaling does not act on t.
         pair = ODESystem.from_equations(
-            ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
-        pair.update_initial_conditions({'z1': 'a', 'z2': 'b'})
+            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
+        pair.update_initial_conditions({'z_1': 'a', 'z_2': 'b'})
         yield 'two dependents scaled against each other', pair
 
     def test_every_stated_initial_value_is_the_one_the_definition_gives(self):
@@ -248,21 +248,21 @@ class TestWhatDoesNotCarryOver(TestCase):
         # initial values' symbols put after the dependents, that stays so when they are
         # added.
         system = ODESystem.from_equations(
-            ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)'])
+            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         bare = ODETranslator(system)
         self.assertTrue(any(monomial.free_symbols & set(system.dependents)
                             for monomial in bare.auxiliary_monomials()))
-        system.update_initial_conditions({'z1': 'a', 'z2': 'b'})
-        system.reorder_symbols(['t', 'z1', 'z2', 'a', 'b'])
+        system.update_initial_conditions({'z_1': 'a', 'z_2': 'b'})
+        system.reorder_symbols(['t', 'z_1', 'z_2', 'a', 'b'])
         translator = ODETranslator(system)
         self.assertTrue(any(monomial.free_symbols & set(system.dependents)
                             for monomial in translator.auxiliary_monomials()))
         with self.assertRaises(ValueError) as caught:
             translator.translate_general()
-        self.assertIn('uses z1 as a unit', str(caught.exception))
+        self.assertIn('uses z_1 as a unit', str(caught.exception))
         self.assertIn('Put a ahead of it', str(caught.exception))
         # The fix the message names.
-        system.reorder_symbols(['a', 'b', 't', 'z1', 'z2'])
+        system.reorder_symbols(['a', 'b', 't', 'z_1', 'z_2'])
         reduced = ODETranslator(system).translate_general()
         self.assertEqual([], wrong_initial_values(system, reduced))
         self.assertEqual(2, len(reduced.initial_conditions))
@@ -274,7 +274,7 @@ class TestTheDependentVariableScheme(TestCase):
     monomials in the other symbols, so they start by the same rule.
     '''
 
-    EQUATIONS = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+    EQUATIONS = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
 
     def system(self, initial_conditions, order=None):
         system = ODESystem.from_equations(self.EQUATIONS)
@@ -284,7 +284,7 @@ class TestTheDependentVariableScheme(TestCase):
         return system
 
     def test_every_stated_initial_value_is_the_one_the_definition_gives(self):
-        for initial_conditions in ({'z1': 'a', 'z2': 'b'}, {'z1': 'a'}, {'z2': 'b'}):
+        for initial_conditions in ({'z_1': 'a', 'z_2': 'b'}, {'z_1': 'a'}, {'z_2': 'b'}):
             for options in ({}, {'normalise_parameters': False}):
                 with self.subTest(initial_conditions=initial_conditions, **options):
                     system = self.system(initial_conditions)
@@ -296,7 +296,7 @@ class TestTheDependentVariableScheme(TestCase):
                     self.assertLessEqual(set(system.initial_conditions), reached)
 
     def test_it_states_what_the_general_scheme_states(self):
-        system = self.system({'z1': 'a', 'z2': 'b'})
+        system = self.system({'z_1': 'a', 'z_2': 'b'})
         translator = ODETranslator(system)
 
         def in_original_symbols(reduced):
@@ -318,7 +318,7 @@ class TestTheDependentVariableScheme(TestCase):
         bare = ODESystem.from_equations(self.EQUATIONS)
         self.assertEqual(ReductionScheme.DEP_VAR,
                          ODETranslator(bare).scheme())
-        system = self.system({'z1': 'a', 'z2': 'b'})
+        system = self.system({'z_1': 'a', 'z_2': 'b'})
         translator = ODETranslator(system)
         self.assertEqual(ReductionScheme.PARAMETER, translator.scheme())
         reduced = translator.translate()
@@ -326,10 +326,10 @@ class TestTheDependentVariableScheme(TestCase):
         self.assertEqual(2, len(reduced.initial_conditions))
 
     def test_a_dependent_used_as_a_unit_is_refused_and_the_fix_works(self):
-        system = self.system({'z1': 'a', 'z2': 'b'}, order=['t', 'z1', 'z2', 'a', 'b'])
+        system = self.system({'z_1': 'a', 'z_2': 'b'}, order=['t', 'z_1', 'z_2', 'a', 'b'])
         with self.assertRaises(ValueError) as caught:
             ODETranslator(system).translate_dep_var()
-        self.assertIn('uses z1 as a unit', str(caught.exception))
-        system.reorder_symbols(['a', 'b', 't', 'z1', 'z2'])
+        self.assertIn('uses z_1 as a unit', str(caught.exception))
+        system.reorder_symbols(['a', 'b', 't', 'z_1', 'z_2'])
         reduced = ODETranslator(system).translate_dep_var()
         self.assertEqual([], wrong_initial_values(system, reduced))

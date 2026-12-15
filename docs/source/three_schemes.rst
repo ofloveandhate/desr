@@ -38,9 +38,9 @@ parameters and no auxiliaries at all:
     ReductionScheme.PARAMETER
     >>> ODETranslator(mm).translate()
     dtau/dtau = 1
-    dnu0/dtau = -kappa0*nu0 - kappa1*nu0 - nu0*nu1 + nu1
-    dnu1/dtau = kappa1*nu0 + nu0*nu1 - nu1
-    parameters: kappa0, kappa1
+    dnu_0/dtau = -kappa_0*nu_0 - kappa_1*nu_0 - nu_0*nu_1 + nu_1
+    dnu_1/dtau = kappa_1*nu_0 + nu_0*nu_1 - nu_1
+    parameters: kappa_0, kappa_1
 
 Four parameters became two.  The clock is called :math:`\tau` because it is not
 :math:`t`:
@@ -61,8 +61,8 @@ This scheme applies when the scaling does not move the independent variable — 
 :math:`A`'s column for it is zero.  The clock is then invariant exactly as it stands,
 so the reduction keeps it rather than coining a symbol for it.  Hubert & Labahn 6.4:
 
-    >>> hl64 = ODESystem.from_equations(['dz1/dt = z1*(1+z1*z2)',
-    ...                                  'dz2/dt = z2*(1/t - z1*z2)'])
+    >>> hl64 = ODESystem.from_equations(['dz_1/dt = z_1*(1+z_1*z_2)',
+    ...                                  'dz_2/dt = z_2*(1/t - z_1*z_2)'])
     >>> translator = ODETranslator(hl64)
     >>> translator.scheme()
     ReductionScheme.DEP_VAR
@@ -70,8 +70,8 @@ so the reduction keeps it rather than coining a symbol for it.  Hubert & Labahn 
     Matrix([[0]])
     >>> translator.translate()
     dt/dt = 1
-    dx0/dt = x0*(-y0 - 1)
-    dy0/dt = y0*(1 + 1/t)
+    dx_0/dt = x_0*(-y_0 - 1)
+    dy_0/dt = y_0*(1 + 1/t)
 
 The zero column corresponding to the independent variable is the criterion
 for this scheme to apply.
@@ -97,15 +97,15 @@ original system's own independent variable to integrate against.
 Hubert & Labahn 6.6 is a general reduction that keeps :math:`t`:
 
     >>> hl66 = ODESystem.from_equations(
-    ...     ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-    ...      'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+    ...     ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+    ...      'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
     >>> ODETranslator(hl66).scheme()
     ReductionScheme.GENERAL
     >>> ODETranslator(hl66).translate()
     dt/dt = 1
-    dx0/dt = x0*(2*y0*y1/3 - 1/3)/t
-    dy0/dt = y0*(y0*y1 - 1)/t
-    dy1/dt = y1*(y1 + 1)/t
+    dx_0/dt = x_0*(2*y_0*y_1/3 - 1/3)/t
+    dy_0/dt = y_0*(y_0*y_1 - 1)/t
+    dy_1/dt = y_1*(y_1 + 1)/t
 
 Note the scheme is ``GENERAL``, not ``DEP_VAR``: the scaling *does* move :math:`t`
 here, since :math:`A`'s column for it is :math:`3`, not zero.

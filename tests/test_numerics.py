@@ -42,7 +42,7 @@ class TestNumericTranslator(TestCase):
 
         reduced = {str(v): v for v in self.numeric.reduced.symbols}
         self.tau, self.u, self.v = reduced['tau'], reduced['u'], reduced['v']
-        self.c0, self.c1, self.c2 = reduced['c0'], reduced['c1'], reduced['c2']
+        self.c0, self.c1, self.c2 = reduced['c_0'], reduced['c_1'], reduced['c_2']
 
         self.parameters = {self.k_1: 1.5, self.k_m1: 0.9, self.k_2: 0.4,
                            self.e_0: 0.3, self.s_0: 2.0}
@@ -243,10 +243,10 @@ class TestNumericTranslator(TestCase):
         # dz/dt = a z - b z**3 is odd in z, and b scales as 1/lambda**2: knowing a and b
         # fixes the size of z0 but not its sign, and that is refused rather than guessed.
         system = ODESystem.from_equations(['dz/dt = a*z - b*z**3'])
-        system.update_initial_conditions({'z': 'z0'})
+        system.update_initial_conditions({'z': 'z_0'})
         # update_initial_conditions appends z0 at the end, which leaves the system out of
         # canonical order now that the parameters come first, so put it back.
-        system.reorder_symbols(['a', 'b', 'z0', 't', 'z'])
+        system.reorder_symbols(['a', 'b', 'z_0', 't', 'z'])
         numeric = NumericTranslator(ODETranslator(system).translate())
         a, b, z0, t, z = system.symbols
         point = numeric.forward({t: 0.0, z: 1.5, a: 2.0, b: 0.5, z0: 1.5})
@@ -258,9 +258,9 @@ class TestNumericTranslator(TestCase):
         numpy.testing.assert_allclose(float(recovered[b]), 0.5, rtol=1e-12)
 
     def test_known_values_refused_when_reduced_system_carries_auxiliaries(self):
-        equations = ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']
+        equations = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
         system = ODESystem.from_equations(equations)
-        system.reorder_symbols(['t', 'z1', 'z2'])
+        system.reorder_symbols(['t', 'z_1', 'z_2'])
         translator = ODETranslator(system)
         numeric = NumericTranslator(translator.translate())
         self.assertTrue(numeric.carries_auxiliaries)
@@ -337,7 +337,7 @@ class TestTheNumericTranslatorNeedsOnlyTheReduction(TestCase):
         matching column counts -- which is how `forward` once reported one column's value
         against another column's symbol.
         '''
-        by_hand = ODESystem.from_equations(['dy0/dt = y0'], is_reduced=True)
+        by_hand = ODESystem.from_equations(['dy_0/dt = y_0'], is_reduced=True)
         self.assertIsNone(by_hand.named_symbols)
         with self.assertRaises(ValueError) as caught:
             by_hand.numeric_translator()
@@ -358,7 +358,7 @@ class TestTheNumericTranslatorNeedsOnlyTheReduction(TestCase):
                   (('k_0_1', 2.0), ('k_2_3', 3.0), ('k_4_5', 5.0), ('t', 1.5),
                    ('e', 0.7), ('f', 1.1), ('x', 0.9), ('y', 0.4), ('z', 0.2))}
         forward = numeric.forward(values)
-        self.assertAlmostEqual(0.9, float(forward[sympy.Symbol('x3')]))
+        self.assertAlmostEqual(0.9, float(forward[sympy.Symbol('x_3')]))
 
         recovered = numeric.reverse(forward, known_values={
             sympy.Symbol('k_0_1'): 2.0, sympy.Symbol('k_2_3'): 3.0,

@@ -39,7 +39,7 @@ parameter, so the reduction takes it as the clock :math:`\tau`.  The first is
 
     >>> translator.translate()
     dtau/dtau = 1
-    dy0/dtau = 2*y0 - y0/tau + 1/tau
+    dy_0/dtau = 2*y_0 - y_0/tau + 1/tau
 
 This is a correct reduction.  Sadly the resulting system is not autonomous, although the original is.
 The :math:`1/\tau` terms come from the :math:`1/t` inside :math:`y_0`: differentiating
@@ -69,7 +69,7 @@ do, so a second translator is built here to keep the first for comparison:
     Matrix([[a**2*b**2*u, b**2*t]])
     >>> translator_with_isolate_enabled.translate()
     dtau/dtau = 1
-    dy0/dtau = 2*y0 + 1
+    dy_0/dtau = 2*y_0 + 1
 
 Writing :math:`\nu = a^2 b^2 u` and :math:`\tau = b^2 t`, this is
 :math:`d\nu/d\tau = 2\nu + 1`, which is autonomous.
@@ -147,14 +147,14 @@ Labahn's example 6.6 is such a system.  Its invariants are :math:`t z_1^3` and
 :math:`z_1^2 z_2 / t`; the operation replaces the second by the product of the two:
 
     >>> hl66 = ODESystem.from_equations(
-    ...     ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-    ...      'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)'])
+    ...     ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+    ...      'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
     >>> translator = ODETranslator(hl66)
     >>> translator.invariant_monomials()
-    Matrix([[t*z1**3, z1**2*z2/t]])
+    Matrix([[t*z_1**3, z_1**2*z_2/t]])
     >>> translator.isolate_clock()
     >>> translator.invariant_monomials()
-    Matrix([[t*z1**3, z1**5*z2]])
+    Matrix([[t*z_1**3, z_1**5*z_2]])
 
 No invariant here is :math:`t` multiplied by parameters, so the reduction keeps :math:`t` as
 its clock in either basis, and the system is not autonomous to begin with.

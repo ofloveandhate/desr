@@ -102,7 +102,7 @@ def _reduced_kinds(translator, system):
     as ``'auxiliary'``, which is a fact about the scaling rather than about what the symbol
     does, and under the parameter scheme it does not report them at all.  Being an
     auxiliary is orthogonal to being a parameter or a dependent -- the reduced system says
-    so itself, listing the enzyme chain's ``x0``, ``x1`` and ``x2`` among its parameters --
+    so itself, listing the enzyme chain's ``x_0``, ``x_1`` and ``x_2`` among its parameters --
     so the two are carried separately here and
     :meth:`~desr.ode_translation.ODETranslator.auxiliary_kinds` decides the second.
     '''
@@ -237,9 +237,9 @@ def symbol_graph(translator, direction=FORWARD):
     An edge is one exponent, and the invariant it points into is the monomial it belongs
     to:
 
-    >>> graph[('original', sympy.Symbol('k_2'))][('reduced', sympy.Symbol('kappa0'))]
+    >>> graph[('original', sympy.Symbol('k_2'))][('reduced', sympy.Symbol('kappa_0'))]
     {'exponent': 1}
-    >>> graph.nodes[('reduced', sympy.Symbol('kappa0'))]['monomial']
+    >>> graph.nodes[('reduced', sympy.Symbol('kappa_0'))]['monomial']
     k_2/(e_0*k_1)
 
     The reverse graph has the same vertices and different edges, and names a different set
@@ -250,7 +250,7 @@ def symbol_graph(translator, direction=FORWARD):
     14
     >>> sorted(str(symbol) for (layer, symbol), data in back.nodes(data=True)
     ...        if layer == 'reduced' and data['must_not_be_zero'])
-    ['x0', 'x1']
+    ['x_0', 'x_1']
 
     Composing the two is the identity, so a two-hop round trip from a symbol to itself has
     exponent products summing to 1, and to 0 for any other pair:
@@ -479,7 +479,7 @@ def _node_label(data, with_monomial=False, latex=True, show_normalisation=True):
     :math:`\\nu_1(0) = 1`.
 
     Set in mathtext by default, which :mod:`matplotlib` renders itself -- no LaTeX
-    installation -- so ``kappa0`` prints as :math:`\\kappa_0` and a quotient as a built-up
+    installation -- so ``kappa_0`` prints as :math:`\\kappa_0` and a quotient as a built-up
     fraction rather than with a slash.
     '''
     parts = [data['symbol']]
@@ -518,7 +518,7 @@ def _node_label_lines(data, with_monomial=False, latex=True, show_normalisation=
 
     A parameter that is an initial value and also has an expression or a value reads
     :math:`\\kappa_3 = \\nu_0(0) = c_0/e_0 = 0` in one line.  Here it is the symbol, then
-    ``= nu0(0)``, then ``= c_0/e_0 = 0``, for the drawing to set on two lines with the
+    ``= nu_0(0)``, then ``= c_0/e_0 = 0``, for the drawing to set on two lines with the
     equals signs under one another.  The same parts as :func:`_node_label`, in the same
     order.
 
@@ -667,7 +667,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
         label_expressions (bool): On the layer the arrows point at, write what each symbol
             equals in terms of the other layer.  So the forward graph says what each
             invariant *is*, and the reverse one says how each original symbol comes back.
-        latex (bool): Set the labels in mathtext, so ``kappa0`` reads as
+        latex (bool): Set the labels in mathtext, so ``kappa_0`` reads as
             :math:`\\kappa_0` and a quotient is a built-up fraction.  :mod:`matplotlib`
             renders this itself and no LaTeX installation is needed.
         legend (bool): A key to solid against dashed, and to the heavy border, which is
@@ -761,7 +761,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
                                          alpha=_GONE_ALPHA if gone else None)
 
     # Labels go *outside* the columns, not on the markers: a marker big enough to hold
-    # `kappa0` or `c_0 = 0` would be a box of text rather than a vertex, and the middle of
+    # `kappa_0` or `c_0 = 0` would be a box of text rather than a vertex, and the middle of
     # the figure is needed for the edges.
     padding = label_padding * width
     target_layer = REDUCED if graph.graph.get('direction', FORWARD) == FORWARD else ORIGINAL

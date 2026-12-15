@@ -28,17 +28,17 @@ SYSTEMS = {
     'no symmetry': lambda: ODESystem.from_equations(['dz/dt = z + 1 + t']),
     'a dimensionless parameter': lambda: ODESystem.from_equations(['dp/dt = p*(q - 1)']),
     'dependent-variable scheme with a parameter': lambda: ODESystem.from_equations(
-        ['dz1/dt = a*z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']),
+        ['dz_1/dt = a*z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']),
     'Michaelis-Menten': lambda: ODESystem.from_equations(
         ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
          'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']),
     'predator-prey': lambda: ODESystem.from_equations(
         ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )', 'dp/dt = s*p*(1 - h*p / n)']),
     'Hubert & Labahn 6.4': lambda: ODESystem.from_equations(
-        ['dz1/dt = z1*(1+z1*z2)', 'dz2/dt = z2*(1/t - z1*z2)']),
+        ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']),
     'Hubert & Labahn 6.6': lambda: ODESystem.from_equations(
-        ['dz1/dt = z1*(z1**5*z2 - 2)/(3*t)',
-         'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']),
+        ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+         'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']),
     'enzyme chain': lambda: ChemicalReactionNetwork.from_diagram(
         'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system(),
     'decay': lambda: ODESystem.from_equations(['dn/dt = -n/tc']),
@@ -150,7 +150,7 @@ class TestWhatKeepsItsName(TestCase):
         # `a` keeps its name and the next invariant is still `y1`: an index is a column.
         system = SYSTEMS['dependent-variable scheme with a parameter']()
         reduced = ODETranslator(system).translate()
-        self.assertEqual((S('t'), S('x0'), S('a'), S('y1')), tuple(reduced.symbols))
+        self.assertEqual((S('t'), S('x_0'), S('a'), S('y_1')), tuple(reduced.symbols))
 
 
 class TestWhatDoesNot(TestCase):
@@ -223,26 +223,26 @@ class TestTheSwitch(TestCase):
 
 class TestAKeptNameMeetingAGeneratedOne(TestCase):
     '''
-    A model whose own dimensionless parameter is called `y1`, reduced by a scheme that
-    generates a `y1`.  The reduced system would have two symbols with one name.
+    A model whose own dimensionless parameter is called `y_1`, reduced by a scheme that
+    generates a `y_1`.  The reduced system would have two symbols with one name.
     '''
 
-    EQUATIONS = ['dz1/dt = y1*z1*(z1**5*z2 - 2)/(3*t)',
-                 'dz2/dt = z2*(10 - 2*z1**5*z2 + 3*z1**2*z2/t )/(3*t)']
+    EQUATIONS = ['dz_1/dt = y_1*z_1*(z_1**5*z_2 - 2)/(3*t)',
+                 'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
 
     def test_it_is_refused(self):
         system = ODESystem.from_equations(self.EQUATIONS)
         with self.assertRaises(ValueError) as caught:
             ODETranslator(system).translate()
         message = str(caught.exception)
-        self.assertIn('y1 twice', message)
-        self.assertIn('patterns avoid y1', message)
+        self.assertIn('y_1 twice', message)
+        self.assertIn('patterns avoid y_1', message)
 
     def test_a_pattern_that_avoids_the_name_is_the_way_out(self):
         system = ODESystem.from_equations(self.EQUATIONS)
         reduced = ODETranslator(system, naming_scheme={'dependents': 'w'}).translate()
         self.assertEqual(len(reduced.symbols), len(set(reduced.symbols)))
-        self.assertEqual(S('y1'), reduced.named_symbols[S('y1')])
+        self.assertEqual(S('y_1'), reduced.named_symbols[S('y_1')])
         self.assertEqual([], false_equations(system, reduced))
 
     def test_renaming_it_is_not(self):

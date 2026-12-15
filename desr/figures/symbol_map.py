@@ -303,7 +303,7 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
         colour = UNIT_COLOUR if unit else VALUE_COLOUR
 
         # What the symbol denotes, in the caller's symbols, for a unit and a value
-        # alike.  Never `y1 = e / x1`: true after substituting what x0 denotes, but
+        # alike.  Never `y_1 = e / x_1`: true after substituting what x_0 denotes, but
         # written on a figure it says that a reduced symbol depends on another reduced
         # symbol, and the reduced system's invariants and auxiliaries are independent
         # coordinates.  The equations the next box holds are in the y's alone.
@@ -354,8 +354,8 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
                 # a quadrature rather than a number to set, and nothing sends it to 1.
                 meaning += ', a quadrature'
         elif row['measured_in'] is not None:
-            # In words, which is what keeps it out of the equations.  y1 is the value of
-            # e in the unit x1, and saying so is a remark about two symbols rather than
+            # In words, which is what keeps it out of the equations.  y_1 is the value of
+            # e in the unit x_1, and saying so is a remark about two symbols rather than
             # a relation the reduced system holds.
             # Only the unit: the column is headed "unit", and the quantity measured is
             # the one the arrow beside it has just named.

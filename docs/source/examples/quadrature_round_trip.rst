@@ -61,19 +61,19 @@ Build the system in Python with desr.  I'll use the ``from_equations`` form, thi
     >>> import numpy as np
     >>> from scipy.integrate import solve_ivp
 
-    >>> eq1 = 'dz1/dt = z1/t * (-2/3 + 1/3 *z1**5 *z2 )'
-    >>> eq2 = 'dz2/dt = z2/t * ( 10/3 - 2/3 *z1**5 *z2 + z1**2*z2/t )'
+    >>> eq1 = 'dz_1/dt = z_1/t * (-2/3 + 1/3 *z_1**5 *z_2 )'
+    >>> eq2 = 'dz_2/dt = z_2/t * ( 10/3 - 2/3 *z_1**5 *z_2 + z_1**2*z_2/t )'
     >>> eqns = [eq1, eq2]
     >>> system = ODESystem.from_equations(eqns)
-    >>> system.reorder_symbols(['t', 'z1', 'z2'])
+    >>> system.reorder_symbols(['t', 'z_1', 'z_2'])
 
 And nondimensionalise.
 
     >>> translator = ODETranslator(system)
     >>> translator.invariant_monomials()
-    Matrix([[t*z1**3, z1**2*z2/t]])
+    Matrix([[t*z_1**3, z_1**2*z_2/t]])
     >>> translator.auxiliary_monomials()
-    Matrix([[t*z1**2]])
+    Matrix([[t*z_1**2]])
 
 Hubert-Labahn has :math:`y_1 = t z_1^3`, :math:`y_2 = z_1^2 z_2 / t` and the auxiliary
 :math:`t z_1^2`, which is what desr computes, so everything below can be compared with
@@ -86,9 +86,9 @@ and gives exactly HL's equations (6.6) for :math:`x`, :math:`y_1` and :math:`y_2
 
     >>> translator.translate_general()
     dt/dt = 1
-    dx0/dt = x0*(2*y0*y1/3 - 1/3)/t
-    dy0/dt = y0*(y0*y1 - 1)/t
-    dy1/dt = y1*(y1 + 1)/t
+    dx_0/dt = x_0*(2*y_0*y_1/3 - 1/3)/t
+    dy_0/dt = y_0*(y_0*y_1 - 1)/t
+    dy_1/dt = y_1*(y_1 + 1)/t
 
 Notably for this page's teaching mission, :math:`x_0` appears nowhere but in its own equation -- it's an auxiliary.
 Asking for the invariants alone drops it, leaving one fewer equation to integrate:
@@ -96,8 +96,8 @@ Asking for the invariants alone drops it, leaving one fewer equation to integrat
     >>> reduced_system = translator.translate_general(include_aux_vars=False)
     >>> reduced_system
     dt/dt = 1
-    dy0/dt = y0*(y0*y1 - 1)/t
-    dy1/dt = y1*(y1 + 1)/t
+    dy_0/dt = y_0*(y_0*y_1 - 1)/t
+    dy_1/dt = y_1*(y_1 + 1)/t
 
 
 Construct a ``NumericTranslator``
@@ -118,7 +118,7 @@ It can still say what the dropped equation was.  This is the :math:`H_j` from ab
 and it mentions :math:`y_0`, :math:`y_1` and :math:`t` -- but no :math:`x`.
 
     >>> numeric_translation.auxiliary_growth_rates()
-    [(2*y0*y1 - 1)/(3*t)]
+    [(2*y_0*y_1 - 1)/(3*t)]
     >>> numeric_translation.auxiliaries_are_constant
     False
 
@@ -155,7 +155,7 @@ the constants used below --
 Write these down and check that they satisfy the system desr produced, which is the most
 direct confirmation that the two reductions are the same.
 
-    >>> t, z1, z2 = system.symbols
+    >>> t, z_1, z_2 = system.symbols
     >>> y0, y1 = numeric_translation.invariant_names
     >>> with_aux = translator.translate_general()
     >>> x0 = with_aux.symbols[1]
@@ -171,7 +171,7 @@ direct confirmation that the two reductions are the same.
 Fix the constants by the starting point we will use, :math:`t = 1`, :math:`z_1 = 0.5`,
 :math:`z_2 = 0.2`, whose reduced values are
 
-    >>> initial_conditions = numeric_translation.forward({t: 1.0, z1: 0.5, z2: 0.2})
+    >>> initial_conditions = numeric_translation.forward({t: 1.0, z_1: 0.5, z_2: 0.2})
     >>> [float(initial_conditions[y]) for y in (y0, y1)]
     [0.125, 0.05]
 
@@ -231,17 +231,17 @@ kinds of statement, and :meth:`~desr.numerics.NumericTranslator.reverse` says so
 
     >>> reduced_values = {reduced_system.indep_var: solution.t,
     ...                   y0: solution.y[0], y1: solution.y[1]}
-    >>> numeric_translation.reverse(reduced_values, known_values={z1: 0.5})
+    >>> numeric_translation.reverse(reduced_values, known_values={z_1: 0.5})
     Traceback (most recent call last):
         ...
-    ValueError: z1 is a function of time, but a series is being translated, and the series already says how z1 varies.  A single value for it mixes point translation with series translation.  To use a value of it at one point, compute the auxiliaries there with auxiliaries_from() and pass them as auxiliaries=.
+    ValueError: z_1 is a function of time, but a series is being translated, and the series already says how z_1 varies.  A single value for it mixes point translation with series translation.  To use a value of it at one point, compute the auxiliaries there with auxiliaries_from() and pass them as auxiliaries=.
 
 So reverse translation of a system like this is done in two steps.
 
 First, at the one point where :math:`z_1 = 0.5` is known -- the start, whose reduced values are the
 scalars in ``initial_conditions`` -- determine the auxiliary:
 
-    >>> at_start = numeric_translation.auxiliaries_from(initial_conditions, known_values={z1: 0.5})
+    >>> at_start = numeric_translation.auxiliaries_from(initial_conditions, known_values={z_1: 0.5})
     >>> [round(float(x), 6) for x in at_start]
     [0.25]
 

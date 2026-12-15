@@ -79,9 +79,9 @@ scheme.  The equations are the same ones in different letters:
     >>> renaming = ODETranslator(system, naming_scheme={'rename_unchanged_symbols': True})
     >>> renaming.translate()
     dtau/dtau = 1
-    dnu0/dtau = nu0 + tau + 1
+    dnu_0/dtau = nu_0 + tau + 1
     >>> renaming.translate().named_symbols
-    {tau: t, nu0: z}
+    {tau: t, nu_0: z}
 
 :attr:`~desr.ode_translation.ODETranslator.num_scaling_symmetries` is the thing to check
 before a reduction if it matters whether anything will be removed.

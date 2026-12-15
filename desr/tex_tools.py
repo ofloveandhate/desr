@@ -47,16 +47,6 @@ def matrix_to_tex(matrix_):
         lines.append(' & '.join(map(str, line)) + ' \\\\')
     return '\n'.join(lines)
 
-def _var_repler(var):
-    var = var.group()
-    if len(var) == 1:
-        return var[0]
-    var_letter, subscript = var[0], var[1:]
-    if subscript[0] == '_':
-        subscript = subscript[1:]
-    subscript = subscript.replace('_', '')
-    return '{}_{{{}}}'.format(var_letter, subscript)
-
 
 def var_to_tex(var):
     """
@@ -87,15 +77,41 @@ def _accent_of(name):
     return None
 
 
-def _accented_tex(symbol):
+#: The first part of a name -- up to its first ``_`` or ``^`` -- when it is letters followed
+#: by digits.  sympy sets those digits as a subscript
+#: (:func:`sympy.printing.conventions.split_super_sub`), so it would typeset ``x1`` as
+#: :math:`x_{1}`, the same as ``x_1``.
+_DIGITS_SYMPY_SUBSCRIPTS = re.compile(r'\A[^\W\d_]+\d+(?=\Z|[_^])')
+
+
+def _name_tex(name):
     '''
-    TeX for a symbol whose name ends in an accent suffix: the accent over the name, and any
-    subscript after it, so ``k_25_tilde`` is :math:`\\tilde{k}_{25}` rather than an accent
-    on the subscript.  Over a name of more than one glyph the accent is the wide one, so
-    ``Cdk_tilde`` is :math:`\\widetilde{Cdk}`; a Greek letter is one glyph.
+    TeX for a name, which reads back as that name.
+
+    A name whose first part ends in digits, such as ``x1`` or ``totalCdc25``, is written in
+    text mode, ``\\mathrm{x1}``: the digits are part of the name, where sympy would set them
+    as a subscript and make ``x1`` look like ``x_1``.  Anything after the first part is
+    typeset as usual.  Every other name is typeset by sympy.
+    '''
+    head = _DIGITS_SYMPY_SUBSCRIPTS.match(name)
+    if head is None:
+        return sympy.latex(sympy.Symbol(name))
+    head = head.group(0)
+    # sympy typesets whatever follows the head, on a one-letter stand-in for it.
+    return '\\mathrm{{{}}}{}'.format(head, sympy.latex(sympy.Symbol('x' + name[len(head):]))[1:])
+
+
+def _symbol_tex(symbol):
+    '''
+    TeX for a symbol.  A name ending in an accent suffix has the accent over the name, and
+    any subscript after it, so ``k_25_tilde`` is :math:`\\tilde{k}_{25}` rather than an
+    accent on the subscript.  Over a name of more than one glyph the accent is the wide
+    one, so ``Cdk_tilde`` is :math:`\\widetilde{Cdk}`; a Greek letter is one glyph.
     '''
     suffix = _accent_of(symbol.name)
-    base = sympy.latex(sympy.Symbol(symbol.name[:-len(suffix)]))
+    if suffix is None:
+        return _name_tex(symbol.name)
+    base = _name_tex(symbol.name[:-len(suffix)])
     head, underscore, subscript = base.partition('_')
     one_glyph = len(head) == 1 or re.fullmatch(r'\\[A-Za-z]+', head) is not None
     narrow, wide = _ACCENT_SUFFIXES[suffix]
@@ -120,10 +136,16 @@ def expr_to_tex(expr):
 
     >>> print(expr_to_tex(sympy.sympify('1 - Cdk_tilde + k_25_tilde*x')))
     - \\widetilde{Cdk} + \\tilde{k}_{25} x + 1
+
+    A name is written so that it reads back as itself.  ``x_1`` has a subscript; ``x1``,
+    whose digits are part of the name, is written in text mode:
+
+    >>> print(expr_to_tex(sympy.sympify('x_1 + x1 + totalCdc25')))
+    \\mathrm{totalCdc25} + \\mathrm{x1} + x_{1}
     """
-    accented = {symbol: _accented_tex(symbol) for symbol in getattr(expr, 'free_symbols', ())
-                if isinstance(symbol, sympy.Symbol) and _accent_of(symbol.name)}
-    tex = sympy.latex(expr, symbol_names=accented)
+    names = {symbol: _symbol_tex(symbol) for symbol in getattr(expr, 'free_symbols', ())
+             if isinstance(symbol, sympy.Symbol)}
+    tex = sympy.latex(expr, symbol_names=names)
     # Substitute _{m...} for _{-...}
     tex = re.sub(r'\_\{?m([^\}]+)\}?', r'_{-\1}', tex)
     return tex
