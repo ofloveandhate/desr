@@ -97,6 +97,25 @@ replaces it.
     without braces is one character, as TeX sets it, and `x^23` is refused,
     since TeX shows it as x² 3.  These failed with a Python or SymPy error.
     (#109)
+  - What TeX shows two ways, or other than it reads, is refused: two numbers
+    side by side, `2 3`, which TeX shows as 23; a product directly after a
+    division, `a/b c` or `1/2x`, which could be (a/b) c or a/(b c); and
+    `1.2.3`.  `a/b * c` and `\frac{a}{b} c` are read.
+  - A name from square brackets or text mode stands apart from its
+    neighbours: `k[ATP]` and `k\textrm{ATP}` are the product of `k` and
+    `ATP`, where they were the one name `kATP`.  The page *Naming symbols*
+    describes how square brackets are read.
+  - A square bracket, parenthesis or brace without its partner is refused,
+    saying which.
+  - A control character where a command's backslash would be is refused:
+    in a Python string that is not raw, `'\tau'` is a tab followed by `au`,
+    and was read as the symbol `au`.
+  - Under `primes='derivative'`, a prime is a derivative only on a bare
+    left-hand side and is refused anywhere else, in an initial condition,
+    a fraction or under a dot included.
+  - `from_tex` refuses a line that is not an equation, a definition, an
+    initial condition or a value, such as `x + k`; it failed with an
+    `AttributeError`.
   - `\dot{x}` and `\dot x` as a whole left-hand side are the derivative of
     `x`, in the time the other lines or `indep_var` give.  `\ddot` and a dot
     in a rate are refused.  `\dot` failed with a SymPy error.  (#106)
@@ -117,8 +136,7 @@ replaces it.
     letters, digits and single underscores reads back.  (#114)
   - `lambda`, the other Python keywords, `True`, `False`, `Lambda` and `Chi`
     are symbols in equations, a dict and TeX, as `beta` is.  They failed
-    with a SymPy error, and `x and y` was read as `y`.  `None` is refused.
-    (#110)
+    with a SymPy error, and `x and y` was read as `y`.  (#110)
   - `scaling_symmetries` names its factor `lambda`, `lambda_1`, ...,
     typeset as the Greek letter, where it was sympy's spelling `lamda`.
     `lamda` is a name like any other and is typeset as it is spelled.

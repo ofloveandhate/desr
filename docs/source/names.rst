@@ -28,7 +28,8 @@ How a name is typeset
   too, ``x_alpha`` is :math:`x_\alpha`.  ``alpha1`` is a name with digits, and is written
   as the word alpha1.
 - A name ending in ``_tilde``, ``_hat`` or ``_bar`` has that accent, and a name ending in
-  ``prime`` has a prime: ``V_25prime`` is :math:`V_{25}'`.  Any other name is written as
+  ``prime`` has a prime: ``V_25prime`` is :math:`V_{25}'`.  After an underscore, ``prime``
+  is a subscript like any other: ``x_prime`` is :math:`x_{prime}`.  Any other name is written as
   it is spelled, so ``xdot`` is the word xdot and not :math:`\dot{x}`, which would be a
   derivative.
 
@@ -42,6 +43,36 @@ apart:
     \frac{dx_{1}}{dt} &= k \mathrm{x1}
     >>> ODESystem.from_tex(system.to_tex()) == system
     True
+
+
+Square brackets and text in TeX
+-------------------------------
+
+:meth:`~desr.ode_system.ODESystem.from_tex` reads square brackets by what is inside them.
+With an operator inside, they group, as parentheses do:
+
+    >>> tex_to_sympy_one_line(r'k [x + y]')
+    k*(x + y)
+
+One name inside is that name: a concentration written ``[ATP]`` is the symbol ``ATP``.  It
+stands apart from what is around it, so ``k[ATP]`` is the product of ``k`` and ``ATP``:
+
+    >>> tex_to_sympy_one_line(r'k[ATP]')
+    ATP*k
+
+Several names separated by spaces could be one species or a product, and are refused.  A
+name of several words is written in text mode, with ``\textrm``, ``\text`` or ``\mathrm``,
+which holds one name; its spaces and its brackets are dropped:
+
+    >>> tex_to_sympy_one_line(r'[total Cdc25]')
+    Traceback (most recent call last):
+        ...
+    desr.tex_tools.TexParseError: '[total Cdc25]' is ambiguous: it could be the single name 'totalCdc25' or the product of 'total' and 'Cdc25'.  Write it as \textrm{total Cdc25} if a name was meant.
+    >>> tex_to_sympy_one_line(r'\textrm{[total Cdc25]}')
+    totalCdc25
+
+A name in text mode stands apart from what is around it too, so ``k\textrm{ATP}`` is a
+product.
 
 
 Names a reduction makes
@@ -97,6 +128,11 @@ name:
 Use the two together, and only for a system whose names do not also use subscripts of
 digits: with them ``x1`` and ``x_1`` are typeset alike, and the names a reduction makes,
 ``nu_0``, read back as ``nu0``.
+
+**Write TeX in a raw string.**  In a Python string that is not raw, ``'\tau'`` is a tab
+followed by ``au``.  :meth:`~desr.ode_system.ODESystem.from_tex` refuses a control
+character that stands where a command's backslash would be, and ``r'\tau'`` is the way to
+write it.
 
 **Look a symbol up by the name it has.**  A sympy symbol is the name it was made with,
 so to find a reduced symbol in a dict that `desr` returns, use its full name:
