@@ -888,6 +888,29 @@ class TestTheClockMustMoveAndTheRoundTrip(TestCase):
         listed = translator.symbols_that_must_not_be_zero('round trip')
         self.assertEqual(len(set(listed)), len(listed))
 
+    def test_a_clock_that_would_not_move_is_refused(self):
+        # With c = 0 the clock a*c*t/b is identically zero.  Nothing divides by c, so it
+        # is the clock alone that refuses.
+        translator = self.translator()
+        translator._own_system().update_parameter_values({'c': 0})
+        with self.assertRaises(ValueError) as caught:
+            translator.translate()
+        message = str(caught.exception)
+        self.assertIn('clock is a monomial in c', message)
+        self.assertNotIn('divides by', message)
+        self.assertIn('rescale_clock=False', message)
+
+    def test_a_run_that_keeps_the_original_clock_does_not_need_it_to_move(self):
+        # The review's case: the refusal is about the clock this run takes, and keeping
+        # t makes c = 0 the harmless kind, a zero in a numerator.
+        translator = self.translator()
+        translator._own_system().update_parameter_values({'c': 0})
+        for options in ({'rescale_clock': False},
+                        {'rescale_clock': False, 'include_aux_vars': False}):
+            with self.subTest(options=options):
+                reduced = translator.translate_general(**options)
+                self.assertEqual(sympy.Symbol('t'), reduced.independent_variable)
+
     def test_an_unknown_direction_is_refused_by_name(self):
         with self.assertRaisesRegex(ValueError, "'sideways' is not a direction: use "
                                     "'forward', 'reverse', 'round trip'"):
@@ -939,7 +962,7 @@ class TestTranslatingWithAZeroValue(TestCase):
             translator.translate()
         message = str(caught.exception)
         self.assertIn('e_0', message)
-        self.assertIn('to be nonzero', message)
+        self.assertIn('divides by', message)
         self.assertIn('reorder_parameters', message)
 
     def test_building_the_translator_is_not_refused(self):

@@ -2770,7 +2770,7 @@ class ODETranslator(object):
     def translate_parameter(self):
         ''' Translate according to parameter scheme '''
         system = self._own_system()
-        self._refuse_zero_scales(system)
+        self._refuse_zero_scales(system, ReductionScheme.PARAMETER)
 
         self._refuse_parameter_incompatible(system)
         to_sub = self.substitutions()
@@ -2938,7 +2938,8 @@ class ODETranslator(object):
         dnu_1/dt = nu_1*(1 + 1/t)
         '''
         system = self._own_system()
-        self._refuse_zero_scales(system)
+        self._refuse_zero_scales(system, ReductionScheme.DEP_VAR,
+                                 normalise_parameters=normalise_parameters)
         # This scheme is for a scaling that does not act on the independent variable.
         if not self.scaling_matrix[:, system.independent_variable_index].is_zero_matrix:
             raise ValueError('The independent variable of\n{}\nis acted on by\n{}.'.format(system, self))
@@ -3166,7 +3167,8 @@ class ODETranslator(object):
         nu_1(0) = 1
         '''
         system = self._own_system()
-        self._refuse_zero_scales(system)
+        self._refuse_zero_scales(system, ReductionScheme.GENERAL, include_aux_vars,
+                                 normalise_parameters, rescale_clock)
         # y = sympy.Matrix(scale_action(system.symbols, self.herm_mult_n))
         #print 'y = ', sympy.Matrix(scale_action(system.symbols, self.herm_mult_n))
         # Every column's name, from the one place that names them; the columns left out
@@ -3974,26 +3976,53 @@ class ODETranslator(object):
         raise ValueError('{!r} is not a direction: use {}.'.format(
             direction, ', '.join(repr(name) for name in self.NONZERO_DIRECTIONS)))
 
-    def _symbols_that_must_not_be_zero_forward(self):
+    def _symbols_that_must_not_be_zero_forward(self, scheme=None, include_aux_vars=True,
+                                               normalise_parameters=True, rescale_clock=True):
         '''
         :meth:`symbols_that_must_not_be_zero`, forward: a symbol in an auxiliary, in a
         denominator of an invariant, or in the reduced clock's monomial.
 
+        The public report is about the default reduction under :meth:`scheme`.  A
+        reduction being made says which it is, so that the clock is the one it takes: a
+        run that keeps the original clock does not need what a rescaled one would.
+
         :rtype: tuple of sympy.Symbol, in the system's order
         '''
         system = self._own_system()
-        invariants, auxiliaries, _ = self._clock_columns(system, self.scheme())
-        clock = self._clock_monomial(system, invariants, auxiliaries)
-        moves_the_clock = clock.free_symbols - {system.independent_variable}
+        divided_by = self._symbols_divided_by_forward()
+        moves_the_clock = self._symbols_the_clock_needs(
+            self.scheme() if scheme is None else scheme, include_aux_vars,
+            normalise_parameters, rescale_clock)
+        return tuple(symbol for symbol in system.symbols
+                     if symbol in divided_by or symbol in moves_the_clock)
 
+    def _symbols_divided_by_forward(self):
+        '''
+        The original symbols in an auxiliary or in the denominator of an invariant.
+
+        :rtype: set of sympy.Symbol
+        '''
         herm_mult_i, herm_mult_n = self.herm_mult_i, self.herm_mult_n
-        must_not_be_zero = []
-        for row, symbol in enumerate(system.symbols):
-            in_an_auxiliary = any(entry != 0 for entry in herm_mult_i[row, :])
-            in_a_denominator = any(entry < 0 for entry in herm_mult_n[row, :])
-            if in_an_auxiliary or in_a_denominator or symbol in moves_the_clock:
-                must_not_be_zero.append(symbol)
-        return tuple(must_not_be_zero)
+        return {symbol for row, symbol in enumerate(self._own_system().symbols)
+                if any(entry != 0 for entry in herm_mult_i[row, :])
+                or any(entry < 0 for entry in herm_mult_n[row, :])}
+
+    def _symbols_the_clock_needs(self, scheme, include_aux_vars=True,
+                                 normalise_parameters=True, rescale_clock=True):
+        '''
+        The original symbols, other than the independent variable, in the monomial of the
+        clock a reduction under `scheme` with these options takes.
+
+        :rtype: set of sympy.Symbol
+        '''
+        system = self._own_system()
+        if scheme == ReductionScheme.PARAMETER:
+            invariants, auxiliaries, _ = self._clock_columns(system, scheme)
+        else:
+            _, invariants, auxiliaries = self._dropped_columns(
+                system, scheme, include_aux_vars, normalise_parameters, rescale_clock)
+        clock = self._clock_monomial(system, invariants, auxiliaries)
+        return clock.free_symbols - {system.independent_variable}
 
     def _symbols_that_must_not_be_zero_reverse(self):
         '''
@@ -4217,9 +4246,11 @@ class ODETranslator(object):
             'naming_scheme that avoids {}, or rename the original symbol{}.'.format(
                 plural, named, named, plural))
 
-    def _refuse_zero_scales(self, system):
+    def _refuse_zero_scales(self, system, scheme, include_aux_vars=True,
+                            normalise_parameters=True, rescale_clock=True):
         '''
-        Refuse to reduce when a symbol the reduction divides by is known to be zero.
+        Refuse to reduce when a symbol the reduction divides by, or that its clock needs
+        in order to move, is known to be zero.
 
         Checked here, as the reduced system is built, because this is the first moment both
         halves of the question are in one place: the translator does not hold the system,
@@ -4228,28 +4259,51 @@ class ODETranslator(object):
         check at construction would be complaining about a choice the caller is about to
         make differently.
 
+        The clock is the one this reduction takes, with its options, and not the default
+        reduction's: a run that keeps the original clock does not need a rescaled one to
+        move.
+
         Raises:
-            ValueError: naming the symbols and the way out.
+            ValueError: naming the symbols, why each is needed, and the way out.
         '''
         values = system.parameter_values
         if not values:
             return
 
-        zero_valued = [symbol for symbol in self.symbols_that_must_not_be_zero('forward')
-                       if symbol in values and values[symbol] == 0]
-        if not zero_valued:
+        def zero(symbols):
+            return [symbol for symbol in system.symbols
+                    if symbol in symbols and symbol in values and values[symbol] == 0]
+
+        divided_by = zero(self._symbols_divided_by_forward())
+        stop_the_clock = [symbol for symbol in zero(self._symbols_the_clock_needs(
+            scheme, include_aux_vars, normalise_parameters, rescale_clock))
+            if symbol not in divided_by]
+        if not divided_by and not stop_the_clock:
             return
 
-        named = ', '.join(map(str, zero_valued))
+        def listed(symbols):
+            return '{} {}'.format(', '.join(map(str, symbols)),
+                                  'is' if len(symbols) == 1 else 'are')
+
+        reasons = []
+        if divided_by:
+            reasons.append(
+                'the reduction divides by {} known to be zero.  The symbol order decides '
+                'what gets scaled by, and the front of the order is that end: moving {} '
+                'towards the back with reorder_parameters can put {} in numerators '
+                'instead, where a value of zero is harmless'.format(
+                    listed(divided_by), ', '.join(map(str, divided_by)),
+                    'it' if len(divided_by) == 1 else 'them'))
+        if stop_the_clock:
+            reasons.append(
+                'its clock is a monomial in {} known to be zero, so it would not move.  '
+                'The clock is the column the reduction takes for it: a column operation '
+                'can choose another, and translate_general(rescale_clock=False) keeps the '
+                'original clock'.format(listed(stop_the_clock)))
         raise ValueError(
-            'This reduction needs {} to be nonzero, which {} known to be zero: the '
-            'reduced system would divide by zero, or have a clock that does not move.  '
-            'The symbol order decides what gets scaled by, and the front of the order is '
-            'that end: moving {} towards the back with reorder_parameters can put {} in '
-            'numerators instead, where a value of zero is harmless.  '
-            "symbols_that_must_not_be_zero('forward') reports the whole set.".format(
-                named, 'is' if len(zero_valued) == 1 else 'are', named,
-                'it' if len(zero_valued) == 1 else 'them'))
+            'This reduction cannot be made: {}.  '
+            "symbols_that_must_not_be_zero('forward') reports what the default reduction "
+            'needs.'.format(';  and '.join(reasons)))
 
     def invariant_monomials(self, variables=None):
         '''

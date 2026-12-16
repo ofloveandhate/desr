@@ -149,7 +149,10 @@ replaces it.
     reduced variable is built from it.  The forward
     direction now also lists the symbols the reduced clock needs in order to
     move, every symbol of its monomial but the independent variable: a clock
-    `a*c*t/b` stands still at `c = 0`, though nothing divides by `c`.  The
+    `a*c*t/b` stands still at `c = 0`, though nothing divides by `c`, and a
+    reduction whose clock a value of zero would stop is refused, as one that
+    would divide by it is; a run that keeps the original clock, with
+    `rescale_clock=False`, is not.  The
     symbol graph marks the round trip with a dashed outline inside the
     vertex, on both sides and in either direction, as the node attribute
     `must_not_be_zero_round_trip`.  (#101)
