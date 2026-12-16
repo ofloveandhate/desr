@@ -1725,7 +1725,7 @@ class ODETranslator(object):
                 for symbol, monomial in zip(system.symbols,
                                             self.reverse_monomials())}
 
-    def column_names(self, scheme=None):
+    def column_names(self):
         '''
         A name for every column of :attr:`~desr.ode_translation.ODETranslator.herm_mult`,
         in the same order as :meth:`forward_monomials`.
@@ -1741,9 +1741,8 @@ class ODETranslator(object):
         the *reduced system* calls them -- and are shorter wherever a reduction keeps
         fewer symbols than the multiplier has columns.
 
-        Args:
-            scheme (desr.ode_translation.ReductionScheme, optional): As for
-                :meth:`named_symbols`.
+        The names are for the scheme :meth:`scheme` chooses, worked out afresh, so a
+        column operation that moves the translator to another scheme is reflected.
 
         Returns:
             tuple of sympy.Symbol
@@ -1770,7 +1769,7 @@ class ODETranslator(object):
         (xi_1, t, nu_1)
         '''
         system = self._own_system()
-        scheme = self.scheme() if scheme is None else ReductionScheme(scheme)
+        scheme = self.scheme()
         auxiliaries, invariants = self._names_by_column(system, scheme)
         names = list(auxiliaries) + list(invariants)
         if scheme == ReductionScheme.DEP_VAR:
@@ -1789,7 +1788,7 @@ class ODETranslator(object):
         '''
         return self._clock_column_of_its_own()
 
-    def column_kinds(self, scheme=None):
+    def column_kinds(self):
         '''
         What kind of thing every column is, in the same order as :meth:`forward_monomials`.
 
@@ -1807,10 +1806,6 @@ class ODETranslator(object):
         The column the default reduction takes as its clock is ``'independent'``, from
         either block: an auxiliary that is `t` itself is the reduced system's clock, as
         an invariant like :math:`k t` is.
-
-        Args:
-            scheme (desr.ode_translation.ReductionScheme, optional): As for
-                :meth:`named_symbols`.
 
         Returns:
             tuple of str
@@ -1832,7 +1827,7 @@ class ODETranslator(object):
         ('auxiliary', 'independent', 'dependent')
         '''
         system = self._own_system()
-        scheme = self.scheme() if scheme is None else ReductionScheme(scheme)
+        scheme = self.scheme()
         auxiliary_monomials, invariant_monomials = self._blocks(system, scheme)
         clock_invariants, clock_auxiliaries, _ = self._clock_columns(system, scheme)
         parameters = set(system.parameters)
@@ -1852,7 +1847,7 @@ class ODETranslator(object):
             kinds.insert(self._dep_var_clock_column(system), 'independent')
         return tuple(kinds)
 
-    def column_of(self, monomial_or_name, scheme=None):
+    def column_of(self, monomial_or_name):
         '''
         The column index of an invariant or auxiliary, by its monomial or by its name.
 
@@ -1875,7 +1870,6 @@ class ODETranslator(object):
             monomial_or_name: A monomial in the original symbols -- `'e_0/s_0'`, or the
                 expression itself -- or the name a column's invariant gets, such as `tau`.
                 A string is parsed with the library's own convention.
-            scheme (desr.ode_translation.ReductionScheme, optional): Likewise.
 
         Returns:
             int: The column index, in the same numbering the multiplier operations use.
@@ -1932,7 +1926,7 @@ class ODETranslator(object):
                 return column
 
         if monomial_or_name.is_Symbol:
-            for column, name in enumerate(self.column_names(scheme=scheme)):
+            for column, name in enumerate(self.column_names()):
                 if name == monomial_or_name:
                     return column
 

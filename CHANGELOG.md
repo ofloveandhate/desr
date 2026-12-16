@@ -153,6 +153,10 @@ replaces it.
     symbol graph marks the round trip with a dashed outline inside the
     vertex, on both sides and in either direction, as the node attribute
     `must_not_be_zero_round_trip`.  (#101)
+  - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
+    describe the translator as it stands, under the scheme `scheme()` gives,
+    as every other report of the columns does.  With one set of names the
+    argument changed at most the clock column's name.
 
 ### Building a system
 

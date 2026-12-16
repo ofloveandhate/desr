@@ -206,7 +206,7 @@ class TestAKeptNameMeetingAGeneratedOne(TestCase):
             with self.subTest(label):
                 translator = ODETranslator(ODESystem(equations=[e.format('h') for e in equations]))
                 self.assertIn(sympy.Symbol('h'), getattr(translator, method)().symbols)
-                self.assertIn(sympy.Symbol(name), translator.column_names(scheme))
+                self.assertIn(sympy.Symbol(name), translator.column_names())
 
 
 class TestAClockNamedLikeAnotherSymbol(TestCase):
