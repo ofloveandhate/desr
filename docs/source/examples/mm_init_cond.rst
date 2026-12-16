@@ -112,7 +112,7 @@ among them.  (The forward part of this function's name indicates this is for tho
 must not be 0 when translating in the forward direction -- the reverse has another
 set of symbols that must not be 0.)
 
-    >>> translator.forward_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('forward')
     (s_0, k_1)
 
 Just for curiosity, here's what we get if we translate the system at this point:
@@ -217,9 +217,9 @@ The symbols the reduction *does* divide by are those with an edge into an auxili
 is set to 1, or a negative edge into an invariant.  Coming back is a different question
 over the other set of symbols, and gets a different answer:
 
-    >>> translator.forward_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('forward')
     (s_0, e_0, k_1)
-    >>> translator.reverse_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('reverse')
     (mu_1, mu_2, kappa_1)
 
 The zero returns the way it came.  Every node says what it equals in terms of the other

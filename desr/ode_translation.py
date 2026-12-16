@@ -3821,25 +3821,32 @@ class ODETranslator(object):
             raise ValueError('Expecting {} symbols not {}'.format(num_var, variables))
         return variables
 
-    def forward_symbols_that_must_not_be_zero(self):
+    #: The directions :meth:`symbols_that_must_not_be_zero` answers for.
+    NONZERO_DIRECTIONS = ('forward', 'reverse', 'round trip')
+
+    def symbols_that_must_not_be_zero(self, direction):
         '''
-        The original symbols that this reduction divides by, and so which must not be zero
-        for it to mean anything.
+        The symbols that must not be zero for this reduction to hold, in one direction or
+        in both.
 
-        The companion of :meth:`reverse_symbols_that_must_not_be_zero`, named for the
-        direction it is about: going forward, from the caller's own symbols into the
-        reduction's.
+        A report, not a request: it is read off the multiplier as it currently stands, so
+        a :meth:`multiplier_add_columns` changes the answer.  The
+        :meth:`~desr.ode_system.ODESystem.require_same_dimension` family is the other way
+        round -- there the caller asserts something, here the reduction says what follows
+        from the columns that were chosen.
 
-        A report, not a request: it is read off the multiplier as it currently stands, so a
-        :meth:`multiplier_add_columns` changes the answer.  The
-        :meth:`~desr.ode_system.ODESystem.require_same_dimension` family is the other
-        direction -- there the caller asserts something, here the reduction says what
-        follows from the columns that were chosen.
+        Args:
+            direction (str): ``'forward'``, ``'reverse'`` or ``'round trip'``.
 
-        The scaling group is a torus acting where every coordinate is nonzero, so the
-        change of variables lives there and nowhere else.  Which symbols it actually needs
-        is a sign condition on one **row** of the multiplier, and there are three cases,
-        not two:
+        Returns:
+            tuple of sympy.Symbol: Forward, original symbols in the system's order;
+            reverse, reduced symbols in column order, so the result reads against
+            :meth:`column_names`; round trip, the one and then the other.
+
+        **Forward**, original to reduced: the original symbols without which the reduction
+        means nothing.  The scaling group is a torus acting where every coordinate is
+        nonzero, so the change of variables lives there, and which symbols it needs is a
+        sign condition on one **row** of the multiplier, with three cases, not two:
 
         - a nonzero entry in :math:`V_i` -- the symbol appears in an auxiliary, which the
           reduction sets to 1.  A monomial containing a zero-valued symbol is 0 or
@@ -3851,16 +3858,17 @@ class ODETranslator(object):
           reduced parameter whose value happens to be zero, which is fine, and is how a
           zero initial condition survives a reduction.
 
-        So a symbol is listed when it meets either of the first two.  Whether it does is
-        decided by the symbol order, which is the caller's to set: the front of the order
-        is the end that gets scaled by.
+        So a symbol is listed when it meets either of the first two -- and when the
+        reduced clock needs it in order to move: every symbol of the clock's monomial
+        other than the independent variable, whatever the sign of its exponent.  A clock
+        :math:`a c t/b` stands still at :math:`c = 0`, and the reduced equations,
+        derivatives with respect to it, then say nothing; with :math:`c = 0` the clock
+        would still be :math:`t`, not the one the reduction adopted.
 
-        Returns:
-            tuple of sympy.Symbol: In the order the symbols are in, so the result reads
-            against the system.
-
+        Which symbols meet the first two cases is decided by the symbol order, which is
+        the caller's to set: the front of the order is the end that gets scaled by.
         Michaelis-Menten with the two initial-condition parameters at the front of the
-        parameter block.  They are what the reduction scales by, so they are exactly what
+        parameter block -- they are what the reduction scales by, so they are exactly what
         it cannot do without:
 
         >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
@@ -3869,7 +3877,7 @@ class ODETranslator(object):
         >>> translator = ODETranslator(system)
         >>> translator.auxiliary_monomials()
         Matrix([[1/(e_0*k_1), e_0]])
-        >>> translator.forward_symbols_that_must_not_be_zero()
+        >>> translator.symbols_that_must_not_be_zero('forward')
         (e_0, k_1)
 
         Move them towards the back and the reduction scales by something else.  ``e_0``
@@ -3882,109 +3890,158 @@ class ODETranslator(object):
         >>> moved = ODETranslator(system)
         >>> moved.auxiliary_monomials()
         Matrix([[1/k_2, k_2/k_1]])
-        >>> moved.forward_symbols_that_must_not_be_zero()
+        >>> moved.symbols_that_must_not_be_zero('forward')
         (k_2, k_1)
         >>> moved.invariant_monomials()
         Matrix([[k_m1/k_2, e_0*k_1/k_2, k_2*t, c*k_1/k_2, k_1*s/k_2]])
-        '''
-        symbols = tuple(self._own_system().symbols)
 
-        herm_mult_i, herm_mult_n = self.herm_mult_i, self.herm_mult_n
-        must_not_be_zero = []
-        for row, symbol in enumerate(symbols):
-            in_an_auxiliary = any(entry != 0 for entry in herm_mult_i[row, :])
-            in_a_denominator = any(entry < 0 for entry in herm_mult_n[row, :])
-            if in_an_auxiliary or in_a_denominator:
-                must_not_be_zero.append(symbol)
-        return tuple(must_not_be_zero)
+        **Reverse**, reduced to original: the reduced symbols that recovering the originals
+        divides by.  Going forward, a reduced symbol is a monomial in the originals, so
+        only an original can sit in a denominator; coming back, an original is a monomial
+        in the reduced ones, read off a **row** of :math:`V^{-1}`, so only a reduced
+        symbol can.  :math:`V` is indexed ``[original, reduced]`` and :math:`V^{-1}` the
+        other way round: inverting a matrix exchanges its row and column index sets.
 
-    def reverse_symbols_that_must_not_be_zero(self, scheme=None):
-        '''
-        The symbols that recovering the original ones divides by, and so which must not
-        be zero for the reverse translation to mean anything.
-
-        The companion of :meth:`forward_symbols_that_must_not_be_zero`, named for the
-        direction it is about rather than for the symbols it returns.  The directions are
-        the ones :mod:`desr.numerics` calls ``forward`` and ``reverse``, and each has
-        exactly one symbol set it can divide by -- going forward, a reduced symbol is a
-        monomial in the originals, so only an original can sit in a denominator; coming
-        back, an original is a monomial in the new ones, read off a **row** of
-        :math:`V^{-1}`, so only a new symbol can.  Naming the direction is what lets the
-        pair need no `direction` argument.
-
-        **Not the reduced system's symbols**, which is what this was called until the two
-        came apart.  The names here are :meth:`column_names`'s: every column of the
-        multiplier has one, including the columns a reduction spends -- a normalised
-        auxiliary, or an invariant identified with the clock.  Those are absent from the
-        reduced system and still belong here, because :mod:`desr.numerics` solves for
-        auxiliary values that need not be 1, and a zero one is fatal to the recovery
-        whether or not the reduced system carries the symbol.
-
-        **Which axis.**  :math:`V` is indexed ``[original, reduced]`` and :math:`V^{-1}`
-        the other way round, ``[reduced, original]``: inverting a matrix exchanges its row
-        and column index sets, and neither ordering changes.  So one reduced symbol is one
-        *row* here, where in the forward direction one original symbol was one row of
-        :math:`V`.  Both matrices put the direction's **source** index first, which is also
-        how :meth:`reverse_translate_parameter` reads it -- it is
-        ``scale_action(variables, inv_herm_mult)``, untransposed -- and how
-        :attr:`inv_herm_mult_u` slices the auxiliaries off the front as the first :math:`r`
-        rows.
-
-        Unlike the forward direction there is only one fatal case, not three.  Forward, a
-        symbol appearing in an auxiliary is fatal because the reduction *sets* auxiliaries
-        to 1 and a monomial containing a zero is never 1.  Nothing on the original side is
-        set to anything, so coming back only a denominator can hurt: a reduced symbol with
-        none but positive exponents merely makes the original it feeds equal to zero.
-
-        Args:
-            scheme (desr.ode_translation.ReductionScheme, optional): As for
-                :meth:`column_names`, which supplies the names.
-
-        Returns:
-            tuple of sympy.Symbol: In column order, so the result reads against
-            :meth:`column_names`.
+        These are :meth:`column_names`, not the reduced system's symbols: every column has
+        a name, including the columns a reduction spends -- a normalised auxiliary, or an
+        invariant identified with the clock.  Those are absent from the reduced system and
+        still belong here, because :mod:`desr.numerics` solves for auxiliary values that
+        need not be 1, and a zero one is fatal to the recovery whether or not the reduced
+        system carries the symbol.  There is one fatal case, not three: nothing on the
+        original side is set to anything, so coming back only a denominator can hurt.
 
         The recovery expressions show the answer directly -- what is listed is exactly
         what appears below a line:
 
-        >>> equations = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
-        ...              'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
-        >>> system = ODESystem.from_equations(equations)
-        >>> translator = ODETranslator(system)
         >>> translator.reverse_translate_parameter(translator.column_names())
         Matrix([[mu_2, 1/(mu_1*mu_2), kappa_1/mu_1, kappa_2/mu_1, mu_1*tau, mu_2*nu_1, mu_2*nu_2]])
-        >>> translator.reverse_symbols_that_must_not_be_zero()
+        >>> translator.symbols_that_must_not_be_zero('reverse')
         (mu_1, mu_2)
-        >>> translator.forward_symbols_that_must_not_be_zero()
-        (e_0, k_1)
 
-        The two answers are over different symbol sets, and here the reverse one is both
-        auxiliaries -- which the parameter scheme sets to 1, so nothing is in danger.  It
-        is :mod:`desr.numerics` that solves for auxiliary values which need not be 1.
-
+        Both auxiliaries, which the parameter scheme sets to 1, so nothing is in danger.
         An *invariant* can sit in a denominator too, and then a reduction is sound forward
-        and unrecoverable backward.  Multiply one invariant by another and :math:`k_2` comes
-        back as :math:`\\kappa_1 / (\\kappa_2 \\mu_1)`:
+        and unrecoverable backward.  Multiply one invariant by another and :math:`k_2`
+        comes back as :math:`\\kappa_1 / (\\kappa_2 \\mu_1)`:
 
         >>> translator.multiplier_add_columns(translator.column_of('k_2/(e_0*k_1)'),
         ...                                   translator.column_of('k_m1/(e_0*k_1)'))
         >>> translator.reverse_translate_parameter(translator.column_names())
         Matrix([[mu_2, 1/(mu_1*mu_2), kappa_1/(kappa_2*mu_1), kappa_2/mu_1, mu_1*tau, mu_2*nu_1, mu_2*nu_2]])
-        >>> translator.reverse_symbols_that_must_not_be_zero()
+        >>> translator.symbols_that_must_not_be_zero('reverse')
         (mu_1, mu_2, kappa_2)
 
         ``k_m1`` is not something the forward reduction divides by, so a zero ``k_m1``
-        reduces perfectly well -- it just makes :math:`\\kappa_1` zero, and then
-        :math:`k_2` cannot be recovered:
+        reduces perfectly well -- it just makes :math:`\\kappa_1` zero, and then :math:`k_2`
+        cannot be recovered:
 
-        >>> translator.forward_symbols_that_must_not_be_zero()
+        >>> translator.symbols_that_must_not_be_zero('forward')
         (e_0, k_1)
-        '''
-        names = self.column_names(scheme=scheme)
-        inverse = self.inv_herm_mult
 
+        **Round trip**, both ways: original to reduced and back, and reduced to original
+        and back.  The symbols are both directions', each also written in the other
+        side's symbols, since a monomial is nonzero exactly when each of its symbols is:
+        a forward symbol brings every reduced symbol of its recovery, and a reverse one
+        every original symbol of its monomial.  The original symbols come first, then the
+        reduced ones, and a name both sides need is listed once -- a reduction never gives
+        a column a name the original uses for something else, so it is one quantity.
+        The round trip above needs :math:`k_{m1}`, which only coming back divides by, and
+        :math:`\\kappa_2`, which :math:`k_{m1}` is in:
+
+        >>> translator.symbols_that_must_not_be_zero('round trip')
+        (e_0, k_1, k_m1, mu_1, mu_2, kappa_2)
+
+        It can include the independent variable, where a reduced variable is built from
+        it.  Multiplying a parameter group into the clock the other way round makes the
+        old clock a dependent, :math:`\\nu_1 = b t`, and the clock :math:`a c t / b`:
+
+        >>> translator = ODETranslator(ODESystem.from_equations(['dx/dt = a - b*x - c*x**2']))
+        >>> translator.multiplier_add_columns(translator.column_of('a*c/b**2'),
+        ...                                   translator.column_of('b*t'))
+        >>> translator.translate().named_symbols
+        {tau: a*c*t/b, nu_1: b*t, nu_2: b*x/a}
+        >>> translator.symbols_that_must_not_be_zero('forward')
+        (a, b, c)
+        >>> translator.symbols_that_must_not_be_zero('reverse')
+        (mu_1, mu_2, nu_1)
+        >>> translator.symbols_that_must_not_be_zero('round trip')
+        (a, b, c, t, mu_1, mu_2, tau, nu_1)
+
+        `c` is forward because the clock needs it, and so the round trip needs
+        :math:`\\tau`, since :math:`c` comes back as :math:`\\tau/(\\mu_1 \\mu_2 \\nu_1)`.
+        `t` is in it because it comes back as :math:`\\nu_1`: the round trip holds away
+        from :math:`t = 0`.
+        '''
+        if direction == 'forward':
+            return self._symbols_that_must_not_be_zero_forward()
+        if direction == 'reverse':
+            return self._symbols_that_must_not_be_zero_reverse()
+        if direction == 'round trip':
+            return self._symbols_that_must_not_be_zero_round_trip()
+        raise ValueError('{!r} is not a direction: use {}.'.format(
+            direction, ', '.join(repr(name) for name in self.NONZERO_DIRECTIONS)))
+
+    def _symbols_that_must_not_be_zero_forward(self):
+        '''
+        :meth:`symbols_that_must_not_be_zero`, forward: a symbol in an auxiliary, in a
+        denominator of an invariant, or in the reduced clock's monomial.
+
+        :rtype: tuple of sympy.Symbol, in the system's order
+        '''
+        system = self._own_system()
+        invariants, auxiliaries, _ = self._clock_columns(system, self.scheme())
+        clock = self._clock_monomial(system, invariants, auxiliaries)
+        moves_the_clock = clock.free_symbols - {system.independent_variable}
+
+        herm_mult_i, herm_mult_n = self.herm_mult_i, self.herm_mult_n
+        must_not_be_zero = []
+        for row, symbol in enumerate(system.symbols):
+            in_an_auxiliary = any(entry != 0 for entry in herm_mult_i[row, :])
+            in_a_denominator = any(entry < 0 for entry in herm_mult_n[row, :])
+            if in_an_auxiliary or in_a_denominator or symbol in moves_the_clock:
+                must_not_be_zero.append(symbol)
+        return tuple(must_not_be_zero)
+
+    def _symbols_that_must_not_be_zero_reverse(self):
+        '''
+        :meth:`symbols_that_must_not_be_zero`, reverse: a reduced symbol with a negative
+        entry in its row of :math:`V^{-1}`.
+
+        :rtype: tuple of sympy.Symbol, in column order
+        '''
+        names = self.column_names()
+        inverse = self.inv_herm_mult
         return tuple(name for row, name in enumerate(names)
                      if any(entry < 0 for entry in inverse[row, :]))
+
+    def _symbols_that_must_not_be_zero_round_trip(self):
+        '''
+        :meth:`symbols_that_must_not_be_zero`, round trip: both directions' symbols, each
+        also written in the other side's symbols.
+
+        :rtype: tuple of sympy.Symbol: the original symbols in the system's order, then
+            the reduced ones in column order, each name once
+        '''
+        system = self._own_system()
+        names = self.column_names()
+        forward = self._symbols_that_must_not_be_zero_forward()
+        reverse = self._symbols_that_must_not_be_zero_reverse()
+
+        # A monomial is nonzero exactly when each of its symbols is, so a condition on a
+        # symbol is the same condition on every symbol of what it equals on the other
+        # side: a reduced symbol is a monomial in the originals, and an original one a
+        # monomial in the reduced symbols, units and all.
+        denotes = dict(zip(names, self.forward_monomials()))
+        recovered = dict(zip(system.symbols, self.reverse_monomials()))
+        originals = set(forward).union(*(denotes[name].free_symbols for name in reverse))
+        reduced = set(reverse).union(*(recovered[symbol].free_symbols
+                                       for symbol in forward))
+
+        # One spelling is one quantity on both sides -- a reduction refuses to give a
+        # column a name the original uses for something else -- so a name both sides need
+        # is listed once.
+        listed = [symbol for symbol in system.symbols if symbol in originals]
+        listed += [name for name in names if name in reduced and name not in listed]
+        return tuple(listed)
 
     def symbol_graph(self, direction='forward'):
         '''
@@ -4184,20 +4241,21 @@ class ODETranslator(object):
         if not values:
             return
 
-        zero_valued = [symbol for symbol in self.forward_symbols_that_must_not_be_zero()
+        zero_valued = [symbol for symbol in self.symbols_that_must_not_be_zero('forward')
                        if symbol in values and values[symbol] == 0]
         if not zero_valued:
             return
 
         named = ', '.join(map(str, zero_valued))
         raise ValueError(
-            'This reduction divides by {}, which {} known to be zero, so the reduced '
-            'system would be undefined.  The symbol order decides what gets scaled by, '
-            'and the front of the order is that end: move {} towards the back with '
-            'reorder_parameters, and {} will appear in numerators instead, where a value '
-            'of zero is harmless.  forward_symbols_that_must_not_be_zero() reports the whole '
-            'set.'.format(named, 'is' if len(zero_valued) == 1 else 'are', named,
-                          'it' if len(zero_valued) == 1 else 'they'))
+            'This reduction needs {} to be nonzero, which {} known to be zero: the '
+            'reduced system would divide by zero, or have a clock that does not move.  '
+            'The symbol order decides what gets scaled by, and the front of the order is '
+            'that end: moving {} towards the back with reorder_parameters can put {} in '
+            'numerators instead, where a value of zero is harmless.  '
+            "symbols_that_must_not_be_zero('forward') reports the whole set.".format(
+                named, 'is' if len(zero_valued) == 1 else 'are', named,
+                'it' if len(zero_valued) == 1 else 'them'))
 
     def invariant_monomials(self, variables=None):
         '''
