@@ -126,6 +126,11 @@ replaces it.
     system and uses that system's.  The argument defaulted to 0, which is
     rarely where the independent variable is, and the result then had the
     wrong shape or failed with a bare `NonSquareMatrixError`.  (#96)
+  - `variable_map` is removed.  It read the multiplier's columns as the
+    parameter scheme lays them out, whatever scheme ran, and under another
+    scheme named variables differently from `translate()`, or after the
+    clock.  `substitutions()` gives every original symbol in the reduced
+    ones under every scheme, and `column_names()` names every column.  (#97)
 
 ### Building a system
 

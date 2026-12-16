@@ -1444,7 +1444,7 @@ class ODETranslator(object):
 
         The parameter scheme reports none of them.  It normalises every auxiliary and
         turns its clock invariant into the new independent variable, but it does that in
-        :meth:`translate_parameter` and :meth:`variable_map`, and its names
+        :meth:`translate_parameter`, and its names
         already describe the result; saying it twice would double-count.
 
         The dependent-variable scheme never identifies anything, in either block, because
@@ -2732,7 +2732,7 @@ class ODETranslator(object):
         self._refuse_parameter_incompatible(system)
         to_sub = self.substitutions()
 
-        variable_map = self.variable_map()
+        variable_map = self._parameter_scheme_variable_map()
         new_indep = variable_map[system.independent_variable]
 
         new_deriv_dict = {}
@@ -3449,13 +3449,16 @@ class ODETranslator(object):
 
         return True
 
-    def variable_map(self):
+    def _parameter_scheme_variable_map(self):
         """
-        Construct a dictionary mapping old variable names to new ones, using the stored renaming scheme.
+        Each variable of the system, the independent one first, to the name the parameter
+        scheme gives the variable that replaces it.  The scheme lays the columns of
+        :math:`V_n` out as the parameter invariants, the clock, then one column for each
+        dependent in order, and this reads them so; no other scheme does, which is why it
+        is :meth:`translate_parameter`'s own.  :meth:`substitutions` is the same question
+        answered under every scheme.
 
-        The naming scheme is passed in at construct time, not here.
-
-        todo: use sympify so that erroneous naming schemes can be detected, but this requires using the _clash1 namespace or something.
+        :rtype: dict
         """
         system = self._own_system()
         # The columns of V_n run (parameter invariants, the clock, the dependents), and
