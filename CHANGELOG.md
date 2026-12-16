@@ -176,6 +176,9 @@ replaces it.
     `forward_monomials()`.
   - `translate_dep_var` takes no `rescale_clock`, which it accepted and
     ignored: under that scheme the clock is already invariant.
+  - `extend_rectangular_matrix` takes no `check_unimodular`: it returns a
+    unimodular matrix or refuses.  With the check off it returned one of
+    another determinant, which its own docstring says it does not.
   - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
     describe the translator as it stands, under the scheme `scheme()` gives,
     as every other report of the columns does.  With one set of names the

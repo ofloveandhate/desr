@@ -5826,7 +5826,7 @@ def scale_action(vect, scaling_matrix):
         out.append(mon)
     return sympy.Matrix(out).T
 
-def extend_rectangular_matrix(matrix_, check_unimodular=True):
+def extend_rectangular_matrix(matrix_):
     """
     Given a rectangular :math:`n \\times m` integer matrix, extend it to a unimodular one by appending columns.
 
@@ -5851,7 +5851,7 @@ def extend_rectangular_matrix(matrix_, check_unimodular=True):
     [0, 1, 0],
     [0, 0, 1]])
 
-    By default, we will throw if we cannot extend a matrix to a unimodular matrix.
+    A matrix that cannot be extended to a unimodular one is refused.
 
     >>> matrix_[0, 0] = 2
     >>> extend_rectangular_matrix(matrix_=matrix_)
@@ -5880,7 +5880,7 @@ def extend_rectangular_matrix(matrix_, check_unimodular=True):
 
     # Assume we have more rows than columns
     if n < m:
-        return extend_rectangular_matrix(matrix_=matrix_.T, check_unimodular=check_unimodular).T
+        return extend_rectangular_matrix(matrix_.T).T
     elif n == m:
         return matrix_
 
@@ -5892,19 +5892,17 @@ def extend_rectangular_matrix(matrix_, check_unimodular=True):
     # transformation matrices returned by the Smith normal form.
     hermite_normal_form, multiplier = normal_hnf_row(matrix_)
 
-    if check_unimodular:
-        # Extendable to a determinant +-1 matrix exactly when the row HNF is the identity on top of zeros.
-        if (hermite_normal_form[:m, :] != sympy.eye(m)) or (not hermite_normal_form[m:, :].is_zero_matrix):
-            raise ValueError('Unable to extend the matrix\n{}\nto a unimodular matrix.'.format(matrix_))
+    # Extendable to a determinant +-1 matrix exactly when the row HNF is the identity on top of zeros.
+    if (hermite_normal_form[:m, :] != sympy.eye(m)) or (not hermite_normal_form[m:, :].is_zero_matrix):
+        raise ValueError('Unable to extend the matrix\n{}\nto a unimodular matrix.'.format(matrix_))
 
     extension = _int_inv(multiplier)[:, m:]
 
     extended = sympy.Matrix.hstack(matrix_, extension)
 
     assert extended.shape[0] == extended.shape[1] == n
-    if check_unimodular:
-        if abs(extended.det()) != 1:
-            raise RuntimeError('Extended matrix\n{}\nhas determinant {}, not +-1'.format(extended, extended.det()))
+    if abs(extended.det()) != 1:
+        raise RuntimeError('Extended matrix\n{}\nhas determinant {}, not +-1'.format(extended, extended.det()))
 
     return extended
 
