@@ -1218,7 +1218,7 @@ class ODETranslator(object):
         """
         symbols = list(system.symbols)
         block = self.herm_mult_i
-        auxiliaries = self.names_per_column()[:self.r]
+        auxiliaries = self.column_names()[:self.r]
         for candidate in symbols:
             quotient = sympy.simplify(candidate / invariant)
             powers = quotient.as_powers_dict()
@@ -1328,10 +1328,7 @@ class ODETranslator(object):
         system = self._own_system()
         dimensions = system.physical_dimensions_of(self.scaling_matrix)
 
-        # One name per column of the multiplier the monomials come from: under the
-        # dependent-variable scheme `column_names` is one short, and pairs the rest with
-        # the wrong monomials.
-        names = self.names_per_column()
+        names = self.column_names()
         monomials = self.forward_monomials()
         normalisations = self.normalisations()
         in_originals = dict(zip(names, monomials))
@@ -1589,110 +1586,8 @@ class ODETranslator(object):
         ...       for monomial in translator.reverse_monomials())
         (e_0, k_1, k_2, k_m1, t, c, s)
         '''
-        return tuple(scale_action(self.names_per_column(),
+        return tuple(scale_action(self.column_names(),
                                   self.inv_herm_mult))
-
-    def names_per_column(self):
-        '''
-        One name for every column of :attr:`herm_mult`, in column order.
-
-        :meth:`column_names` names the symbols the *reduced system* gains, which under
-        the dependent-variable scheme is one fewer than there are columns: that scheme
-        applies when the scaling leaves the independent variable alone, so the clock is
-        already invariant and the reduction keeps it under its own name rather than
-        coining one.  The column is still there, and its monomial is the clock itself.
-
-        Anything reading the multiplier column by column wants this rather than
-        :meth:`column_names`, which is one short and would pair the wrong column with
-        the wrong symbol.
-
-        Returns:
-            tuple of sympy.Symbol: one per column of the multiplier.
-
-        >>> dep_var = ODESystem.from_equations(
-        ...     ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
-        >>> translator = ODETranslator(dep_var)
-        >>> translator.scheme()
-        ReductionScheme.DEP_VAR
-        >>> translator.column_names()
-        (xi_1, nu_1)
-        >>> translator.names_per_column()
-        (xi_1, t, nu_1)
-
-        The column it puts back is the one whose monomial is the clock:
-
-        >>> translator.forward_monomials()
-        (1/z_1, t, z_1*z_2)
-
-        Under the other schemes the scaling moves the clock, so every column is a
-        symbol the reduction coins and the two agree:
-
-        >>> general = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
-        ...     'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
-        >>> transl = ODETranslator(general)
-        >>> transl.names_per_column() == transl.column_names()
-        True
-        '''
-        system = self._own_system()
-        names = list(self.column_names())
-        columns = self.herm_mult.shape[1]
-        if len(names) == columns:
-            return tuple(names)
-
-        # The independent variable's row of V has exactly one nonzero entry, which is
-        # what leaves a square matrix when `dep_var_herm_mult` drops that column.
-        # That column is the clock's, and takes the name the reduced clock has: the
-        # system's own unless the naming scheme sets `independent`.
-        clock_row = list(self.herm_mult[system.independent_variable_index, :])
-        carrying = [index for index, entry in enumerate(clock_row) if entry != 0]
-        if len(names) != columns - 1 or len(carrying) != 1:
-            raise ValueError(
-                '{} column names for {} columns, with {} of them carrying the '
-                'independent variable: this is not a shape the naming can be read '
-                'against.'.format(len(names), columns, len(carrying)))
-
-        names.insert(carrying[0], self._reduced_clock(system, (), ()))
-        return tuple(names)
-
-    def _clock_column(self):
-        '''
-        The column the clock occupies, or :const:`None` when it occupies none.
-
-        A column per name means the reduction coined a symbol for every column and
-        the clock is not among them; one more column than names means the scaling
-        leaves the clock alone and the reduction kept it.
-        '''
-        system = self._own_system()
-        if len(self.column_names()) == self.herm_mult.shape[1]:
-            return None
-        clock_row = list(self.herm_mult[system.independent_variable_index, :])
-        carrying = [index for index, entry in enumerate(clock_row) if entry != 0]
-        return carrying[0] if len(carrying) == 1 else None
-
-    def kinds_per_column(self):
-        '''
-        What each column of :attr:`herm_mult` is, one per column.
-
-        :meth:`column_kinds` to :meth:`names_per_column` as :meth:`column_names` is:
-        where the reduction keeps the clock, that column is the independent variable
-        and is reported as ``'independent'``.
-
-        Returns:
-            tuple of str: one per column of the multiplier.
-
-        >>> dep_var = ODESystem.from_equations(
-        ...     ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
-        >>> translator = ODETranslator(dep_var)
-        >>> translator.names_per_column()
-        (xi_1, t, nu_1)
-        >>> translator.kinds_per_column()
-        ('auxiliary', 'independent', 'dependent')
-        '''
-        kinds = list(self.column_kinds())
-        column = self._clock_column()
-        if column is not None:
-            kinds.insert(column, 'independent')
-        return tuple(kinds)
 
     def substitutions(self):
         '''
@@ -1707,7 +1602,7 @@ class ODETranslator(object):
 
         Every image is written in symbols the reduced system actually has, which is what
         makes these substitutions rather than a table of monomials: the column names are
-        :meth:`names_per_column`, and a column the reduction did not keep names nothing
+        :meth:`column_names`, and a column the reduction did not keep names nothing
         there.
 
         It holds for every scheme.  Under the parameter scheme these are the substitutions
@@ -1755,14 +1650,14 @@ class ODETranslator(object):
         >>> enzyme_translator = ODETranslator(enzyme)
         >>> enzyme_translator.substitutions()[sympy.Symbol('t')]
         tau
-        >>> enzyme_translator.names_per_column()
+        >>> enzyme_translator.column_names()
         (mu_1, mu_2, mu_3, xi_1, tau, nu_1, nu_2, nu_3, nu_4)
         >>> enzyme_translator.translate().symbols
         (tau, xi_1, nu_1, nu_2, nu_3, nu_4)
         '''
         system = self._own_system()
         scheme = self.scheme()
-        names = self.names_per_column()
+        names = self.column_names()
         # The normalised auxiliaries are matched by monomial rather than by the column
         # indices this also reports: under the dependent-variable scheme those index a
         # deflated multiplier, and `names` is written against the full one.  Identified
@@ -1816,10 +1711,40 @@ class ODETranslator(object):
         >>> translator = ODETranslator(system)
         >>> translator.column_names()
         (mu_1, mu_2, kappa_1, kappa_2, tau, nu_1, nu_2)
+
+        The dependent-variable scheme reduces with a multiplier that has had the clock's
+        column taken out, since its scaling leaves the clock alone.  The column is still
+        one of the multiplier's, and its name is the clock's:
+
+        >>> dep_var = ODESystem.from_equations(
+        ...     ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
+        >>> dep_var_translator = ODETranslator(dep_var)
+        >>> dep_var_translator.scheme()
+        ReductionScheme.DEP_VAR
+        >>> dep_var_translator.forward_monomials()
+        (1/z_1, t, z_1*z_2)
+        >>> dep_var_translator.column_names()
+        (xi_1, t, nu_1)
         '''
+        system = self._own_system()
         scheme = self.scheme() if scheme is None else ReductionScheme(scheme)
-        auxiliaries, invariants = self._names_by_column(self._own_system(), scheme)
-        return tuple(auxiliaries) + tuple(invariants)
+        auxiliaries, invariants = self._names_by_column(system, scheme)
+        names = list(auxiliaries) + list(invariants)
+        if scheme == ReductionScheme.DEP_VAR:
+            names.insert(self._dep_var_clock_column(system),
+                         self._reduced_clock(system, (), ()))
+        return tuple(names)
+
+    def _dep_var_clock_column(self, system):
+        '''
+        The column the dependent-variable scheme takes out of the multiplier it reduces
+        with, which is the clock alone.  The scheme's names and kinds are for the
+        multiplier without it, and this is where it goes back in.  Ask only once the
+        deflation has succeeded, which is what says there is such a column.
+
+        :rtype: int
+        '''
+        return self._clock_column_of_its_own(system.independent_variable_index)
 
     def column_kinds(self, scheme=None):
         '''
@@ -1855,6 +1780,13 @@ class ODETranslator(object):
         (mu_1, mu_2, kappa_1, kappa_2, tau, nu_1, nu_2)
         >>> translator.column_kinds()
         ('auxiliary', 'auxiliary', 'parameter', 'parameter', 'independent', 'dependent', 'dependent')
+
+        Under the dependent-variable scheme the clock's column is the clock itself:
+
+        >>> dep_var = ODESystem.from_equations(
+        ...     ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
+        >>> ODETranslator(dep_var).column_kinds()
+        ('auxiliary', 'independent', 'dependent')
         '''
         system = self._own_system()
         scheme = self.scheme() if scheme is None else ReductionScheme(scheme)
@@ -1869,10 +1801,13 @@ class ODETranslator(object):
                 return 'parameter'
             return 'dependent'
 
-        return (tuple('independent' if column in clock_auxiliaries else 'auxiliary'
-                      for column in range(len(auxiliary_monomials)))
-                + tuple(kind(column, monomial)
-                        for column, monomial in enumerate(invariant_monomials)))
+        kinds = ([('independent' if column in clock_auxiliaries else 'auxiliary')
+                  for column in range(len(auxiliary_monomials))]
+                 + [kind(column, monomial)
+                    for column, monomial in enumerate(invariant_monomials)])
+        if scheme == ReductionScheme.DEP_VAR:
+            kinds.insert(self._dep_var_clock_column(system), 'independent')
+        return tuple(kinds)
 
     def column_of(self, monomial_or_name, scheme=None):
         '''
@@ -3931,7 +3866,7 @@ class ODETranslator(object):
         pair need no `direction` argument.
 
         **Not the reduced system's symbols**, which is what this was called until the two
-        came apart.  The names here are :meth:`names_per_column`'s: every column of the
+        came apart.  The names here are :meth:`column_names`'s: every column of the
         multiplier has one, including the columns a reduction spends -- a normalised
         auxiliary, or an invariant identified with the clock.  Those are absent from the
         reduced system and still belong here, because :mod:`desr.numerics` solves for
@@ -4149,7 +4084,7 @@ class ODETranslator(object):
         # a unit in `unit_table`, and `substitutions` sets it to 1 by that name -- so a
         # name given to two columns is one spelling for two quantities even when only one
         # of them reaches the reduced system.
-        columns = list(self.names_per_column())
+        columns = list(self.column_names())
         twice = sorted({name for name in columns if columns.count(name) > 1}, key=str)
         if twice:
             named = ', '.join(map(str, twice))
@@ -4167,7 +4102,7 @@ class ODETranslator(object):
         # columns the reduction does not keep -- the auxiliaries it normalises, above
         # all, which name the units in unit_table.
         originals = set(system.symbols)
-        shared |= {name for name, monomial in zip(self.names_per_column(),
+        shared |= {name for name, monomial in zip(self.column_names(),
                                                    self.forward_monomials())
                    if name in originals and name != monomial}
         shared -= self._names_given_explicitly()
@@ -4538,7 +4473,7 @@ class ODETranslator(object):
             return {}
 
         settled = {}
-        for name, monomial in zip(self.names_per_column(),
+        for name, monomial in zip(self.column_names(),
                                   self.forward_monomials()):
             substituted = monomial.subs(values)
             if substituted.is_number and substituted.is_finite:

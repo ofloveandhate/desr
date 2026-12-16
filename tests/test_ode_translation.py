@@ -2147,8 +2147,9 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
     '''
     The dependent-variable scheme applies when the scaling leaves the independent
     variable alone.  The clock is then invariant as it stands, so the reduction keeps
-    it rather than coining a symbol for it -- and ``column_names``, which names what
-    the reduced system gains, is one short of the columns it would be read against.
+    it rather than coining a symbol for it, and reduces with a multiplier that has had
+    the clock's column taken out.  The column is still one of the translator's, and
+    every report indexed by column has an entry for it.
 
     Hubert & Labahn 6.4 is that case, and 6.6 is the same shape of system where the
     scaling does move the clock.
@@ -2177,25 +2178,39 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
                 system = ODESystem.from_equations(equations)
                 translator = ODETranslator(system)
                 self.assertEqual(translator.herm_mult.shape[1],
-                                 len(translator.names_per_column()))
+                                 len(translator.column_names()))
                 self.assertEqual(translator.herm_mult.shape[1],
-                                 len(translator.kinds_per_column()))
+                                 len(translator.column_kinds()))
 
     def test_the_column_put_back_is_the_one_that_is_the_clock(self):
         system = ODESystem.from_equations(self.DEP_VAR)
         translator = ODETranslator(system)
-        names = translator.names_per_column()
+        names = translator.column_names()
         monomials = translator.forward_monomials()
 
         self.assertEqual((sympy.Symbol('xi_1'), sympy.Symbol('t'),
                           sympy.Symbol('nu_1')), names)
         self.assertEqual(system.independent_variable, monomials[1])
-        self.assertEqual('independent', translator.kinds_per_column()[1])
+        self.assertEqual('independent', translator.column_kinds()[1])
+
+    def test_a_column_is_found_by_its_name_as_by_its_monomial(self):
+        # #93: the lookup by name read a list with no entry for the clock, so every
+        # name after the clock found the column before its own.
+        systems = (('HL 6.4', self.DEP_VAR), ('HL 6.6', self.GENERAL),
+                   ('the issue', ['dx/dt = b*x - x*y/a', 'dy/dt = a - y',
+                                  'dz/dt = g*y - z']))
+        for label, equations in systems:
+            translator = ODETranslator(ODESystem.from_equations(equations))
+            names = translator.column_names()
+            for column, monomial in enumerate(translator.forward_monomials()):
+                with self.subTest(system=label, monomial=monomial):
+                    self.assertEqual(column, translator.column_of(monomial))
+                    self.assertEqual(column, translator.column_of(names[column]))
 
     def test_the_round_trip_closes_under_the_dependent_variable_scheme(self):
         system = ODESystem.from_equations(self.DEP_VAR)
         translator = ODETranslator(system)
-        forward = dict(zip(translator.names_per_column(),
+        forward = dict(zip(translator.column_names(),
                            translator.forward_monomials()))
         recovered = [sympy.simplify(monomial.subs(forward, simultaneous=True))
                      for monomial in translator.reverse_monomials()]
@@ -2333,7 +2348,7 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
     '''
     `substitutions()` says what to write in place of each original symbol to get it
     back out of the reduced system, so every symbol in every image has to be one that
-    system carries.  The column names are :meth:`names_per_column`, which names every
+    system carries.  The column names are :meth:`column_names`, which names every
     column of the multiplier whatever the reduction does with it, and a reduction
     spends two kinds of column: a normalised auxiliary, which becomes the 1 it was set
     to, and an invariant identified with the clock, which becomes the clock.
@@ -2388,8 +2403,8 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         # reports and the reduced system agree about it (#100).
         clock_column = translator.column_of('k_2_3*t')
         self.assertEqual(reduced.independent_variable,
-                         translator.names_per_column()[clock_column])
-        self.assertEqual('independent', translator.kinds_per_column()[clock_column])
+                         translator.column_names()[clock_column])
+        self.assertEqual('independent', translator.column_kinds()[clock_column])
 
     def test_without_an_identification_the_clock_is_an_ordinary_monomial(self):
         # The other side of it, and not the same as "the clock maps to itself".  HL 6.6
@@ -2414,7 +2429,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
 
     The **columns** of the multiplier are all named, whatever a reduction does with
     them, because that is what lets a column operation refer to one -- so
-    `names_per_column` holds a name for a normalised auxiliary and for an invariant
+    `column_names` holds a name for a normalised auxiliary and for an invariant
     identified with the clock alike.  The **reduced system** carries neither: a
     normalised auxiliary became the 1 it was set to, and an identified invariant became
     the clock.
@@ -2474,7 +2489,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
         system = ChemicalReactionNetwork.from_diagram(
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
         translator = ODETranslator(system)
-        columns = set(translator.names_per_column())
+        columns = set(translator.column_names())
         carried = set(translator.translate().symbols)
 
         self.assertTrue(columns - carried,
@@ -2494,7 +2509,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
         translator = ODETranslator(system)
         listed = translator.reverse_symbols_that_must_not_be_zero()
 
-        self.assertEqual(set(), set(listed) - set(translator.names_per_column()))
+        self.assertEqual(set(), set(listed) - set(translator.column_names()))
         self.assertTrue(set(listed) - set(translator.translate().symbols))
 
 

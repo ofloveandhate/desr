@@ -39,12 +39,19 @@ replaces it.
   - A naming scheme that gives one pattern to two kinds, such as
     `{'auxiliaries': 'kappa'}`, is refused when it is set: both kinds would
     be numbered `kappa_1, kappa_2, ...`.
-  - The column reports -- `column_names`, `column_kinds`,
-    `names_per_column`, `kinds_per_column` -- and the symbol graph name the
-    column a reduction takes as its clock after the clock, and call it
+  - The column reports -- `column_names` and `column_kinds` -- and the symbol
+    graph name the column a reduction takes as its clock after the clock, and
+    call it
     `'independent'`, as `translate()` does, whether it is an invariant such
     as `k*t` or an auxiliary that is `t` itself.  They called the invariant a
     dependent `y_1`.  (#100)
+  - `column_names` and `column_kinds` have one entry for every column of the
+    multiplier under every scheme.  Under the dependent-variable scheme they
+    had none for the clock's column, so `column_of` given a name after the
+    clock found the column before it, and `multiplier_add_columns(
+    column_of('nu_1'), ...)` operated on the clock.  `names_per_column` and
+    `kinds_per_column`, which were the same reports with that entry put
+    back, are removed: use `column_names` and `column_kinds`.  (#93)
   - `unit_table` under the dependent-variable scheme paired its names with
     the wrong columns, one short of the multiplier; under that scheme the
     column reports also name the clock as the naming scheme's `independent`

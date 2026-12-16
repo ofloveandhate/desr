@@ -91,7 +91,7 @@ def _reduced_kinds(translator, system):
 
     The invariants take the role they have in the reduction
     :meth:`~desr.ode_translation.ODETranslator.translate` performs, as
-    :meth:`~desr.ode_translation.ODETranslator.kinds_per_column` reports it: the column the
+    :meth:`~desr.ode_translation.ODETranslator.column_kinds` reports it: the column the
     reduction takes as its clock -- the enzyme chain's :math:`k_{23} t`, named
     :math:`\\tau` -- is ``'independent'``, and so is the system's own :math:`t` where the
     dependent-variable scheme keeps it.  There is one of them, as the reduced system has.
@@ -104,7 +104,7 @@ def _reduced_kinds(translator, system):
     so the two are carried separately here and
     :meth:`~desr.ode_translation.ODETranslator.auxiliary_kinds` decides the second.
     '''
-    roles = translator.kinds_per_column()
+    roles = translator.column_kinds()
     auxiliaries = translator.auxiliary_kinds()
     # An auxiliary taken as the clock is the clock, whatever its monomial.
     return [auxiliaries[column] if column < translator.r and role != 'independent'
@@ -267,10 +267,7 @@ def symbol_graph(translator, direction=FORWARD):
     direction = _resolved_direction(direction)
 
     originals = list(translator.symbols_domain)
-    # One name per column.  Under the dependent-variable scheme the scaling leaves the
-    # clock alone, so the reduction keeps it rather than coining a name for it, and
-    # `column_names` is a name short of the columns it would be read against.
-    names = list(translator.names_per_column())
+    names = list(translator.column_names())
     monomials = list(translator.forward_monomials())
 
     system = translator.system

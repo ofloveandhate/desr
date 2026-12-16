@@ -738,11 +738,7 @@ def flowchart_panels(system, font):
     """
     translator = ODETranslator(system)
     old = [_tex(symbol) for symbol in system.symbols]
-    # One name per column, so that a reduction which keeps the clock -- the
-    # dependent-variable scheme -- labels the clock's column with the clock rather
-    # than being one name short and pairing every column after it with the wrong
-    # symbol.
-    names = list(translator.names_per_column())
+    names = list(translator.column_names())
     new = [_tex(name) for name in names]
     r = translator.r
 
