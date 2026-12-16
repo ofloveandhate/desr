@@ -2450,19 +2450,34 @@ class ODETranslator(object):
         The options are keyword-only.  The first of them was once the system to reduce,
         and a system passed in its place is then refused instead of read as a flag.
 
+        **The options are honoured.**  :meth:`scheme` chooses the scheme for the default
+        reduction, and an option that scheme cannot carry out sends the reduction to the
+        general scheme, which can: ``normalise_parameters=False`` under the parameter
+        scheme, which normalises every auxiliary, or ``rescale_clock=False`` where its
+        clock is a rescaled one; ``include_aux_vars=False`` under the dependent-variable
+        scheme, where it would keep an auxiliary.  An option the chosen scheme already
+        satisfies changes nothing -- the parameter scheme keeps no auxiliaries, so
+        ``include_aux_vars=False`` leaves it to that scheme.  The reduced system records
+        the scheme that made it, and the names are the same under every scheme.
+
         Args:
-            include_aux_vars (bool): Whether to keep the auxiliaries.  General scheme only.
+            include_aux_vars (bool): Whether to keep the auxiliaries.
             normalise_parameters (bool): Whether to set the parameter auxiliaries to 1.
-                General scheme only -- the parameter scheme normalises all of its
-                auxiliaries whatever this says, and the dependent-variable scheme is
-                passed it for the cases where it has one to spend.
             rescale_clock (bool): Whether to take an invariant that is the
-                independent variable times parameters as the clock.  General scheme only:
-                the dependent-variable scheme's clock is already invariant.
+                independent variable times parameters as the clock.
 
         :rtype: ODESystem
+
+        >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
+        >>> translator = ODETranslator(ODESystem.from_equations(equations))
+        >>> translator.scheme()
+        ReductionScheme.PARAMETER
+        >>> translator.translate(normalise_parameters=False).scheme
+        ReductionScheme.GENERAL
+        >>> translator.translate(include_aux_vars=False).scheme
+        ReductionScheme.PARAMETER
         '''
-        scheme = self.scheme()
+        scheme = self._scheme_for(include_aux_vars, normalise_parameters, rescale_clock)
 
         if scheme == ReductionScheme.PARAMETER:
             return self.translate_parameter()
@@ -2622,10 +2637,42 @@ class ODETranslator(object):
             return ReductionScheme.DEP_VAR
         return ReductionScheme.GENERAL
 
+    def _scheme_for(self, include_aux_vars=True, normalise_parameters=True,
+                    rescale_clock=True):
+        '''
+        The scheme :meth:`translate` reduces with, given its options: :meth:`scheme`'s,
+        unless an option would change the result and that scheme cannot carry it out, and
+        then the general scheme.
+
+        :rtype: ReductionScheme
+        '''
+        scheme = self.scheme()
+        system = self._own_system()
+        if scheme == ReductionScheme.PARAMETER:
+            if not normalise_parameters:
+                return ReductionScheme.GENERAL
+            # The columns of V_n run (parameter invariants, the clock, the dependents).
+            clock = self._clock_monomial(system, {system.num_parameters - self.r})
+            if not rescale_clock and clock != system.independent_variable:
+                return ReductionScheme.GENERAL
+        elif scheme == ReductionScheme.DEP_VAR and not include_aux_vars:
+            normalised, _, _ = self._dropped_columns(
+                system, scheme, normalise_parameters=normalise_parameters)
+            if len(normalised) < self.r:
+                return ReductionScheme.GENERAL
+        return scheme
+
     def expected_symbol_count(self, scheme=None, include_aux_vars=True,
                                 normalise_parameters=True, rescale_clock=True):
         '''
-        How many symbols the reduction of this translator's system will have.
+        How many symbols the reduction of this translator's system will have, worked out
+        without reducing it.
+
+        A reduction rewrites every equation, which for a large system is most of the
+        time it takes, while the count needs only the multiplier.  So this is the one
+        report that answers for any options rather than only for :meth:`translate`'s: a
+        sweep over many systems can count without reducing them.  It agrees with
+        ``len(translate(...).symbols)`` for the same options.
 
         The count is scheme-dependent, with :math:`n` the number of symbols of the system
         -- the independent variable included -- and :math:`r` the number of scaling
@@ -2674,16 +2721,17 @@ class ODETranslator(object):
 
         Args:
             scheme (desr.ode_translation.ReductionScheme, optional): The scheme that will be used.  **Pass this
-                whenever you choose the scheme yourself.**  Left out, it is inferred by
-                :meth:`scheme`, which is only the right answer when :meth:`translate` does
-                the choosing: calling :meth:`translate_general` on a system that
-                :meth:`translate` would have given to another scheme is legal, and gives a
-                different count.  Inferring where the caller had already chosen is a
-                mistake that produces a plausible wrong number rather than an error, and it
-                has been made twice in this library's history.
-            include_aux_vars (bool): Whether the auxiliaries will be kept.  Only
-                :meth:`translate_general` has that choice, so this is ignored by the
-                other two.
+                whenever you choose the scheme yourself.**  Left out, it is the one
+                :meth:`translate` would use with these options, which is only the right
+                answer when :meth:`translate` does the choosing: calling
+                :meth:`translate_general` on a system that :meth:`translate` would have
+                given to another scheme is legal, and gives a different count.  Inferring
+                where the caller had already chosen is a mistake that produces a plausible
+                wrong number rather than an error, and it has been made twice in this
+                library's history.
+            include_aux_vars (bool): Whether the auxiliaries will be kept.  The parameter
+                scheme keeps none, and an explicit dependent-variable scheme keeps its
+                own.
             normalise_parameters (bool): Whether the auxiliaries that are monomials in
                 the parameters alone will be set to 1; that is what makes :math:`r'`
                 nonzero.
@@ -2729,7 +2777,7 @@ class ODETranslator(object):
         '''
         system = self._own_system()
         if scheme is None:
-            scheme = self.scheme()
+            scheme = self._scheme_for(include_aux_vars, normalise_parameters, rescale_clock)
         else:
             scheme = ReductionScheme(scheme)
 

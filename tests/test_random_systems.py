@@ -531,6 +531,44 @@ class TestTheReportsDescribeTheReduction(TestCase):
         self.assertGreaterEqual(len(lost), 5)
 
 
+class TestTranslateHonoursItsOptions(TestCase):
+    '''
+    `translate()` reduces with the scheme `scheme()` chooses, and with the general scheme
+    when an option would change the result and that scheme cannot carry it out.  So
+    whatever the options, the result is what they ask for, and a true reduction; and
+    `expected_symbol_count` says how many symbols it has without making it.
+    '''
+
+    OPTIONS = [dict(include_aux_vars=a, normalise_parameters=n, rescale_clock=c)
+               for a, n, c in itertools.product((True, False), repeat=3)]
+
+    def test_the_options_are_honoured(self):
+        for shape, seed in CASES:
+            system, translator = case(shape, seed)
+            for options in self.OPTIONS:
+                with self.subTest(shape=shape, seed=seed, **options):
+                    reduced = translator.translate(**options)
+                    self.assertEqual([], false_equations(system, reduced))
+                    if not options['include_aux_vars']:
+                        self.assertEqual((), tuple(reduced.auxiliary_names))
+                    if not options['normalise_parameters']:
+                        self.assertEqual({}, dict(reduced.normalisations))
+                    if not options['rescale_clock']:
+                        self.assertEqual(system.independent_variable,
+                                         reduced.named_symbols[reduced.independent_variable])
+                    self.assertEqual(translator.expected_symbol_count(**options),
+                                     len(reduced.symbols))
+
+    def test_an_option_the_scheme_already_satisfies_changes_nothing(self):
+        # The parameter scheme keeps no auxiliaries, so asking it not to leaves the
+        # reduction to it: what `translate(include_aux_vars=False)` gave before.
+        for shape, seed in cases_under(ReductionScheme.PARAMETER):
+            with self.subTest(shape=shape, seed=seed):
+                _, translator = case(shape, seed)
+                self.assertEqual(ReductionScheme.PARAMETER,
+                                 translator.translate(include_aux_vars=False).scheme)
+
+
 class TestReducingAReducedSystem(TestCase):
 
     def again(self, shape, seed):

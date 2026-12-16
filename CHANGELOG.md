@@ -174,6 +174,17 @@ replaces it.
     the reduction takes an invariant as its clock; to read names beside
     monomials column by column, use `column_names()` with
     `forward_monomials()`.
+  - `translate()` honours its options.  An option the scheme `scheme()`
+    chooses cannot carry out sends the reduction to the general scheme:
+    `normalise_parameters=False` under the parameter scheme, or
+    `rescale_clock=False` where its clock is a rescaled one, and
+    `include_aux_vars=False` under the dependent-variable scheme where it
+    would keep an auxiliary.  They were ignored without a word.  An option
+    the scheme already satisfies changes nothing, so
+    `translate(include_aux_vars=False)` under the parameter scheme is what
+    it was.  `expected_symbol_count`, given no scheme, counts for the
+    scheme `translate()` would use with the same options, so the two agree:
+    it is the way to count the symbols of a reduction without making it.
   - `translate_dep_var` takes no `rescale_clock`, which it accepted and
     ignored: under that scheme the clock is already invariant.
   - `extend_rectangular_matrix` takes no `check_unimodular`: it returns a
