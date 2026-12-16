@@ -15,8 +15,10 @@ pip install .
 
 **Run doctests for a single module:**
 ```bash
-python -m doctest -v desr/ode_system.py
+python -m pytest --doctest-modules desr/ode_system.py
 ```
+(`python -m doctest desr/ode_system.py` loads the file outside the package, and its
+relative imports fail.)
 
 **Run all doctests via Sphinx:**
 ```bash
@@ -25,8 +27,11 @@ cd docs && make doctest
 
 **Run unit tests:**
 ```bash
-python -m pytest tests/
+python -m pytest tests/ -n auto
 ```
+`-n auto` runs them on every core, with `pytest-xdist`, which is a tool for testing and not
+a requirement of desr; the tests are independent, and on one core the suite takes three
+times as long.  CI runs them the same way.
 Tests live in the top-level `tests/` directory, split by subject, and are not shipped in
 the wheel (`setup.py` packages `desr` only). `tests/test_edge_cases.py` holds adversarial
 systems; anything marked `unittest.expectedFailure` there is a known, unfixed bug and will
