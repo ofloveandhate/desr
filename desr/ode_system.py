@@ -2299,9 +2299,21 @@ class ODESystem(object):
         # a requirement, a value, a declared dimension.  An auxiliary is kept even when it
         # appears nowhere: under the general scheme it is often a monomial in the original
         # parameters, with no equation of its own, and it is part of the record of how this
-        # system was reduced.
+        # system was reduced.  And a symbol nothing mentioned before is kept unless it is
+        # replaced: the substitution did not take it out, so it is not the substitution's
+        # to drop.  A reduced parameter that only `substitutions()` refers to is one.
         replaced = {symbol for symbol in mapping
                     if isinstance(symbol, sympy.Symbol) and symbol not in renames}
+        referenced_before = (
+            set(expressions_to_variables(
+                [d for d in self._derivatives if d is not None] + list(self._constraints)
+                + list(self._initial_conditions.values())
+                + [side for requirement in self._same_dimension_requirements
+                   for side in requirement]
+                + list(self._definitions.values())))
+            | set(self._initial_conditions) | set(self._parameter_values)
+            | set(self._physical_dimensions) | set(self._auxiliary_names)
+            | set(self._definitions))
         physical_dimensions = {renames.get(symbol, symbol): dimension
                                for symbol, dimension in self._physical_dimensions.items()
                                if symbol not in replaced}
@@ -2314,7 +2326,9 @@ class ODESystem(object):
         # another symbol: in {a: b, b: c + d}, `b` now names what `a` was.
         names_given_away = replaced & set(renames.values())
         is_kept = [original not in names_given_away
-                   and (derivative is not None or symbol in referenced)
+                   and (derivative is not None or symbol in referenced
+                        or (original is not None and original not in replaced
+                            and original not in referenced_before))
                    for symbol, derivative, original in zip(symbols, derivatives, originals)]
         new_symbols = [symbol for symbol, kept in zip(symbols, is_kept) if kept]
         new_derivatives = [derivative for derivative, kept in zip(derivatives, is_kept) if kept]

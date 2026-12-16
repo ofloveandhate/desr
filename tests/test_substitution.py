@@ -171,6 +171,26 @@ class TestTheIndependentVariable(TestCase):
         self.assertEqual({symbols('w'): x * u}, renamed.definitions)
         self.assertEqual(renamed.maximal_scaling_matrix().shape[1], len(renamed.symbols))
 
+    def test_a_rename_keeps_a_parameter_nothing_mentions(self):
+        # A substitution drops only what it takes out.  `m` is mentioned nowhere, and
+        # renaming t, or k, says nothing about it.
+        system = ODESystem(equations=['dx/dt = -k*x', 'dm/dt = 0'], parameters=['m'])
+        m = symbols('m')
+        for to_sub in ({'t': 's'}, {'k': 'K'}):
+            with self.subTest(to_sub=to_sub):
+                renamed = system.subs(to_sub)
+                self.assertIn(m, renamed.parameters)
+                self.assertEqual(len(system.symbols), len(renamed.symbols))
+
+    def test_what_the_substitution_takes_out_still_goes(self):
+        # The oracle can fail: a replaced symbol goes, and so does one that only the
+        # replaced expression mentioned.
+        system = ODESystem.from_equations(['dx/dt = -a*b*x + c'])
+        a, b = symbols('a b')
+        rewritten = system.subs({'a': '0'})
+        self.assertNotIn(a, rewritten.symbols)
+        self.assertNotIn(b, rewritten.symbols)
+
     def test_the_system_has_no_second_way_to_rename_it(self):
         self.assertFalse(hasattr(ODESystem, 'rename_indep_var'))
 

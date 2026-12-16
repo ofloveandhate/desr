@@ -2425,6 +2425,50 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         self.assertEqual(set(), image.free_symbols - set(reduced.symbols))
 
 
+class TestAReducedParameterNothingMentions(TestCase):
+    '''
+    A reduced parameter can appear in no reduced equation -- one only a constraint, a
+    definition or a requirement involved -- and is still a symbol of the reduced system,
+    since `substitutions()` writes an original symbol with it.  Renaming the clock once
+    dropped it, because the renaming kept only the symbols something mentioned.
+    '''
+
+    def cases(self):
+        defined = ODESystem.from_equations(['dx/dt = -K*x + b'])
+        defined.add_definition('K := k*m')
+        yield 'a defined parameter', defined, {}, ReductionScheme.GENERAL
+
+        related = ODESystem(equations=['dx/dt = -k*x', 'dm/dt = 0'], parameters=['m'])
+        related.add_constraint('m', 'k')
+        yield 'a constraint', related, {}, None
+
+        required = ODESystem(equations=['dx/dt = -k*x', 'dm/dt = 0'], parameters=['m'])
+        required.require_same_dimension('m', 1)
+        yield 'a requirement', required, {}, None
+
+        kept_clock = ODESystem(equations=['dz_1/dt = z_1*(1+z_1*z_2)',
+                                          'dz_2/dt = z_2*(1/t - z_1*z_2)', 'dm/dt = 0'],
+                               parameters=['m'])
+        kept_clock.require_same_dimension('m', 1)
+        yield ('a renamed kept clock', kept_clock, {'naming_scheme': {'independent': 's'}},
+               None)
+
+    def test_every_symbol_the_reduction_promises_is_there(self):
+        for label, system, options, scheme in self.cases():
+            with self.subTest(system=label):
+                translator = ODETranslator(system, **options)
+                if scheme == ReductionScheme.GENERAL:
+                    reduced = translator.translate_general()
+                else:
+                    reduced = translator.translate()
+                    scheme = translator.scheme()
+                self.assertEqual(translator.expected_symbol_count(scheme),
+                                 len(reduced.symbols))
+                for symbol, image in translator.substitutions().items():
+                    self.assertEqual(set(), image.free_symbols - set(reduced.symbols),
+                                     '{} maps to {}'.format(symbol, image))
+
+
 class TestWhichVocabularyEachReportSpeaks(TestCase):
     '''
     There are two sets of names here and they are not the same set.

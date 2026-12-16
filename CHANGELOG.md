@@ -182,6 +182,10 @@ replaces it.
     an expression, and left the old name in the definitions, so the system
     could no longer be scaled; `subs` refuses the first two and renames
     everywhere.  A reduction renames its clock the same way.  (#92)
+  - `subs` drops a symbol only when the substitution takes it out: one it
+    replaces, or one that only what it replaced mentioned.  It dropped every
+    parameter nothing mentioned, whatever was substituted, so renaming `t`
+    lost a declared parameter the equations did not use.
 
 ### Dimensions
 
