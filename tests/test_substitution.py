@@ -155,6 +155,25 @@ class TestTheIndependentVariable(TestCase):
                 with self.assertRaises(ValueError):
                     system.subs(to_sub)
 
+    def test_a_name_the_system_has_is_refused(self):
+        # #92: `rename_indep_var('k')` made a system with two symbols called k.
+        system = ODESystem.from_equations(['dx/dt = -k*t*x'])
+        with self.assertRaises(ValueError):
+            system.subs({'t': 'k'})
+
+    def test_a_definition_follows_the_rename(self):
+        # #92: `rename_indep_var` left the old name in a definition, and the system then
+        # could not be scaled.
+        system = ODESystem.from_equations(['dx/dt = -k*w'])
+        system.add_definition('w := x*t')
+        renamed = system.subs({'t': 'u'})
+        x, u = symbols('x u')
+        self.assertEqual({symbols('w'): x * u}, renamed.definitions)
+        self.assertEqual(renamed.maximal_scaling_matrix().shape[1], len(renamed.symbols))
+
+    def test_the_system_has_no_second_way_to_rename_it(self):
+        self.assertFalse(hasattr(ODESystem, 'rename_indep_var'))
+
 
 class TestConstantsStayConstant(TestCase):
 

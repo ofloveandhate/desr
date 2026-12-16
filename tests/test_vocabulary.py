@@ -120,9 +120,9 @@ class TestTheIndependentVariableAlias(TestCase):
                          self.system.independent_variable)
 
     def test_the_alias_follows_a_rename(self):
-        self.system.rename_indep_var('tau')
-        self.assertEqual(sympy.Symbol('tau'), self.system.independent_variable)
-        self.assertEqual(sympy.Symbol('tau'), self.system.indep_var)
+        renamed = self.system.subs({'t': 'tau'})
+        self.assertEqual(sympy.Symbol('tau'), renamed.independent_variable)
+        self.assertEqual(sympy.Symbol('tau'), renamed.indep_var)
 
     def test_the_library_reads_the_attribute_by_its_full_name(self):
         '''
@@ -132,7 +132,7 @@ class TestTheIndependentVariableAlias(TestCase):
 
         Only *attribute access* is covered.  The private `_indep_var` field, the
         `indep_var=` constructor keyword, parameters of functions that take one, and method
-        names like `rename_indep_var` and `indep_var_invariant` keep the short spelling;
+        names like `indep_var_invariant` keep the short spelling;
         they are not reads of this attribute.
         '''
         import pathlib

@@ -344,8 +344,7 @@ def _rename_indep_var(system, new_name):
     '''
     if new_name is None or sympy.Symbol(str(new_name)) == system.independent_variable:
         return system
-    system.rename_indep_var(sympy.Symbol(str(new_name)))
-    return system
+    return system.subs({system.independent_variable: sympy.Symbol(str(new_name))})
 
 
 def _rates_of_change(system):
@@ -2793,8 +2792,7 @@ class ODETranslator(object):
             for eqn in system.constraints:
                 reduced_system.add_constraint(eqn.lhs.subs(to_sub), eqn.rhs.subs(to_sub))
 
-        # rename the time variable
-        reduced_system.rename_indep_var(new_indep)
+        reduced_system = _rename_indep_var(reduced_system, new_indep)
 
         # Last, because a value is checked against the constraints just added, and because
         # it is derived from everything above rather than carried through it.
@@ -2980,9 +2978,11 @@ class ODETranslator(object):
         # This scheme identifies nothing with the clock -- its multiplier is written in the
         # symbols other than the independent variable, so none of its invariants can turn
         # out to be one -- and so it keeps the system's own clock unless told otherwise.
-        reduced = _rename_indep_var(reduced, self._clock_name_for(system, (), ()))
+        # Renamed once the initial conditions mention the parameters they state, since a
+        # renaming keeps only the symbols something mentions.
         if new_initial_conditions:
             reduced.update_initial_conditions(new_initial_conditions)
+        reduced = _rename_indep_var(reduced, self._clock_name_for(system, (), ()))
         reduced.update_parameter_values(
             self._propagated_parameter_values(system, reduced,
                                               ReductionScheme.DEP_VAR))
@@ -3262,10 +3262,12 @@ class ODETranslator(object):
                                 normalise_parameters, rescale_clock),
                             original_system=system.copy(),
                             forward_monomials=aux_monomials + inv_monomials)
-        reduced = _rename_indep_var(reduced, self._clock_name_for(
-            system, identified_columns, clock_auxiliary_columns))
+        # Renamed once the initial conditions mention the parameters they state, since a
+        # renaming keeps only the symbols something mentions.
         if new_initial_conditions:
             reduced.update_initial_conditions(new_initial_conditions)
+        reduced = _rename_indep_var(reduced, self._clock_name_for(
+            system, identified_columns, clock_auxiliary_columns))
         reduced.update_parameter_values(
             self._propagated_parameter_values(system, reduced,
                                               ReductionScheme.GENERAL,

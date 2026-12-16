@@ -177,6 +177,11 @@ replaces it.
     have, as a symbol or a defined name, and says which and what the system
     has.  A misspelt name, or one a reduction no longer makes, gave the
     system back unchanged.  (#120)
+  - `rename_indep_var` is removed: `subs({t: new})` renames the independent
+    variable.  `rename_indep_var` accepted a name the system already had, or
+    an expression, and left the old name in the definitions, so the system
+    could no longer be scaled; `subs` refuses the first two and renames
+    everywhere.  A reduction renames its clock the same way.  (#92)
 
 ### Reading and writing TeX
 

@@ -629,56 +629,6 @@ class ODESystem(object):
         return self._is_reduced
 
 
-    def rename_indep_var(self, new_indep):
-        """
-        >>> _input = {'x': 'c_0*x*y', 'y': 'c_1*(1-x)*(1-y)*t'}
-        >>> _input = {sympy.Symbol(k): sympy.sympify(v) for k, v in _input.items()}
-        >>> system = ODESystem.from_dict(_input)
-        >>> system.update_initial_conditions({'x': 'x_0'})
-        >>> system.initial_conditions
-        {x: x_0}
-
-        >>> system.rename_indep_var('tau')
-        >>> system
-        dtau/dtau = 1
-        dx/dtau = c_0*x*y
-        dy/dtau = c_1*tau*(1 - x)*(1 - y)
-        x(0) = x_0
-        parameters: c_0, c_1, x_0
-
-        >>> system.symbols
-        (c_0, c_1, x_0, tau, x, y)
-        """
-        if not isinstance(new_indep, sympy.Symbol):
-            new_indep = sympify_expression(new_indep)
-
-            expressions_to_variables
-
-        to_sub = {self._indep_var:new_indep}
-
-        self._derivatives = tuple(d.subs(to_sub) if d else d for d in self._derivatives)
-        self._constraints = [c.subs(to_sub) for c in self.constraints]
-        self._initial_conditions = {k:v.subs(to_sub) for k,v in self._initial_conditions.items()}
-
-        ind = self.independent_variable_index
-        self._variables = self._variables[:ind] + (new_indep,) + self._variables[ind+1:]
-
-        # The record is keyed by this system's own symbols, so renaming one of them
-        # renames a key.  Left alone, `named_symbols` would go on describing a symbol the
-        # system no longer has, and say nothing about the one it does.
-        # Rebuilt rather than popped and re-inserted, which would move the independent
-        # variable to the end of the mapping and silently reorder a record whose order is
-        # the multiplier's column order.
-        old_indep = self._indep_var
-        if self._named_symbols is not None:
-            self._named_symbols = {(new_indep if name == old_indep else name): monomial
-                                   for name, monomial in self._named_symbols.items()}
-        if self._symbol_kinds is not None:
-            self._symbol_kinds = {(new_indep if name == old_indep else name): kind
-                                  for name, kind in self._symbol_kinds.items()}
-
-        self._indep_var = new_indep
-
     @property
     def independent_variable(self):
         """
