@@ -609,7 +609,7 @@ def dimensionless_lines(system):
     """
     Every quantity a scaling has to leave alone, which is what the exponents are read
     from -- all of it, not only the equations.  A system with an initial condition, a
-    constraint or a same-unit requirement has columns in K from those too, and a panel
+    constraint or a same-dimension requirement has columns in K from those too, and a panel
     that showed only the equations would be short of the matrix beside it.
 
     An equation is written as the derivative it came from, because its expanded terms

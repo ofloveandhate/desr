@@ -837,7 +837,7 @@ class TestCopyCarriesEverything(TestCase):
         system.add_constraint('c_0', 'c_1*2')
         system.add_definition('w := x + y')
         system.update_parameter_values({'c_1': 3})
-        system.require_same_unit({sympy.Symbol('x'): sympy.Symbol('y')})
+        system.require_same_dimension(sympy.Symbol('x'), sympy.Symbol('y'))
         # Populated, not merely present: comparing two empty dicts passes while
         # checking nothing, which is how `copy` came to drop this one silently.
         system.set_dimensions({'x': 'concentration', 'y': 'concentration'})
@@ -1118,7 +1118,7 @@ class TestZeroInitialConditionsThroughAReduction(TestCase):
         system = ODESystem.from_tex(self.TEX)
         system.update_initial_conditions({'S': 'S_0', 'E': 'E_0'})
         before = len(system.symbols)
-        system.require_same_unit({'C': 'E_0'})
+        system.require_same_dimension('C', 'E_0')
         self.assertEqual(len(system.symbols), before)
 
 
@@ -1752,7 +1752,7 @@ class TestADimensionallyConsistentChangeOfVariables(TestCase):
 
     def test_requiring_the_same_unit_puts_it_back(self):
         system = ODESystem.from_tex(self.SUBSTITUTED)
-        system.require_same_unit({'c': 'b'})
+        system.require_same_dimension('c', 'b')
         self.assertEqual(1, self.count(system))
         self.assertEqual(ODESystem.from_tex(self.AS_WRITTEN).maximal_scaling_matrix(),
                          system.maximal_scaling_matrix())
@@ -2148,20 +2148,21 @@ class TestConstructionEqualityAndSmallMethods(TestCase):
             if old is not None:
                 self.assertEqual(0, sympy.expand(old - new))
 
-    def test_the_same_unit_requirements_are_kept_as_given(self):
+    def test_the_same_dimension_requirements_are_kept_as_given(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
-        system.require_same_unit({'s': 'c'})
+        system.require_same_dimension('s', 'c')
         s, c = sympy.symbols('s c')
-        self.assertEqual({s: c}, dict(system.dimension_requirements))
+        self.assertEqual(((s, c),), system.dimension_requirements)
 
-    def test_a_same_unit_requirement_on_a_symbol_the_system_does_not_have(self):
+    def test_a_same_dimension_requirement_on_a_symbol_the_system_does_not_have(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
-        with self.assertRaises(ValueError) as caught:
-            system.require_same_unit({'q': 'c'})
-        self.assertIn('The symbol q for a same-dimension requirement', str(caught.exception))
-        with self.assertRaises(ValueError) as caught:
-            system.require_same_unit({'s': 'q'})
-        self.assertIn('The symbol q used in expression', str(caught.exception))
+        for lhs, rhs in (('q', 'c'), ('s', 'q*c')):
+            with self.subTest(lhs=lhs, rhs=rhs):
+                with self.assertRaises(ValueError) as caught:
+                    system.require_same_dimension(lhs, rhs)
+                self.assertIn('names q, which is not a symbol of this system',
+                              str(caught.exception))
+        self.assertEqual((), system.dimension_requirements)
 
     def test_the_dimension_of_something_that_is_not_a_monomial(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
@@ -2367,7 +2368,7 @@ class TestTheTwoCompartmentModel(TestCase):
         related.add_definition('b_22', 'a_2 + a_12')
         related.reorder_symbols(self.ORDER_RELATED)
         same_unit = ODESystem.from_tex(self.LUMPED)
-        same_unit.require_same_unit({'b_22': 'a_12'})
+        same_unit.require_same_dimension('b_22', 'a_12')
         same_unit.reorder_symbols(self.ORDER_SAME_UNIT)
         z_1, z_2 = sympy.symbols('z_1 z_2')
         for system in (related, same_unit):

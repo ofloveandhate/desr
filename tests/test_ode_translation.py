@@ -64,7 +64,9 @@ class TestODETranslatorTraps(TestCase):
         # matrix below is unchanged by the move because its pattern repeats with period 3.
         extended.reorder_symbols(['t_0', 'z10', 'z20', 't', 'z_1', 'z_2'])
         # Each constant is a starting value, measured in the unit of its variable.
-        extended.require_same_unit({'t_0': 't', 'z10': 'z_1', 'z20': 'z_2'})
+        extended.require_same_dimension('t_0', 't')
+        extended.require_same_dimension('z10', 'z_1')
+        extended.require_same_dimension('z20', 'z_2')
         translator = ODETranslator(extended)
         # The one symmetry: t, z_1, z_2 scale as 3, -1, 5, and each constant as its variable.
         self.assertEqual(1, translator.r)

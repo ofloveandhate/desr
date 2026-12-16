@@ -3782,7 +3782,7 @@ class ODETranslator(object):
 
         A report, not a request: it is read off the multiplier as it currently stands, so a
         :meth:`multiplier_add_columns` changes the answer.  The
-        :meth:`~desr.ode_system.ODESystem.require_same_unit` family is the other
+        :meth:`~desr.ode_system.ODESystem.require_same_dimension` family is the other
         direction -- there the caller asserts something, here the reduction says what
         follows from the columns that were chosen.
 

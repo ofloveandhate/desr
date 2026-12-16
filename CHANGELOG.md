@@ -183,6 +183,29 @@ replaces it.
     could no longer be scaled; `subs` refuses the first two and renames
     everywhere.  A reduction renames its clock the same way.  (#92)
 
+### Dimensions
+
+  - `require_same_unit({x: expr})` is replaced by
+    `require_same_dimension(lhs, rhs)`, one requirement `[lhs] = [rhs]` a
+    call, shaped like `add_constraint(lhs, rhs)`.  It requires a dimension
+    and not a unit, as its own error message already said.  Requirements
+    accumulate across calls, where a second call replaced the first (#86);
+    a symbol may appear in as many as it needs, where a dict keyed by symbol
+    held one and a literal with the key twice kept the last without a word;
+    either side is any expression in the system's symbols and defined
+    names, or a number, which is dimensionless, where a plain Python number
+    raised `AttributeError` (#87).  `dimension_requirements` is a tuple of
+    `(lhs, rhs)` pairs, and the constructor keyword `same_units` is
+    `same_dimensions`, a list of them.  A side that is 0, or that a
+    substitution makes 0, is refused: 0 has no dimension.
+  - A same-dimension requirement on a defined parameter, such as
+    `[K] = 1` with `K := k*m`, is written out in full when the scaling is
+    computed.  `maximal_scaling_matrix()` refused it, having written out
+    one side only.  (#88)
+  - `ODESystem.is_dimensionless(monomial)`: whether every scaling of the
+    system leaves a monomial alone, which is `dimension_of(monomial) == 1`.
+    (#69)
+
 ### Reading and writing TeX
 
   - `from_tex` reads a line by splitting it into tokens and parsing them,

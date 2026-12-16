@@ -240,14 +240,14 @@ class TestNumbers(TestCase):
 
 class TestEverythingTheSystemHolds(TestCase):
 
-    def test_same_unit_requirements_survive(self):
+    def test_same_dimension_requirements_survive(self):
         # Multiplying b by a pure number does not change its scaling weight, so the
         # symmetries cannot change; a rename takes the requirement along.
         system = ODESystem.from_equations(['dx/dt = -a*x + b', 'dy/dt = c*y'])
-        system.require_same_unit({'a': 'c'})
+        system.require_same_dimension('a', 'c')
         a, c, A = symbols('a c A')
         self.assertEqual(symmetries(system.subs({'b': '2*b'})), symmetries(system))
-        self.assertEqual(system.subs({'a': 'A'})._requires_same_unit, {A: c})
+        self.assertEqual(((A, c),), system.subs({'a': 'A'}).dimension_requirements)
 
     def test_merging_two_parameters_with_different_values_is_refused(self):
         system = ODESystem.from_equations(['dx/dt = -a*x + b'])

@@ -25,6 +25,12 @@ Finding Scaling Actions
     :noindex:
 .. automethod:: desr.ode_system.ODESystem.maximal_scaling_matrix
     :noindex:
+.. automethod:: desr.ode_system.ODESystem.require_same_dimension
+    :noindex:
+.. automethod:: desr.ode_system.ODESystem.dimension_of
+    :noindex:
+.. automethod:: desr.ode_system.ODESystem.is_dimensionless
+    :noindex:
 
 Output Functions
 ----------------
