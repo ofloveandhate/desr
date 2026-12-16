@@ -183,6 +183,12 @@ replaces it.
     have, as a symbol or a defined name, and says which and what the system
     has.  A misspelt name, or one a reduction no longer makes, gave the
     system back unchanged.  (#120)
+  - A dict given to `ODESystem` or `from_dict` may give a symbol `None`, which
+    declares it a parameter, as `derivatives` holds one: so
+    `ODESystem(dict(zip(system.symbols, system.derivatives)))` rebuilds a
+    system's equations with all its parameters.  It failed with an
+    `AttributeError`.  `None` for the independent variable is refused.
+    (#127)
   - `rename_indep_var` is removed: `subs({t: new})` renames the independent
     variable.  `rename_indep_var` accepted a name the system already had, or
     an expression, and left the old name in the definitions, so the system

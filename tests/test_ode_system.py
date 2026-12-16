@@ -2196,6 +2196,38 @@ class TestConstructionEqualityAndSmallMethods(TestCase):
         self.assertEqual([x], list(rates))
         self.assertEqual(-k * x, rates[x])
 
+    def test_none_in_a_dict_declares_a_parameter(self):
+        # #127: it failed with an AttributeError.  None is how `derivatives` holds a
+        # parameter, so it means the same thing in a dict, in both constructors.
+        x, k, m = sympy.symbols('x k m')
+        for build in (ODESystem, ODESystem.from_dict):
+            for rates in ({x: -k * x, m: None}, {'x': '-k*x', 'm': None}):
+                with self.subTest(build=build, rates=rates):
+                    system = build(rates)
+                    self.assertEqual((k, m), system.parameters)
+                    self.assertEqual((x,), system.dependents)
+                    self.assertIsNone(system.derivatives[system.symbols.index(m)])
+
+    def test_none_for_a_symbol_the_equations_use_is_that_parameter(self):
+        x, k = sympy.symbols('x k')
+        self.assertEqual(ODESystem({x: -k * x}), ODESystem({x: -k * x, k: None}))
+
+    def test_a_system_builds_another_from_its_symbols_and_derivatives(self):
+        # The point of reading None: one system's equations forward to another with its
+        # parameters, including one no equation mentions.
+        system = ODESystem.from_dict({'x': '-k*x', 'm': None})
+        rebuilt = ODESystem(dict(zip(system.symbols, system.derivatives)))
+        self.assertEqual(system, rebuilt)
+        self.assertEqual(system.parameters, rebuilt.parameters)
+        # The oracle can fail: `derivative_dict` holds only the symbols with an equation,
+        # and loses the parameter nothing mentions.
+        self.assertNotIn(sympy.Symbol('m'), ODESystem(system.derivative_dict).symbols)
+
+    def test_none_for_the_independent_variable_is_refused(self):
+        x, k, t = sympy.symbols('x k t')
+        with self.assertRaisesRegex(ValueError, 't is the independent variable'):
+            ODESystem({x: -k * x, t: None})
+
     def test_substituting_with_or_without_expanding_gives_the_same_system(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
         k_1, k = sympy.symbols('k_1 k')

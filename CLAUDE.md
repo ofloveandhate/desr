@@ -100,7 +100,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
 - **Parameters versus dependent variables.** A symbol with no equation is a *parameter*
   (`system.parameters`); it is stored as `None` in `system.derivatives`. A symbol other than
   the independent variable with an equation is a *dependent variable*
-  (`system.dependent_variables`), and that includes a conserved variable whose equation
+  (`system.dependents`), and that includes a conserved variable whose equation
   says `0` — writing `dw/dt = 0` is a deliberate statement, not a way of declaring a
   parameter. `parameters=[...]` at construction, or `system.make_parameter(name)`
   afterwards, discards such an equation and makes the symbol a parameter. Say

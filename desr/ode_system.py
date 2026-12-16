@@ -2787,7 +2787,8 @@ class ODESystem(object):
         Args:
             deriv_dict (dict): {symbol: derivative} mapping; keys and values may be sympy
                 objects or strings.  A symbol absent from the mapping, but appearing in the
-                expressions, is a parameter.
+                expressions, is a parameter, and so is one given :const:`None`, as
+                :attr:`derivatives` holds a parameter.
             indep_var (sympy.Symbol): Independent variable, that the derivatives are with respect to.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
             parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
@@ -2816,12 +2817,32 @@ class ODESystem(object):
         dy/dx = c_0*x*y
         dz/dx = c_1*z**2*(1 - y)
         parameters: c_0, c_1
+
+        A symbol given :const:`None` is a parameter, which is how :attr:`derivatives`
+        holds one, so one system's symbols and derivatives build another, parameters and
+        all:
+
+        >>> system = ODESystem.from_dict({'x': '-k*x', 'm': None})
+        >>> system.parameters
+        (k, m)
+        >>> ODESystem.from_dict(dict(zip(system.symbols, system.derivatives))) == system
+        True
         '''
         # Names and expressions may be strings, read with the library's own convention, as
         # `from_equations` reads them.
         if isinstance(indep_var, str):
             indep_var = to_symbol(indep_var)
         deriv_dict = _equations_by_symbol(deriv_dict.items(), indep_var)
+
+        # `None` is how a parameter is stored, and `derivatives` holds one so, so a dict may
+        # say it the same way: the symbol is declared, with no equation.  That lets one
+        # system's symbols and derivatives build another.
+        declared = {symbol for symbol, rate in deriv_dict.items() if rate is None}
+        if indep_var in declared:
+            raise ValueError(
+                '{0} is the independent variable, and was given None, which declares a '
+                'parameter.  Its derivative is 1 and need not be stated.'.format(indep_var))
+        deriv_dict = {symbol: rate for symbol, rate in deriv_dict.items() if rate is not None}
 
         # A system is first order and explicit: each rate is an expression in the symbols.
         for symbol, rate in deriv_dict.items():
@@ -2849,7 +2870,8 @@ class ODESystem(object):
         # Make a tuple of all symbols.  A symbol that appears only in an initial
         # condition is added by `update_initial_conditions`, which the constructor calls
         # and which reads every way an initial condition may be written.
-        variables = set(expressions_to_variables(deriv_dict.values())).union(set(deriv_dict.keys()))
+        variables = set(expressions_to_variables(deriv_dict.values())).union(
+            set(deriv_dict.keys()), declared)
         variables = tuple(variables.union(set([indep_var])))
 
         # The independent variable's derivative is 1.  Stating that is allowed, as 1 or as
