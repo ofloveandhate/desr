@@ -78,15 +78,16 @@ class TestODESystemScaling(TestCase):
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
-        ## Check our answer using the general translation.  The paper's answer, so
-        ## both of the further steps are turned off: they are departures from it.
+        ## The paper reduces 6.4 in its section 6.1 only.  The general method of 6.2
+        ## brings in a second time, z_0 with t dz_0/dt = z_0; here the scaling leaves time
+        ## alone, so z_0 is an invariant by itself, and it is taken as the clock rather
+        ## than carried as an extra time variable -- with both further steps off too,
+        ## since nothing is rescaled.  So the general translation gives the paper's 6.1
+        ## answer.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
-        answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_2*nu_1 + nu_2)/t\ndnu_2/dt = nu_2/t\ndnu_1/dt = nu_1*(nu_2 + 1)/t')
         self.assertEqual(translated, answer)
 
-        ## By default the invariant t is identified with the clock, so the equation
-        ## dnu_2/dt = nu_2/t becomes dt/dt = 1, which the system already has.
         ## The clock keeps the name t, because that invariant is t itself and identifying
         ## the two changes what nothing denotes.  The name follows the denotation, not the
         ## fact of an identification: tau is for a clock that has become a rescaled time.

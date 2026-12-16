@@ -812,6 +812,59 @@ class TestSymbolsThatMustNotBeZero(TestCase):
         self.assertEqual(positions, sorted(positions))
 
 
+class TestEverySchemeCarriesTheConstraints(TestCase):
+    '''
+    A constraint relates the parameters, and the reduced system must say the same thing
+    in its own symbols, under whichever scheme makes it.  Only the parameter scheme used
+    to carry constraints, so a reduction the options sent to the general scheme lost them.
+
+    The statement checked: each reduced constraint, its reduced symbols written as the
+    monomials they stand for, holds wherever the original constraint does.
+    '''
+
+    def holds(self, original, reduced):
+        named = reduced.named_symbols
+        solution = sympy.solve([c.lhs - c.rhs for c in original.constraints],
+                               dict=True)[0]
+        for constraint in reduced.constraints:
+            written = (constraint.lhs - constraint.rhs).subs(named, simultaneous=True)
+            self.assertEqual(0, sympy.simplify(written.subs(solution)))
+
+    def test_under_every_option(self):
+        system = ODESystem.from_equations(['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
+                                           'dp/dt = s*p*(1 - h*p / n)'])
+        system.add_constraint('d', 'K')
+        translator = ODETranslator(system)
+        for options in ({}, {'normalise_parameters': False}, {'rescale_clock': False},
+                        {'include_aux_vars': False}):
+            with self.subTest(**options):
+                reduced = translator.translate(**options)
+                self.assertEqual(1, len(reduced.constraints))
+                self.holds(system, reduced)
+        reduced = translator.translate_general()
+        self.assertEqual(1, len(reduced.constraints))
+        self.holds(system, reduced)
+
+    def test_the_oracle_can_fail(self):
+        system = ODESystem.from_equations(['dx/dt = -k*x + b'])
+        system.add_constraint('b', 'k')
+        reduced = ODETranslator(system).translate_general()
+        wrong = reduced.copy()
+        wrong._constraints = [sympy.Eq(sympy.Symbol('kappa_1'), 2)]
+        with self.assertRaises(AssertionError):
+            self.holds(system, wrong)
+
+    def test_under_the_dependent_variable_scheme(self):
+        system = ODESystem.from_equations(
+            ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z'])
+        system.add_constraint('g', 'b')
+        translator = ODETranslator(system)
+        self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
+        reduced = translator.translate()
+        self.assertEqual(1, len(reduced.constraints))
+        self.holds(system, reduced)
+
+
 class TestTheClockMustMoveAndTheRoundTrip(TestCase):
     '''
     #101.  `dx/dt = a - b*x - c*x**2`, with the parameter group `a*c/b**2` multiplied

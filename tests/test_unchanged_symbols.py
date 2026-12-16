@@ -164,17 +164,16 @@ class TestWhatDoesNot(TestCase):
         self.assertEqual(S('x'), reduced.named_symbols[auxiliary])
         self.assertNotEqual(S('x'), auxiliary)
 
-    def test_an_invariant_that_is_the_clock_while_the_clock_is_also_carried(self):
-        # Hubert & Labahn 6.4 through the general scheme, with identification declined,
-        # carries the clock and an invariant whose monomial is `t`.  One name cannot be
-        # two variables, so that invariant keeps its generated name.
+    def test_an_invariant_that_is_the_clock_is_the_clock(self):
+        # Hubert & Labahn 6.4 through the general scheme, its clock not rescaled: the
+        # invariant whose monomial is `t` is the clock, not a second time beside it.
         system = SYSTEMS['Hubert & Labahn 6.4']()
         translator = ODETranslator(system)
         reduced = translator.translate_general(rescale_clock=False)
         t = system.independent_variable
         denoting_t = [symbol for symbol, monomial in reduced.named_symbols.items()
                       if monomial == t]
-        self.assertEqual(2, len(denoting_t))
+        self.assertEqual([t], denoting_t)
         self.assertEqual(len(reduced.symbols), len(set(reduced.symbols)))
         self.assertEqual([], false_equations(system, reduced))
 

@@ -127,10 +127,10 @@ class TestGeneratedNames(TestCase):
         self.assertEqual(['tau', 'nu_1', 'nu_2'], [str(s) for s in reduced.symbols])
 
     def test_the_general_scheme_indexes_its_names(self):
-        # The invariant `t` is kept beside the clock `t`, so it takes the next `nu`.
+        # The invariant that is `t` itself is the clock, so it is not a second `nu`.
         reduced = ODETranslator(ODESystem(equations=HL_6_4)).translate_general(
             normalise_parameters=False, rescale_clock=False)
-        self.assertEqual({'t', 'xi_1', 'nu_1', 'nu_2'}, set(map(str, reduced.symbols)))
+        self.assertEqual({'t', 'xi_1', 'nu_1'}, set(map(str, reduced.symbols)))
 
     def test_a_pattern_is_indexed_whatever_it_is(self):
         for pattern, first in (('theta', 'theta_1'), ('aux', 'aux_1'), ('c_', 'c_1')):

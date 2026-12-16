@@ -559,6 +559,34 @@ class TestTranslateHonoursItsOptions(TestCase):
                     self.assertEqual(translator.expected_symbol_count(**options),
                                      len(reduced.symbols))
 
+    def test_not_rescaling_a_clock_that_is_not_rescaled_changes_nothing(self):
+        # Where the default reduction's clock is `t` itself, `rescale_clock=False` has
+        # nothing to decline, whatever else is asked and whichever scheme then runs.
+        for shape, seed in CASES:
+            system, translator = case(shape, seed)
+            default = translator.translate()
+            if default.named_symbols[default.independent_variable] != system.independent_variable:
+                continue
+            for include, normalise in itertools.product((True, False), repeat=2):
+                options = dict(include_aux_vars=include, normalise_parameters=normalise)
+                with self.subTest(shape=shape, seed=seed, **options):
+                    plain = translator.translate(**options)
+                    declined = translator.translate(rescale_clock=False, **options)
+                    self.assertEqual(tuple(plain.symbols), tuple(declined.symbols))
+                    self.assertEqual(plain, declined)
+
+    def test_the_normalisations_do_not_depend_on_the_scheme(self):
+        # Every scheme pins the same symbols by setting its parameter auxiliaries to 1,
+        # kept or not, so the record is the same whichever scheme the options send it to.
+        for shape, seed in CASES:
+            _, translator = case(shape, seed)
+            for options in self.OPTIONS:
+                with self.subTest(shape=shape, seed=seed, **options):
+                    expected = (translator.normalisations()
+                                if options['normalise_parameters'] else {})
+                    self.assertEqual(expected,
+                                     dict(translator.translate(**options).normalisations))
+
     def test_an_option_the_scheme_already_satisfies_changes_nothing(self):
         # The parameter scheme keeps no auxiliaries, so asking it not to leaves the
         # reduction to it: what `translate(include_aux_vars=False)` gave before.
