@@ -179,6 +179,9 @@ replaces it.
   - `extend_rectangular_matrix` takes no `check_unimodular`: it returns a
     unimodular matrix or refuses.  With the check off it returned one of
     another determinant, which its own docstring says it does not.
+  - `sympy_helper.is_equation` takes no `check_true`, which it never read,
+    and asks only whether its argument is a `sympy.Equality`: under a sympy
+    version not numbered 0.7.5 or 1.x it compared the argument with `True`.
   - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
     describe the translator as it stands, under the scheme `scheme()` gives,
     as every other report of the columns does.  With one set of names the
