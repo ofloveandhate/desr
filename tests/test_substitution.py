@@ -155,6 +155,45 @@ class TestTheIndependentVariable(TestCase):
                 with self.assertRaises(ValueError):
                     system.subs(to_sub)
 
+    def test_a_name_the_system_has_is_refused(self):
+        # #92: `rename_indep_var('k')` made a system with two symbols called k.
+        system = ODESystem.from_equations(['dx/dt = -k*t*x'])
+        with self.assertRaises(ValueError):
+            system.subs({'t': 'k'})
+
+    def test_a_definition_follows_the_rename(self):
+        # #92: `rename_indep_var` left the old name in a definition, and the system then
+        # could not be scaled.
+        system = ODESystem.from_equations(['dx/dt = -k*w'])
+        system.add_definition('w := x*t')
+        renamed = system.subs({'t': 'u'})
+        x, u = symbols('x u')
+        self.assertEqual({symbols('w'): x * u}, renamed.definitions)
+        self.assertEqual(renamed.maximal_scaling_matrix().shape[1], len(renamed.symbols))
+
+    def test_a_rename_keeps_a_parameter_nothing_mentions(self):
+        # A substitution drops only what it takes out.  `m` is mentioned nowhere, and
+        # renaming t, or k, says nothing about it.
+        system = ODESystem(equations=['dx/dt = -k*x', 'dm/dt = 0'], parameters=['m'])
+        m = symbols('m')
+        for to_sub in ({'t': 's'}, {'k': 'K'}):
+            with self.subTest(to_sub=to_sub):
+                renamed = system.subs(to_sub)
+                self.assertIn(m, renamed.parameters)
+                self.assertEqual(len(system.symbols), len(renamed.symbols))
+
+    def test_what_the_substitution_takes_out_still_goes(self):
+        # The oracle can fail: a replaced symbol goes, and so does one that only the
+        # replaced expression mentioned.
+        system = ODESystem.from_equations(['dx/dt = -a*b*x + c'])
+        a, b = symbols('a b')
+        rewritten = system.subs({'a': '0'})
+        self.assertNotIn(a, rewritten.symbols)
+        self.assertNotIn(b, rewritten.symbols)
+
+    def test_the_system_has_no_second_way_to_rename_it(self):
+        self.assertFalse(hasattr(ODESystem, 'rename_indep_var'))
+
 
 class TestConstantsStayConstant(TestCase):
 
@@ -221,14 +260,14 @@ class TestNumbers(TestCase):
 
 class TestEverythingTheSystemHolds(TestCase):
 
-    def test_same_unit_requirements_survive(self):
+    def test_same_dimension_requirements_survive(self):
         # Multiplying b by a pure number does not change its scaling weight, so the
         # symmetries cannot change; a rename takes the requirement along.
         system = ODESystem.from_equations(['dx/dt = -a*x + b', 'dy/dt = c*y'])
-        system.require_same_unit({'a': 'c'})
+        system.require_same_dimension('a', 'c')
         a, c, A = symbols('a c A')
         self.assertEqual(symmetries(system.subs({'b': '2*b'})), symmetries(system))
-        self.assertEqual(system.subs({'a': 'A'})._requires_same_unit, {A: c})
+        self.assertEqual(((A, c),), system.subs({'a': 'A'}).dimension_requirements)
 
     def test_merging_two_parameters_with_different_values_is_refused(self):
         system = ODESystem.from_equations(['dx/dt = -a*x + b'])

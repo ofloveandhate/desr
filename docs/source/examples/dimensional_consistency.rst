@@ -89,12 +89,12 @@ measured in the same unit, the second symmetry rescales :math:`b` and leaves
 Two ways to keep the information
 ----------------------------------
 
-**Option 1: Require symbols have the same unit.**
-:meth:`~desr.ode_system.ODESystem.require_same_unit` records that :math:`c` and
+**Option 1: Require symbols have the same dimension.**
+:meth:`~desr.ode_system.ODESystem.require_same_dimension` records that :math:`c` and
 :math:`b` scale together, as the sum did:
 
     >>> constrained = ODESystem.from_tex(r'\frac{dx}{dt} &= (c) x + b')
-    >>> constrained.require_same_unit({'c': 'b'})
+    >>> constrained.require_same_dimension('c', 'b')
     >>> translator = ODETranslator(constrained)
     >>> translator.num_scaling_symmetries
     1

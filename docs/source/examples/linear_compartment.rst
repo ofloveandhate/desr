@@ -163,7 +163,7 @@ enough:
     ... \frac{dz_1}{dt} &= -a_1 z_1 + a_12 z_2\\
     ... \frac{dz_2}{dt} &= -b_22 z_2 + u_2
     ... ''')
-    >>> sys_with_same_unit.require_same_unit({'b_22': 'a_12'})
+    >>> sys_with_same_unit.require_same_dimension('b_22', 'a_12')
     >>> sys_with_same_unit.reorder_symbols(['u_2', 'b_22', 'a_1', 'a_12', 't', 'z_1', 'z_2'])
     >>> translator = ODETranslator(sys_with_same_unit)
     >>> translator.num_scaling_symmetries

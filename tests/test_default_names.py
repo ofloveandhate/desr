@@ -68,7 +68,7 @@ class TestEveryNameSaysWhatItsColumnIs(TestCase):
                 parameters = set(system.parameters)
                 originals = set(system.symbols)
                 for column, (name, monomial) in enumerate(zip(
-                        translator.names_per_column(), translator.forward_monomials())):
+                        translator.column_names(), translator.forward_monomials())):
                     match = GENERATED.match(str(name))
                     if match:
                         self.assertEqual(
@@ -86,7 +86,7 @@ class TestEveryNameSaysWhatItsColumnIs(TestCase):
         # Otherwise a kind the sweep never meets would never be checked.
         seen = set()
         for shape, seed in CASES:
-            for name in case(shape, seed)[1].names_per_column():
+            for name in case(shape, seed)[1].column_names():
                 match = GENERATED.match(str(name))
                 if match:
                     seen.add(match.group(1))
@@ -114,7 +114,7 @@ class TestEachKindIsNumberedFromOneWithoutGaps(TestCase):
     def test_the_column_reports(self):
         for shape, seed in CASES:
             with self.subTest(shape=shape, seed=seed):
-                self.assert_gapless(case(shape, seed)[1].names_per_column())
+                self.assert_gapless(case(shape, seed)[1].column_names())
 
     def test_a_kept_name_uses_up_no_number(self):
         # `a` is its own invariant, so the generated invariant after it is the first.
@@ -139,7 +139,7 @@ class TestAnOptionRenamesNothing(TestCase):
         for shape, seed in CASES:
             system, translator = case(shape, seed)
             by_monomial = dict(zip(translator.forward_monomials(),
-                                   translator.names_per_column()))
+                                   translator.column_names()))
             for options, reduced in reductions(translator):
                 with self.subTest(shape=shape, seed=seed, **options):
                     clock = reduced.independent_variable
@@ -223,8 +223,8 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
     def assert_agree(self, translator):
         reduced = translator.translate()
         by_monomial = {monomial: (name, kind) for monomial, name, kind in zip(
-            translator.forward_monomials(), translator.names_per_column(),
-            translator.kinds_per_column())}
+            translator.forward_monomials(), translator.column_names(),
+            translator.column_kinds())}
         for name, monomial in reduced.named_symbols.items():
             if monomial not in by_monomial:
                 # The general scheme can keep its own `t` with no column of it, as in
@@ -241,18 +241,18 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
         # from either block.
         clock = reduced.independent_variable
         self.assertEqual(
-            [name for name, kind in zip(translator.names_per_column(),
-                                        translator.kinds_per_column())
+            [name for name, kind in zip(translator.column_names(),
+                                        translator.column_kinds())
              if kind == 'independent'],
-            [name for name, monomial in zip(translator.names_per_column(),
+            [name for name, monomial in zip(translator.column_names(),
                                             translator.forward_monomials())
              if name == clock and monomial == reduced.named_symbols[clock]])
 
     def test_an_auxiliary_that_is_the_clock(self):
         translator = ODETranslator(ODESystem.from_equations(['dz/dt = c*z**3']))
-        self.assertEqual((S('t'), S('xi_1'), S('nu_1')), translator.names_per_column())
+        self.assertEqual((S('t'), S('xi_1'), S('nu_1')), translator.column_names())
         self.assertEqual(('independent', 'auxiliary', 'dependent'),
-                         translator.kinds_per_column())
+                         translator.column_kinds())
         self.assert_agree(translator)
 
     def test_the_reproducer_with_a_clock_invariant(self):
@@ -261,9 +261,9 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
         translator = ODETranslator(system)
         self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
         self.assertEqual((S('mu_1'), S('mu_2'), S('nu_1'), S('tau')),
-                         translator.names_per_column())
+                         translator.column_names())
         self.assertEqual(('auxiliary', 'auxiliary', 'dependent', 'independent'),
-                         translator.kinds_per_column())
+                         translator.column_kinds())
         self.assert_agree(translator)
 
     def test_the_reproducer_with_a_column_operation(self):
@@ -287,7 +287,7 @@ class TestTheDependentVariableSchemesClockColumn(TestCase):
         translator = ODETranslator(ODESystem.from_equations(self.EQUATIONS))
         self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
         rows = {row['symbol']: row['denotes'] for row in translator.unit_table()}
-        self.assertEqual(dict(zip(translator.names_per_column(),
+        self.assertEqual(dict(zip(translator.column_names(),
                                   translator.forward_monomials())), rows)
         self.assertEqual(sympy.sympify('z_1*z_2'), rows[S('nu_1')])
 
@@ -296,7 +296,7 @@ class TestTheDependentVariableSchemesClockColumn(TestCase):
                                    naming_scheme={'independent': 's'})
         reduced = translator.translate()
         self.assertEqual(S('s'), reduced.independent_variable)
-        self.assertIn(S('s'), translator.names_per_column())
+        self.assertIn(S('s'), translator.column_names())
         self.assertEqual(S('s'), translator.substitutions()[S('t')])
 
 
@@ -357,7 +357,50 @@ class TestAColumnOperationThatBuildsTheClockIntoAnotherColumn(TestCase):
     def test_the_dependent_variable_scheme_says_why_it_cannot(self):
         with self.assertRaises(ValueError) as caught:
             self.translator.translate_dep_var()
-        self.assertIn('more than one column', str(caught.exception))
+        self.assertIn('the columns involving it are t/z_1, t', str(caught.exception))
+
+
+class TestAColumnOperationThatBuildsIntoTheClocksColumn(TestCase):
+    '''
+    #89.  The scaling of this system leaves `t` alone and `b` is an invariant, so `b*t`
+    is a clock one may ask for, by adding `b`'s column into `t`'s.  `t` is then in one
+    column still, but that column is not `t` alone, and setting it aside would lose `b`
+    with it: the general scheme reduces this multiplier, with `b*t` as its clock.
+    Negating the clock's column is the same case, with the column `1/t`.
+    '''
+
+    EQUATIONS = ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z']
+
+    def translator_after(self, operation):
+        system = ODESystem.from_equations(self.EQUATIONS)
+        translator = ODETranslator(system)
+        self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
+        operation(translator)
+        return system, translator
+
+    def test_the_clock_b_t(self):
+        system, translator = self.translator_after(
+            lambda tr: tr.multiplier_add_columns(tr.column_of('t'), tr.column_of('b')))
+        self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
+        reduced = translator.translate()
+        self.assertEqual([], false_equations(system, reduced))
+        self.assertEqual(S('tau'), reduced.independent_variable)
+        self.assertEqual(sympy.sympify('b*t'), reduced.named_symbols[S('tau')])
+        self.assertIn(S('b'), reduced.parameters)
+        self.assertEqual(sympy.sympify('tau/b'), translator.substitutions()[S('t')])
+
+    def test_the_clock_negated(self):
+        system, translator = self.translator_after(
+            lambda tr: tr.multiplier_negate_column(tr.column_of('t')))
+        self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
+        self.assertEqual([], false_equations(system, translator.translate()))
+
+    def test_the_dependent_variable_scheme_says_why_it_cannot(self):
+        _, translator = self.translator_after(
+            lambda tr: tr.multiplier_add_columns(tr.column_of('t'), tr.column_of('b')))
+        with self.assertRaises(ValueError) as caught:
+            translator.translate_dep_var()
+        self.assertIn('the columns involving it are b*t', str(caught.exception))
 
 
 class TestOneNameForTwoColumnsIsRefused(TestCase):
@@ -430,7 +473,7 @@ class TestOneSpellingForTwoQuantitiesIsRefused(TestCase):
         # column reports and the unit table, and here the clock is called `mu_1`.
         system = ODESystem(equations=['dn/dmu_1 = a - b*n - c*n**2'], indep_var='mu_1')
         translator = ODETranslator(system)
-        self.assertIn(S('mu_1'), translator.names_per_column())
+        self.assertIn(S('mu_1'), translator.column_names())
         with self.assertRaises(ValueError) as caught:
             translator.translate()
         self.assertIn('mu_1', str(caught.exception))

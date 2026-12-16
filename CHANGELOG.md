@@ -39,12 +39,19 @@ replaces it.
   - A naming scheme that gives one pattern to two kinds, such as
     `{'auxiliaries': 'kappa'}`, is refused when it is set: both kinds would
     be numbered `kappa_1, kappa_2, ...`.
-  - The column reports -- `column_names`, `column_kinds`,
-    `names_per_column`, `kinds_per_column` -- and the symbol graph name the
-    column a reduction takes as its clock after the clock, and call it
+  - The column reports -- `column_names` and `column_kinds` -- and the symbol
+    graph name the column a reduction takes as its clock after the clock, and
+    call it
     `'independent'`, as `translate()` does, whether it is an invariant such
     as `k*t` or an auxiliary that is `t` itself.  They called the invariant a
     dependent `y_1`.  (#100)
+  - `column_names` and `column_kinds` have one entry for every column of the
+    multiplier under every scheme.  Under the dependent-variable scheme they
+    had none for the clock's column, so `column_of` given a name after the
+    clock found the column before it, and `multiplier_add_columns(
+    column_of('nu_1'), ...)` operated on the clock.  `names_per_column` and
+    `kinds_per_column`, which were the same reports with that entry put
+    back, are removed: use `column_names` and `column_kinds`.  (#93)
   - `unit_table` under the dependent-variable scheme paired its names with
     the wrong columns, one short of the multiplier; under that scheme the
     column reports also name the clock as the naming scheme's `independent`
@@ -55,10 +62,17 @@ replaces it.
   - The clock keeps its name exactly while it denotes the original clock,
     under every scheme; `rename_unchanged_symbols` no longer renames an
     unrescaled clock under the parameter scheme alone.
-  - A column operation that builds the independent variable into a second
-    column, under a scaling that leaves it alone, gives the multiplier to the
-    general scheme.  `translate()` failed with a bare `NonSquareMatrixError`,
-    and `translate_dep_var` now says why it cannot reduce it.
+  - The dependent-variable scheme applies only while one column of the
+    multiplier is the independent variable alone and no other column
+    involves it; a column operation that changes that gives the multiplier
+    to the general scheme.  Adding `t`'s column into `b`'s, which builds `t`
+    into a second column, made `translate()` fail with a bare
+    `NonSquareMatrixError`.  Adding `b`'s column into `t`'s, which asks for
+    the clock `b*t`, was dropped: the reduced system was the one for `t`
+    while `substitutions()` described `b*t`.  The general scheme now reduces
+    it with `tau = b*t`.  Negating `t`'s column was dropped the same way; the
+    general scheme keeps `t` as its clock and carries `1/t` as a dependent.
+    `translate_dep_var` says why it cannot reduce such a multiplier.  (#89)
   - A list of names for `dependents`, with a reduction that keeps the clock
     column beside a clock of the same name, is refused with a message that
     says what to change; it was refused as a kept name meeting a generated
@@ -103,6 +117,26 @@ replaces it.
     it and points to `naming_scheme`, by every scheme.  The parameter scheme
     failed with a bare `AssertionError`, and so did the general scheme when
     the name was an auxiliary's.  (#113)
+  - A naming scheme is refused when the translator is built if a name it
+    gives is not a name: an `independent` such as `'2*u'`, an entry of a
+    `dependents` list, a pattern whose first name would not be one, or a
+    `definitions` suffix.  A clock called `2*u` was made.  An `independent`
+    that is already a name of the reduced system is refused by the naming
+    scheme, as every name given twice is.
+
+### The translator
+
+  - `dep_var_herm_mult`, `dep_var_inv_herm_mult`, `reverse_translate`,
+    `reverse_translate_dep_var` and `reverse_translate_general` take no
+    index of the independent variable: a translator is the reduction of one
+    system and uses that system's.  The argument defaulted to 0, which is
+    rarely where the independent variable is, and the result then had the
+    wrong shape or failed with a bare `NonSquareMatrixError`.  (#96)
+  - `variable_map` is removed.  It read the multiplier's columns as the
+    parameter scheme lays them out, whatever scheme ran, and under another
+    scheme named variables differently from `translate()`, or after the
+    clock.  `substitutions()` gives every original symbol in the reduced
+    ones under every scheme, and `column_names()` names every column.  (#97)
 
 ### Building a system
 
@@ -149,6 +183,43 @@ replaces it.
     have, as a symbol or a defined name, and says which and what the system
     has.  A misspelt name, or one a reduction no longer makes, gave the
     system back unchanged.  (#120)
+  - `rename_indep_var` is removed: `subs({t: new})` renames the independent
+    variable.  `rename_indep_var` accepted a name the system already had, or
+    an expression, and left the old name in the definitions, so the system
+    could no longer be scaled; `subs` refuses the first two and renames
+    everywhere.  A reduction renames its clock the same way.  (#92)
+  - `subs` drops a symbol only when the substitution takes it out: one it
+    replaces, or one that only what it replaced mentioned.  It dropped every
+    parameter nothing mentioned, whatever was substituted, so renaming `t`
+    lost a declared parameter the equations did not use.
+
+### Dimensions
+
+  - `require_same_unit({x: expr})` is replaced by
+    `require_same_dimension(lhs, rhs)`, one requirement `[lhs] = [rhs]` a
+    call, shaped like `add_constraint(lhs, rhs)`.  It requires a dimension
+    and not a unit, as its own error message already said.  Requirements
+    accumulate across calls, where a second call replaced the first (#86);
+    a symbol may appear in as many as it needs, where a dict keyed by symbol
+    held one and a literal with the key twice kept the last without a word;
+    either side is any expression in the system's symbols and defined
+    names, or a number, which is dimensionless, where a plain Python number
+    raised `AttributeError` (#87).  `dimension_requirements` is a tuple of
+    `(lhs, rhs)` pairs.  A side that is 0, or simplifies to 0, or that a
+    substitution makes 0, is refused: 0 has no dimension.
+  - A same-dimension requirement on a defined parameter, such as
+    `[K] = 1` with `K := k*m`, is written out in full when the scaling is
+    computed.  `maximal_scaling_matrix()` refused it, having written out
+    one side only.  (#88)
+  - `ODESystem.is_dimensionless(monomial)`: whether every scaling of the
+    system leaves a monomial alone, which is `dimension_of(monomial) == 1`.
+    (#69)
+  - `dimension_of` refuses a name the system does not have and 0, and gives
+    an abbreviation the dimension of what it stands for.  It took an unknown
+    name, and an abbreviation, to be dimensionless.
+  - `dimensionless_expressions` writes a same-dimension requirement in the
+    system's symbols, as the exponent matrix reads it, and gives its `of` as
+    the `(lhs, rhs)` pair.
 
 ### Reading and writing TeX
 

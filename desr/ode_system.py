@@ -402,7 +402,8 @@ class ODESystem(object):
             derivatives (tuple of sympy.Expression): Ordered tuple of derivatives, :const:`None` for a parameter.
             indep_var (sympy.Symbol, optional): Independent variable we are differentiating with respect to.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
-            same_units (dict of sympy.Symbol : sympy.Expression): lists of things that must have the same units.
+            same_dimensions (iter of pairs, optional): ``(lhs, rhs)`` pairs, each a
+                requirement of :meth:`require_same_dimension`.
             parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
                 discarding the zero equations they were given.
             scheme (desr.ode_translation.ReductionScheme, optional): For a reduced system, which reduction produced
@@ -494,7 +495,7 @@ class ODESystem(object):
                     told=(', one made with the assumptions {}'.format(', '.join(assumptions))
                           if assumptions else '')))
 
-    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_units=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
+    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_dimensions=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
                forward_monomials=None, physical_dimensions=None, definitions=None):
         self._variables = tuple(variables)
         self._derivatives = tuple(derivatives)
@@ -508,7 +509,8 @@ class ODESystem(object):
         self._initial_conditions = {}
         self._parameter_values = {}
         self._constraints = []
-        self._requires_same_unit = {} # a dict of {Symbol : Expression}
+        # (lhs, rhs) pairs, each saying [lhs] = [rhs].
+        self._same_dimension_requirements = []
         self._is_reduced = is_reduced
 
         # What a reduced system cannot re-derive about itself, and so must carry.
@@ -538,8 +540,8 @@ class ODESystem(object):
         if initial_conditions is not None:
             self.update_initial_conditions(initial_conditions=initial_conditions)
 
-        if same_units is not None:
-            self.require_same_unit(requirements=same_units)
+        for lhs, rhs in same_dimensions or ():
+            self.require_same_dimension(lhs, rhs)
 
         if constraints is not None:
             if type(constraints) is not list:
@@ -602,7 +604,8 @@ class ODESystem(object):
             ODESystem: A copy of the system.
         '''
         system = ODESystem._from_variables(self._variables, self._derivatives, indep_var=self._indep_var,
-                           is_reduced=self.is_reduced, same_units=self._requires_same_unit,
+                           is_reduced=self.is_reduced,
+                           same_dimensions=self._same_dimension_requirements,
                            scheme=self._scheme,
                            num_scaling_symmetries=self._num_scaling_symmetries,
                            auxiliary_names=self._auxiliary_names,
@@ -628,56 +631,6 @@ class ODESystem(object):
     def is_reduced(self):
         return self._is_reduced
 
-
-    def rename_indep_var(self, new_indep):
-        """
-        >>> _input = {'x': 'c_0*x*y', 'y': 'c_1*(1-x)*(1-y)*t'}
-        >>> _input = {sympy.Symbol(k): sympy.sympify(v) for k, v in _input.items()}
-        >>> system = ODESystem.from_dict(_input)
-        >>> system.update_initial_conditions({'x': 'x_0'})
-        >>> system.initial_conditions
-        {x: x_0}
-
-        >>> system.rename_indep_var('tau')
-        >>> system
-        dtau/dtau = 1
-        dx/dtau = c_0*x*y
-        dy/dtau = c_1*tau*(1 - x)*(1 - y)
-        x(0) = x_0
-        parameters: c_0, c_1, x_0
-
-        >>> system.symbols
-        (c_0, c_1, x_0, tau, x, y)
-        """
-        if not isinstance(new_indep, sympy.Symbol):
-            new_indep = sympify_expression(new_indep)
-
-            expressions_to_variables
-
-        to_sub = {self._indep_var:new_indep}
-
-        self._derivatives = tuple(d.subs(to_sub) if d else d for d in self._derivatives)
-        self._constraints = [c.subs(to_sub) for c in self.constraints]
-        self._initial_conditions = {k:v.subs(to_sub) for k,v in self._initial_conditions.items()}
-
-        ind = self.independent_variable_index
-        self._variables = self._variables[:ind] + (new_indep,) + self._variables[ind+1:]
-
-        # The record is keyed by this system's own symbols, so renaming one of them
-        # renames a key.  Left alone, `named_symbols` would go on describing a symbol the
-        # system no longer has, and say nothing about the one it does.
-        # Rebuilt rather than popped and re-inserted, which would move the independent
-        # variable to the end of the mapping and silently reorder a record whose order is
-        # the multiplier's column order.
-        old_indep = self._indep_var
-        if self._named_symbols is not None:
-            self._named_symbols = {(new_indep if name == old_indep else name): monomial
-                                   for name, monomial in self._named_symbols.items()}
-        if self._symbol_kinds is not None:
-            self._symbol_kinds = {(new_indep if name == old_indep else name): kind
-                                  for name, kind in self._symbol_kinds.items()}
-
-        self._indep_var = new_indep
 
     @property
     def independent_variable(self):
@@ -1250,9 +1203,12 @@ class ODESystem(object):
     @property
     def dimension_requirements(self):
         '''
-        Returns: the list of lists of sympy.Expression that must have the same units.  Only the user knows these, these are NOT computed
+        The same-dimension requirements, as :meth:`require_same_dimension` was given them.
+
+        Returns:
+            tuple: ``(lhs, rhs)`` pairs, each saying :math:`[lhs] = [rhs]`.
         '''
-        return self._requires_same_unit
+        return tuple(self._same_dimension_requirements)
 
 
     def simplify_derivatives(self):
@@ -1696,44 +1652,53 @@ class ODESystem(object):
                     ', '.join('{} = {}'.format(symbol, values[symbol])
                               for symbol in involved)))
 
-    def require_same_unit(self,requirements):
-        """
-        Add requirements to the system that some symbols have the same units as some corresponding expressions
+    def require_same_dimension(self, lhs, rhs):
+        '''
+        Require two expressions to have the same dimension, :math:`[lhs] = [rhs]`.
+
+        This is something only the modeller knows -- the equations do not say that a
+        threshold is measured in the units of the concentration it is compared with -- and
+        it narrows the scaling symmetries to those under which both sides scale alike.  It
+        is a relation, as a constraint is, so requirements accumulate across calls and a
+        symbol may appear in as many of them as it needs.
+
+        Either side is an expression in the system's symbols and defined names, or a
+        number: a number is dimensionless, so ``require_same_dimension('x', 1)`` makes `x`
+        dimensionless.  A defined name stands for its definition.
 
         Args:
-            requirements (dict of sympy.Symbol:sympy.Expression):
+            lhs (str or sympy.Expr or number): One side.
+            rhs (str or sympy.Expr or number): The other.
 
-        Keys: var (sympy.Symbol): a symbol to require to have the same unit as the expression expr
-        Values: expr (sympy.Expression): an expression that must have the same net unit as the symbol var
+        Raises:
+            ValueError: If a side names something the system does not have, or is 0,
+                which has no dimension.
 
-        This has the effect of adding columns to the Power Matrix / Exponent Matrix.
-        """
-
-
-        result = {}
-
-        for var, expr in requirements.items():
-
-            # convert to symbols and expressions
-            if not isinstance(var, sympy.Symbol):
-                var = sympy.Symbol(var)
-
-            if isinstance(expr, str):
-                expr = sympify_expression(expr)
-
-            expr_vars = expressions_to_variables([expr])
-
-            if var not in self._variables:
-                raise ValueError(f'The symbol {var} for a same-dimension requirement is not already a symbol of this system.')
-
-            for e in expr_vars:
-                if e not in self._variables:
-                    raise ValueError(f'The symbol {e} used in expression {expr} for a same-dimension requirement is not already a symbol of this system.')
-
-            result[var] = expr
-
-        self._requires_same_unit = result
-
+        >>> system = ODESystem.from_equations(['dx/dt = -k*x', 'dy/dt = -k*y'])
+        >>> system.maximal_scaling_matrix().shape[0]
+        3
+        >>> system.require_same_dimension('x', 'y')
+        >>> system.require_same_dimension('x', 1)
+        >>> system.maximal_scaling_matrix().shape[0]
+        1
+        >>> system.dimension_requirements
+        ((x, y), (x, 1))
+        '''
+        sides = (sympify_expression(lhs), sympify_expression(rhs))
+        known = set(self._variables) | set(self._definitions)
+        for side in sides:
+            if sympy.simplify(side) == 0:
+                raise ValueError(
+                    'The same-dimension requirement [{}] = [{}] has 0 as a side, and 0 '
+                    'has no dimension.'.format(*sides))
+            unknown = sorted(expressions_to_variables([side]) - known, key=str)
+            if unknown:
+                raise ValueError(
+                    'The same-dimension requirement [{}] = [{}] names {}, which {} not a '
+                    'symbol of this system.'.format(
+                        sides[0], sides[1], ', '.join(map(str, unknown)),
+                        'is' if len(unknown) == 1 else 'are'))
+        self._same_dimension_requirements.append(sides)
 
     def add_constraint(self, lhs, rhs=None):
         '''
@@ -2023,10 +1988,9 @@ class ODESystem(object):
             statements.append('it has the value {}'.format(self._parameter_values[name]))
         if any(name in constraint.free_symbols for constraint in self._constraints):
             statements.append('a constraint relates it')
-        if name in self._requires_same_unit or any(
-                name in expression.free_symbols
-                for expression in self._requires_same_unit.values()):
-            statements.append('a same-unit requirement names it')
+        if any(name in side.free_symbols
+               for requirement in self._same_dimension_requirements for side in requirement):
+            statements.append('a same-dimension requirement names it')
         if name in self._physical_dimensions:
             statements.append('it is declared to have a dimension')
         if any(name in value.free_symbols for value in self._initial_conditions.values()):
@@ -2123,7 +2087,7 @@ class ODESystem(object):
         Named and shaped after :meth:`sympy.core.basic.Basic.subs`, which it extends from one
         expression to a whole system.  A substitution is complete: it is made in the
         equations as written, the definitions, the initial conditions, the constraints, the
-        same-unit requirements and the parameter values, and it carries the system's
+        same-dimension requirements and the parameter values, and it carries the system's
         records along.  It only substitutes: the equations are written as they were, and
         :meth:`expanded` and :meth:`factored` rewrite them.  Like sympy's, it does not
         mutate; it returns a new system.
@@ -2300,16 +2264,16 @@ class ODESystem(object):
             if not _holds_identically(result):
                 constraints.append(result)
 
-        # A same-unit requirement is keyed by a symbol, so its key can be renamed but not
-        # rewritten.
-        same_units = {}
-        for symbol, expression in self._requires_same_unit.items():
-            if symbol in mapping and symbol not in renames:
+        # A same-dimension requirement is a relation between two expressions, and is
+        # substituted into as a constraint is.
+        same_dimensions = []
+        for requirement in self._same_dimension_requirements:
+            sides = tuple(substituted(side) for side in requirement)
+            if any(sympy.simplify(side) == 0 for side in sides):
                 raise ValueError(
-                    'unable to make substitution {} -> {}: {} is required to have the same '
-                    'unit as {}, and a requirement is about a symbol.'.format(
-                        symbol, mapping[symbol], symbol, expression))
-            same_units[renames.get(symbol, symbol)] = substituted(expression)
+                    'The substitution makes a side of the same-dimension requirement '
+                    '[{}] = [{}] zero, and 0 has no dimension.'.format(*requirement))
+            same_dimensions.append(sides)
 
         parameter_values = self._substituted_parameter_values(mapping, renames)
 
@@ -2318,7 +2282,8 @@ class ODESystem(object):
         # since 0 would declare a conserved dependent.
         mentioned = set(expressions_to_variables(
             [d for d in derivatives if d is not None] + constraints
-            + list(initial_conditions.values()) + list(same_units.values())
+            + list(initial_conditions.values())
+            + [side for requirement in same_dimensions for side in requirement]
             + list(definitions.values())))
         # A defined name is settled below: an abbreviation is not a symbol at all.
         introduced = sorted(mentioned - set(symbols) - set(definitions), key=str)
@@ -2334,22 +2299,36 @@ class ODESystem(object):
         # a requirement, a value, a declared dimension.  An auxiliary is kept even when it
         # appears nowhere: under the general scheme it is often a monomial in the original
         # parameters, with no equation of its own, and it is part of the record of how this
-        # system was reduced.
+        # system was reduced.  And a symbol nothing mentioned before is kept unless it is
+        # replaced: the substitution did not take it out, so it is not the substitution's
+        # to drop.  A reduced parameter that only `substitutions()` refers to is one.
         replaced = {symbol for symbol in mapping
                     if isinstance(symbol, sympy.Symbol) and symbol not in renames}
+        referenced_before = (
+            set(expressions_to_variables(
+                [d for d in self._derivatives if d is not None] + list(self._constraints)
+                + list(self._initial_conditions.values())
+                + [side for requirement in self._same_dimension_requirements
+                   for side in requirement]
+                + list(self._definitions.values())))
+            | set(self._initial_conditions) | set(self._parameter_values)
+            | set(self._physical_dimensions) | set(self._auxiliary_names)
+            | set(self._definitions))
         physical_dimensions = {renames.get(symbol, symbol): dimension
                                for symbol, dimension in self._physical_dimensions.items()
                                if symbol not in replaced}
         auxiliaries = [renames.get(aux, aux) for aux in self._auxiliary_names
                        if aux not in replaced]
-        referenced = (mentioned | set(initial_conditions) | set(same_units)
+        referenced = (mentioned | set(initial_conditions)
                       | set(parameter_values) | set(physical_dimensions) | set(auxiliaries)
                       | set(definitions))
         # A symbol the substitution rewrote away loses its slot when its name has gone to
         # another symbol: in {a: b, b: c + d}, `b` now names what `a` was.
         names_given_away = replaced & set(renames.values())
         is_kept = [original not in names_given_away
-                   and (derivative is not None or symbol in referenced)
+                   and (derivative is not None or symbol in referenced
+                        or (original is not None and original not in replaced
+                            and original not in referenced_before))
                    for symbol, derivative, original in zip(symbols, derivatives, originals)]
         new_symbols = [symbol for symbol, kept in zip(symbols, is_kept) if kept]
         new_derivatives = [derivative for derivative, kept in zip(derivatives, is_kept) if kept]
@@ -2384,7 +2363,7 @@ class ODESystem(object):
         # so the stored provenance travels with it.
         subs_system = ODESystem._from_variables(new_symbols, new_derivatives,
                                 initial_conditions=initial_conditions,
-                                same_units=same_units,
+                                same_dimensions=same_dimensions,
                                 parameter_values={symbol: value for symbol, value
                                                   in parameter_values.items()
                                                   if symbol in present},
@@ -3256,7 +3235,7 @@ class ODESystem(object):
         """
         The expressions a scaling symmetry must leave invariant, with the abbreviations
         written out: one for each equation, initial condition, constraint, defined
-        parameter and same-unit requirement.  Each term of each gives a column of
+        parameter and same-dimension requirement.  Each term of each gives a column of
         :meth:`exponent_matrix`.
 
         Returns:
@@ -3285,8 +3264,9 @@ class ODESystem(object):
         exprs.extend([name / expression for name, expression in self._definitions.items()
                       if name in self._variables])
 
-        # finally, the things that are required to have the same unit
-        exprs.extend([expr/var for var,expr in self._requires_same_unit.items()])
+        # finally, the things required to have the same dimension
+        exprs.extend([(lhs / rhs).subs(written_out, simultaneous=True)
+                      for lhs, rhs in self._same_dimension_requirements])
 
         return exprs
 
@@ -3384,7 +3364,7 @@ class ODESystem(object):
         one of these alone, so between them they are the whole of what the scaling
         matrix is computed from.  There are five sources and the equations are only
         the first: an initial condition, a constraint, a defined parameter's definition
-        and a same-unit requirement each add a quantity that has to be left alone too,
+        and a same-dimension requirement each add a quantity that has to be left alone too,
         and each adds columns.  Abbreviations are written out, as everywhere the scaling
         is computed.
 
@@ -3398,9 +3378,10 @@ class ODESystem(object):
 
             ``kind``
                 ``'equation'``, ``'initial condition'``, ``'constraint'``,
-                ``'definition'`` or ``'same unit'``.
+                ``'definition'`` or ``'same dimension'``.
             ``of``
-                the symbol it belongs to, or the constraint itself.
+                the symbol it belongs to, the constraint itself, or a same-dimension
+                requirement's ``(lhs, rhs)``.
             ``expression``
                 the quantity a scaling has to leave alone.
 
@@ -3453,8 +3434,9 @@ class ODESystem(object):
                      'expression': relation.lhs / relation.rhs}
                     for relation in self._defined_parameter_relations())
 
-        rows.extend({'kind': 'same unit', 'of': variable, 'expression': expr / variable}
-                    for variable, expr in self._requires_same_unit.items())
+        rows.extend({'kind': 'same dimension', 'of': (lhs, rhs),
+                     'expression': write_out(lhs / rhs)}
+                    for lhs, rhs in self._same_dimension_requirements)
 
         return tuple(rows)
 
@@ -3633,8 +3615,8 @@ class ODESystem(object):
             initial_conditions={variable: write_out(value)
                                 for variable, value in self._initial_conditions.items()},
             constraints=constraints,
-            same_units={symbol: write_out(expression)
-                        for symbol, expression in self._requires_same_unit.items()})
+            same_dimensions=[(write_out(lhs), write_out(rhs))
+                             for lhs, rhs in self._same_dimension_requirements])
         scaling_matrix = undefined_system.maximal_scaling_matrix()
 
         for name, expression in written_out.items():
@@ -3669,7 +3651,8 @@ class ODESystem(object):
             initial_conditions={variable: write_out(value)
                                 for variable, value in self._initial_conditions.items()},
             constraints=list(self._constraints) + self._defined_parameter_relations(),
-            same_units=self._requires_same_unit,
+            same_dimensions=[(write_out(lhs), write_out(rhs))
+                             for lhs, rhs in self._same_dimension_requirements],
             parameter_values=self._parameter_values,
             is_reduced=self.is_reduced,
             physical_dimensions=self._physical_dimensions,
@@ -3859,7 +3842,19 @@ class ODESystem(object):
         >>> system.dimension_of(1 / (e_0 * k_1))
         [t]
         '''
-        powers = monomial_to_powers(sympify_expression(monomial), list(self.symbols))
+        given = sympify_expression(monomial)
+        if sympy.simplify(given) == 0:
+            raise ValueError('0 has no dimension.')
+        # An abbreviation has the dimension of what it stands for, which is that of any one
+        # of its terms: a definition whose terms scale differently is refused.
+        representatives = {name: sympy.Add.make_args(sympy.expand(expression))[0]
+                           for name, expression in self._abbreviations_written_out().items()}
+        expression = given.subs(representatives, simultaneous=True)
+        unknown = sorted(expression.free_symbols - set(self.symbols), key=str)
+        if unknown:
+            raise ValueError('{} names {}, which {} not a symbol of this system.'.format(
+                given, ', '.join(map(str, unknown)), 'is' if len(unknown) == 1 else 'are'))
+        powers = monomial_to_powers(expression, list(self.symbols))
         if powers is None:
             raise ValueError(
                 '{} is not a monomial in this system\'s symbols.'.format(monomial))
@@ -3870,6 +3865,34 @@ class ODESystem(object):
             if power:
                 answer *= dimensions[symbol] ** power
         return sympy.simplify(answer)
+
+    def is_dimensionless(self, monomial, scaling_matrix=None):
+        '''
+        Whether a monomial in this system's symbols is dimensionless: whether its
+        :meth:`dimension_of` is 1, so that every scaling of the system leaves it alone.
+
+        Args:
+            monomial (sympy.Expr or str): A product of the system's symbols and their
+                inverses.
+            scaling_matrix (sympy.Matrix, optional): As for :meth:`dimensions_of`.
+
+        Returns:
+            bool
+
+        Raises:
+            ValueError: if `monomial` is not a monomial in this system's symbols.
+
+        >>> system = ODESystem.from_equations(
+        ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...      'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        >>> system.is_dimensionless('k_1*e_0*t')
+        True
+        >>> system.is_dimensionless('c/s')
+        True
+        >>> system.is_dimensionless('k_2')
+        False
+        '''
+        return self.dimension_of(monomial, scaling_matrix) == 1
 
     def dimension_matrix(self, scaling_matrix=None):
         '''

@@ -64,7 +64,9 @@ class TestODETranslatorTraps(TestCase):
         # matrix below is unchanged by the move because its pattern repeats with period 3.
         extended.reorder_symbols(['t_0', 'z10', 'z20', 't', 'z_1', 'z_2'])
         # Each constant is a starting value, measured in the unit of its variable.
-        extended.require_same_unit({'t_0': 't', 'z10': 'z_1', 'z20': 'z_2'})
+        extended.require_same_dimension('t_0', 't')
+        extended.require_same_dimension('z10', 'z_1')
+        extended.require_same_dimension('z20', 'z_2')
         translator = ODETranslator(extended)
         # The one symmetry: t, z_1, z_2 scale as 3, -1, 5, and each constant as its variable.
         self.assertEqual(1, translator.r)
@@ -122,8 +124,8 @@ class TestODETranslatorTraps(TestCase):
                                                                       [1, 0, 1],
                                                                       [0, 0, 1]]))
         t, x0, y0 = sympy.symbols('t x_0 y_0')
-        self.assertEqual(translator.reverse_translate((x0, y0), 0), (x0, y0 / x0))
-        self.assertEqual(translator.reverse_translate((x0, t, y0), 0), (t, x0, y0 / x0))
+        self.assertEqual(translator.reverse_translate((x0, y0)), (x0, y0 / x0))
+        self.assertEqual(translator.reverse_translate((x0, t, y0)), (t, x0, y0 / x0))
         # The general branch checks its inputs are genuine solutions, so use the exact one.
         hl_6_6 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
@@ -214,7 +216,7 @@ class TestATranslatorIsBuiltFromItsSystem(TestCase):
         # so the short form chooses the auxiliaries and invariants it would on its own.
         alone = ODETranslator._from_matrix(sympy.Matrix([[1, -1]]))
         self.assertEqual(alone.herm_mult,
-                         short.dep_var_herm_mult(system.independent_variable_index))
+                         short.dep_var_herm_mult())
         # A plain list is a matrix too, and a multiplier for the wrong width is refused.
         self.assertEqual(short.scaling_matrix,
                          ODETranslator(system, scaling_matrix=[[1, -1]]).scaling_matrix)
@@ -2147,8 +2149,9 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
     '''
     The dependent-variable scheme applies when the scaling leaves the independent
     variable alone.  The clock is then invariant as it stands, so the reduction keeps
-    it rather than coining a symbol for it -- and ``column_names``, which names what
-    the reduced system gains, is one short of the columns it would be read against.
+    it rather than coining a symbol for it, and reduces with a multiplier that has had
+    the clock's column taken out.  The column is still one of the translator's, and
+    every report indexed by column has an entry for it.
 
     Hubert & Labahn 6.4 is that case, and 6.6 is the same shape of system where the
     scaling does move the clock.
@@ -2177,25 +2180,39 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
                 system = ODESystem.from_equations(equations)
                 translator = ODETranslator(system)
                 self.assertEqual(translator.herm_mult.shape[1],
-                                 len(translator.names_per_column()))
+                                 len(translator.column_names()))
                 self.assertEqual(translator.herm_mult.shape[1],
-                                 len(translator.kinds_per_column()))
+                                 len(translator.column_kinds()))
 
     def test_the_column_put_back_is_the_one_that_is_the_clock(self):
         system = ODESystem.from_equations(self.DEP_VAR)
         translator = ODETranslator(system)
-        names = translator.names_per_column()
+        names = translator.column_names()
         monomials = translator.forward_monomials()
 
         self.assertEqual((sympy.Symbol('xi_1'), sympy.Symbol('t'),
                           sympy.Symbol('nu_1')), names)
         self.assertEqual(system.independent_variable, monomials[1])
-        self.assertEqual('independent', translator.kinds_per_column()[1])
+        self.assertEqual('independent', translator.column_kinds()[1])
+
+    def test_a_column_is_found_by_its_name_as_by_its_monomial(self):
+        # #93: the lookup by name read a list with no entry for the clock, so every
+        # name after the clock found the column before its own.
+        systems = (('HL 6.4', self.DEP_VAR), ('HL 6.6', self.GENERAL),
+                   ('the issue', ['dx/dt = b*x - x*y/a', 'dy/dt = a - y',
+                                  'dz/dt = g*y - z']))
+        for label, equations in systems:
+            translator = ODETranslator(ODESystem.from_equations(equations))
+            names = translator.column_names()
+            for column, monomial in enumerate(translator.forward_monomials()):
+                with self.subTest(system=label, monomial=monomial):
+                    self.assertEqual(column, translator.column_of(monomial))
+                    self.assertEqual(column, translator.column_of(names[column]))
 
     def test_the_round_trip_closes_under_the_dependent_variable_scheme(self):
         system = ODESystem.from_equations(self.DEP_VAR)
         translator = ODETranslator(system)
-        forward = dict(zip(translator.names_per_column(),
+        forward = dict(zip(translator.column_names(),
                            translator.forward_monomials()))
         recovered = [sympy.simplify(monomial.subs(forward, simultaneous=True))
                      for monomial in translator.reverse_monomials()]
@@ -2333,7 +2350,7 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
     '''
     `substitutions()` says what to write in place of each original symbol to get it
     back out of the reduced system, so every symbol in every image has to be one that
-    system carries.  The column names are :meth:`names_per_column`, which names every
+    system carries.  The column names are :meth:`column_names`, which names every
     column of the multiplier whatever the reduction does with it, and a reduction
     spends two kinds of column: a normalised auxiliary, which becomes the 1 it was set
     to, and an invariant identified with the clock, which becomes the clock.
@@ -2388,8 +2405,8 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         # reports and the reduced system agree about it (#100).
         clock_column = translator.column_of('k_2_3*t')
         self.assertEqual(reduced.independent_variable,
-                         translator.names_per_column()[clock_column])
-        self.assertEqual('independent', translator.kinds_per_column()[clock_column])
+                         translator.column_names()[clock_column])
+        self.assertEqual('independent', translator.column_kinds()[clock_column])
 
     def test_without_an_identification_the_clock_is_an_ordinary_monomial(self):
         # The other side of it, and not the same as "the clock maps to itself".  HL 6.6
@@ -2408,13 +2425,57 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         self.assertEqual(set(), image.free_symbols - set(reduced.symbols))
 
 
+class TestAReducedParameterNothingMentions(TestCase):
+    '''
+    A reduced parameter can appear in no reduced equation -- one only a constraint, a
+    definition or a requirement involved -- and is still a symbol of the reduced system,
+    since `substitutions()` writes an original symbol with it.  Renaming the clock once
+    dropped it, because the renaming kept only the symbols something mentioned.
+    '''
+
+    def cases(self):
+        defined = ODESystem.from_equations(['dx/dt = -K*x + b'])
+        defined.add_definition('K := k*m')
+        yield 'a defined parameter', defined, {}, ReductionScheme.GENERAL
+
+        related = ODESystem(equations=['dx/dt = -k*x', 'dm/dt = 0'], parameters=['m'])
+        related.add_constraint('m', 'k')
+        yield 'a constraint', related, {}, None
+
+        required = ODESystem(equations=['dx/dt = -k*x', 'dm/dt = 0'], parameters=['m'])
+        required.require_same_dimension('m', 1)
+        yield 'a requirement', required, {}, None
+
+        kept_clock = ODESystem(equations=['dz_1/dt = z_1*(1+z_1*z_2)',
+                                          'dz_2/dt = z_2*(1/t - z_1*z_2)', 'dm/dt = 0'],
+                               parameters=['m'])
+        kept_clock.require_same_dimension('m', 1)
+        yield ('a renamed kept clock', kept_clock, {'naming_scheme': {'independent': 's'}},
+               None)
+
+    def test_every_symbol_the_reduction_promises_is_there(self):
+        for label, system, options, scheme in self.cases():
+            with self.subTest(system=label):
+                translator = ODETranslator(system, **options)
+                if scheme == ReductionScheme.GENERAL:
+                    reduced = translator.translate_general()
+                else:
+                    reduced = translator.translate()
+                    scheme = translator.scheme()
+                self.assertEqual(translator.expected_symbol_count(scheme),
+                                 len(reduced.symbols))
+                for symbol, image in translator.substitutions().items():
+                    self.assertEqual(set(), image.free_symbols - set(reduced.symbols),
+                                     '{} maps to {}'.format(symbol, image))
+
+
 class TestWhichVocabularyEachReportSpeaks(TestCase):
     '''
     There are two sets of names here and they are not the same set.
 
     The **columns** of the multiplier are all named, whatever a reduction does with
     them, because that is what lets a column operation refer to one -- so
-    `names_per_column` holds a name for a normalised auxiliary and for an invariant
+    `column_names` holds a name for a normalised auxiliary and for an invariant
     identified with the clock alike.  The **reduced system** carries neither: a
     normalised auxiliary became the 1 it was set to, and an identified invariant became
     the clock.
@@ -2474,7 +2535,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
         system = ChemicalReactionNetwork.from_diagram(
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
         translator = ODETranslator(system)
-        columns = set(translator.names_per_column())
+        columns = set(translator.column_names())
         carried = set(translator.translate().symbols)
 
         self.assertTrue(columns - carried,
@@ -2494,7 +2555,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
         translator = ODETranslator(system)
         listed = translator.reverse_symbols_that_must_not_be_zero()
 
-        self.assertEqual(set(), set(listed) - set(translator.names_per_column()))
+        self.assertEqual(set(), set(listed) - set(translator.column_names()))
         self.assertTrue(set(listed) - set(translator.translate().symbols))
 
 

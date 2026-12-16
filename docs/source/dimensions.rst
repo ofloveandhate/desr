@@ -61,7 +61,18 @@ Any given monomial in the symbols of a system has a dimension too.  You can use 
     >>> system.dimension_of('k_1*e_0*t')
     1
 
-The result of ``1`` means dimensionless.
+The result of ``1`` means dimensionless, and
+:meth:`~desr.ode_system.ODESystem.is_dimensionless` asks that question directly:
+
+    >>> system.is_dimensionless('k_1*e_0*t')
+    True
+    >>> system.is_dimensionless('k_2')
+    False
+
+When you know two quantities are measured alike and the equations do not say so,
+:meth:`~desr.ode_system.ODESystem.require_same_dimension` records it, as
+:math:`[\mathrm{lhs}] = [\mathrm{rhs}]`, and the symmetries narrow to those that scale
+both sides together.  See :doc:`examples/dimensional_consistency`.
 
 The symmetries themselves can be printed as actions rather than as a matrix, which is
 usually what you want to see:
