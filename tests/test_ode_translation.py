@@ -122,8 +122,8 @@ class TestODETranslatorTraps(TestCase):
                                                                       [1, 0, 1],
                                                                       [0, 0, 1]]))
         t, x0, y0 = sympy.symbols('t x_0 y_0')
-        self.assertEqual(translator.reverse_translate((x0, y0), 0), (x0, y0 / x0))
-        self.assertEqual(translator.reverse_translate((x0, t, y0), 0), (t, x0, y0 / x0))
+        self.assertEqual(translator.reverse_translate((x0, y0)), (x0, y0 / x0))
+        self.assertEqual(translator.reverse_translate((x0, t, y0)), (t, x0, y0 / x0))
         # The general branch checks its inputs are genuine solutions, so use the exact one.
         hl_6_6 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
             'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
@@ -214,7 +214,7 @@ class TestATranslatorIsBuiltFromItsSystem(TestCase):
         # so the short form chooses the auxiliaries and invariants it would on its own.
         alone = ODETranslator._from_matrix(sympy.Matrix([[1, -1]]))
         self.assertEqual(alone.herm_mult,
-                         short.dep_var_herm_mult(system.independent_variable_index))
+                         short.dep_var_herm_mult())
         # A plain list is a matrix too, and a multiplier for the wrong width is refused.
         self.assertEqual(short.scaling_matrix,
                          ODETranslator(system, scaling_matrix=[[1, -1]]).scaling_matrix)

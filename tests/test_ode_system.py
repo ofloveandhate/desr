@@ -98,7 +98,7 @@ class TestODESystemScaling(TestCase):
         ## Test reverse translating
         t_var, c1_var, c2_var = sympy.var('t c_1 c_2')
         reduced_soln = (c2_var*sympy.exp(t_var+c1_var*(1-t_var)*sympy.exp(t_var)), c1_var * t_var * sympy.exp(t_var))
-        orig_soln = translator.reverse_translate_dep_var(reduced_soln, system.indep_var_index)
+        orig_soln = translator.reverse_translate_dep_var(reduced_soln)
         self.assertTupleEqual(orig_soln, (reduced_soln[0], reduced_soln[1] / reduced_soln[0]))
 
         ## Check our answer hasn't changed, using our own Hermite multiplier
@@ -210,7 +210,7 @@ class TestODESystemScaling(TestCase):
                      sympy.sympify('t'),  # tau
                      sympy.sympify('1/(1+c*exp(-t))'))  # nu_1
 
-        general_soln = translator.reverse_translate_general(reduced_solutions, system_indep_var_index=2)
+        general_soln = translator.reverse_translate_general(reduced_solutions)
         paper_soln = tuple(map(sympy.sympify, ['1/c_1', 'c_2', 'c_2/(c*exp(-t/c_1) + 1)']))
         self.assertTupleEqual(general_soln, paper_soln)
 
@@ -225,8 +225,7 @@ class TestODESystemScaling(TestCase):
         self.assertEqual(translator.translate_general(normalise_parameters=False,
                                                       rescale_clock=False),
                          translated)
-        general_soln = translator.reverse_translate_general(reduced_solutions,
-                                                            system_indep_var_index=2)
+        general_soln = translator.reverse_translate_general(reduced_solutions)
         self.assertTupleEqual(general_soln, paper_soln)
 
     def test_example_pred_prey_choosing_invariants(self):

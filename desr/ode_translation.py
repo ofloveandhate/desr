@@ -1046,7 +1046,7 @@ class ODETranslator(object):
         return self.inv_herm_mult[self.r:, :]
 
 
-    def _clock_column_of_its_own(self, indep_var_index):
+    def _clock_column_of_its_own(self):
         '''
         The column of the multiplier that is the independent variable alone, when there
         is one and no other column involves the variable; otherwise :const:`None`.
@@ -1059,12 +1059,10 @@ class ODETranslator(object):
         :math:`t`) or by building something into the variable's own (:math:`b t`, or
         :math:`1/t`, in place of :math:`t`).
 
-        Args:
-            indep_var_index (int): The independent variable's row.
-
         Returns:
             int or None: The column's index.
         '''
+        indep_var_index = self._own_system().independent_variable_index
         carrying = [column for column, entry in enumerate(self.herm_mult[indep_var_index, :])
                     if entry != 0]
         if len(carrying) != 1:
@@ -1074,11 +1072,8 @@ class ODETranslator(object):
         unit[indep_var_index] = 1
         return column if self.herm_mult[:, column] == unit else None
 
-    def dep_var_herm_mult(self, indep_var_index=0):
+    def dep_var_herm_mult(self):
         '''
-        Args:
-            indep_var_index (int): The index of the independent variable.
-
         Returns:
             sympy.Matrix: The Hermite multiplier :math:`V`, ignoring the independent variable.
 
@@ -1091,7 +1086,7 @@ class ODETranslator(object):
         general scheme.
 
         Hubert & Labahn's example 6.4, whose scaling leaves the independent variable
-        alone.  The symbols are :math:`(t, z_1, z_2)`, so its index is 0:
+        alone.  The symbols are :math:`(t, z_1, z_2)`, and :math:`t`'s row and column go:
 
         >>> system = ODESystem.from_equations(['dz_1/dt = z_1*(1+z_1*z_2)',
         ...                                    'dz_2/dt = z_2*(1/t - z_1*z_2)'])
@@ -1101,12 +1096,13 @@ class ODETranslator(object):
         [ 0, 1, 0],
         [-1, 0, 1],
         [ 0, 0, 1]])
-        >>> translator.dep_var_herm_mult(0)
+        >>> translator.dep_var_herm_mult()
         Matrix([
         [-1, 1],
         [ 0, 1]])
         '''
-        if self._clock_column_of_its_own(indep_var_index) is None:
+        indep_var_index = self._own_system().independent_variable_index
+        if self._clock_column_of_its_own() is None:
             raise ValueError(
                 'The dependent-variable scheme sets the independent variable aside, which '
                 'needs one column of the Hermite multiplier to be that variable alone and '
@@ -1123,16 +1119,13 @@ class ODETranslator(object):
         # new_herm_mult = new_herm_mult[:, ~col_to_delete.astype(bool)]
         return new_herm_mult
 
-    def dep_var_inv_herm_mult(self, indep_var_index=0):
+    def dep_var_inv_herm_mult(self):
         '''
-        Args:
-            indep_var_index (int): The index of the independent variable.
-
         Returns:
             sympy.Matrix:
                 The inverse Hermite multiplier :math:`W`, ignoring the independent variable.
 
-        Hubert & Labahn's example 6.4 again, with the independent variable at index 0:
+        Hubert & Labahn's example 6.4 again:
 
         >>> system = ODESystem.from_equations(['dz_1/dt = z_1*(1+z_1*z_2)',
         ...                                    'dz_2/dt = z_2*(1/t - z_1*z_2)'])
@@ -1142,14 +1135,15 @@ class ODETranslator(object):
         [0, -1, 1],
         [1,  0, 0],
         [0,  0, 1]])
-        >>> translator.dep_var_inv_herm_mult(0)
+        >>> translator.dep_var_inv_herm_mult()
         Matrix([
         [-1, 1],
         [ 0, 1]])
         '''
+        indep_var_index = self._own_system().independent_variable_index
         if indep_var_index not in self._dep_var_inv_herm_mult_cache:
             self._dep_var_inv_herm_mult_cache[indep_var_index] = \
-                _int_inv(self.dep_var_herm_mult(indep_var_index=indep_var_index))
+                _int_inv(self.dep_var_herm_mult())
         return self._dep_var_inv_herm_mult_cache[indep_var_index].copy()
 
     def _dep_var_translator(self, system):
@@ -1164,7 +1158,7 @@ class ODETranslator(object):
         index = system.independent_variable_index
         scaling_matrix = self.scaling_matrix.copy()
         scaling_matrix.col_del(index)
-        hermite_multiplier = self.dep_var_herm_mult(indep_var_index=index)
+        hermite_multiplier = self.dep_var_herm_mult()
 
         symbols_domain = self.symbols_domain
         if symbols_domain is not None:
@@ -1744,7 +1738,7 @@ class ODETranslator(object):
 
         :rtype: int
         '''
-        return self._clock_column_of_its_own(system.independent_variable_index)
+        return self._clock_column_of_its_own()
 
     def column_kinds(self, scheme=None):
         '''
@@ -2575,7 +2569,7 @@ class ODETranslator(object):
         # the general scheme can reduce with that multiplier.
         index = system.independent_variable_index
         if (self.scaling_matrix[:, index].is_zero_matrix
-                and self._clock_column_of_its_own(index) is not None):
+                and self._clock_column_of_its_own() is not None):
             return ReductionScheme.DEP_VAR
         return ReductionScheme.GENERAL
 
@@ -3490,7 +3484,7 @@ class ODETranslator(object):
         _, names = self._names_by_column(system, ReductionScheme.PARAMETER)
         return names[:system.num_parameters - self.r]
 
-    def reverse_translate(self, variables, indep_var_index=0):
+    def reverse_translate(self, variables):
         """
         Given the solutions of a reduced system, reverse translate them into solutions of the original system.
 
@@ -3507,7 +3501,6 @@ class ODETranslator(object):
             variables (iter of sympy.Expression): The solution auxiliaries :math:`x(t)` and solution invariants
                 :math:`y(t)` of the reduced system.
                 Ordered as auxiliaries followed by invariants.
-            indep_var_index (int): The location of the independent variable.
 
         :rtype: tuple
 
@@ -3521,7 +3514,7 @@ class ODETranslator(object):
         ...                                                             [1, 0, 1],
         ...                                                             [0, 0, 1]]))
         >>> x0, y0 = sympy.var('x_0 y_0')
-        >>> translator.reverse_translate((x0, y0), system.independent_variable_index)
+        >>> translator.reverse_translate((x0, y0))
         (x_0, y_0/x_0)
 
         The general scheme, on example 6.6, dispatched on the independent variable coming
@@ -3544,11 +3537,11 @@ class ODETranslator(object):
         True
         """
         if len(variables) == self.scaling_matrix.shape[1]:
-            return self.reverse_translate_dep_var(variables=variables, indep_var_index=indep_var_index)
+            return self.reverse_translate_dep_var(variables)
         elif len(variables) == self.scaling_matrix.shape[1] - 1:
-            return self.reverse_translate_dep_var(variables=variables, indep_var_index=indep_var_index)
+            return self.reverse_translate_dep_var(variables)
         elif len(variables) == self.scaling_matrix.shape[1] + 1:
-            return self.reverse_translate_general(variables=variables, system_indep_var_index=indep_var_index)
+            return self.reverse_translate_general(variables)
         else:
             raise ValueError('Incorrect number of values for reverse translation')
 
@@ -3602,7 +3595,7 @@ class ODETranslator(object):
         '''
         return scale_action(variables, self.inv_herm_mult)
 
-    def reverse_translate_dep_var(self, variables, indep_var_index):
+    def reverse_translate_dep_var(self, variables):
         '''
         Given the solutions of a (dep_var) reduced system, reverse translate them into solutions of the original system.
 
@@ -3610,7 +3603,6 @@ class ODETranslator(object):
             variables (iter of sympy.Expression): The solution auxiliaries :math:`x(t)` and solution invariants
                 :math:`y(t)` of the reduced system.
                 Ordered as auxiliaries followed by invariants.
-            indep_var_index (int): The location of the independent variable.
 
         :rtype: tuple
 
@@ -3645,7 +3637,7 @@ class ODETranslator(object):
         >>> t_var, c1_var, c2_var = sympy.var('t c_1 c_2')
         >>> reduced_soln = (c2_var*sympy.exp(t_var+c1_var*(1-t_var)*sympy.exp(t_var)),
         ...                 c1_var * t_var * sympy.exp(t_var))
-        >>> original_soln = translator.reverse_translate_dep_var(reduced_soln, system.independent_variable_index)
+        >>> original_soln = translator.reverse_translate_dep_var(reduced_soln)
         >>> original_soln == (reduced_soln[0], reduced_soln[1] / reduced_soln[0])
         True
         >>> original_soln
@@ -3655,7 +3647,7 @@ class ODETranslator(object):
         the first is :math:`t` itself -- rebuilds all three originals:
 
         >>> x0, y0 = sympy.var('x_0 y_0')
-        >>> translator.reverse_translate_dep_var((x0, t_var, y0), system.independent_variable_index)
+        >>> translator.reverse_translate_dep_var((x0, t_var, y0))
         (t, x_0, y_0/x_0)
         '''
         if len(variables) == self.scaling_matrix.shape[1]:
@@ -3663,12 +3655,12 @@ class ODETranslator(object):
             # full inverse multiplier rebuilds all n originals, independent variable included.
             return type(variables)(scale_action(variables, self.inv_herm_mult))
         elif len(variables) == self.scaling_matrix.shape[1] - 1:
-            return type(variables)(scale_action(variables, self.dep_var_inv_herm_mult(indep_var_index=indep_var_index)))
+            return type(variables)(scale_action(variables, self.dep_var_inv_herm_mult()))
         else:
             raise ValueError('Incorrect number of values for reverse translation')
 
 
-    def reverse_translate_general(self, variables, system_indep_var_index=0):
+    def reverse_translate_general(self, variables):
         '''
         Given an iterable of symbols, or exprs, reverse translate into the original symbols.
         Here we expect t as the first variable, since we need to divide by it and substitute
@@ -3681,7 +3673,6 @@ class ODETranslator(object):
                 the solution auxiliaries :math:`x(t)` and
                 the solution invariants :math:`y(t)` of the reduced system.
                 Ordered as: independent variable, auxiliaries, then invariants.
-            indep_var_index (int): The location of the independent variable.
 
         :rtype: tuple
 
@@ -3724,7 +3715,7 @@ class ODETranslator(object):
         ...                 sympy.sympify('c_3/(t**(1/3)*(ln(t-c_1)-ln(t)+c_2)**(2/3))'),  # x
         ...                 sympy.sympify('c_1/(t*(ln(t-c_1)-ln(t)+c_2))'),  # y1
         ...                 sympy.sympify('t/(c_1 - t)'))  # y2
-        >>> original_soln = translator.reverse_translate_general(reduced_soln, system.independent_variable_index)
+        >>> original_soln = translator.reverse_translate_general(reduced_soln)
         >>> original_soln_answer = [#reduced_soln[1] ** 3 / (reduced_soln[2] ** 2)  # x^3 / y1^2
         ...                         reduced_soln[2] / reduced_soln[1],  # y1 / x
         ...                         reduced_soln[1] ** 5 * reduced_soln[3] / reduced_soln[2] ** 4]  # x^5 y2 / y1^4
@@ -3740,6 +3731,7 @@ class ODETranslator(object):
         if len(variables) != self.scaling_matrix.shape[1] + 1:
             raise ValueError('Incorrect number of values for reverse translation')
 
+        system_indep_var_index = self._own_system().independent_variable_index
         indep_var, variables = variables[0], variables[1:]  # Indep var is always first in reverse translation only
         raw_solutions = scale_action(variables, self.inv_herm_mult)
         indep_const = raw_solutions[system_indep_var_index] / indep_var  # Shift up by 1 as our first variable is the independent variable
@@ -5018,7 +5010,7 @@ class ODETranslator(object):
             tuple: ``(auxiliary monomials, invariant monomials)``, both lists.
         '''
         index = system.independent_variable_index
-        deflated = self.dep_var_herm_mult(index)
+        deflated = self.dep_var_herm_mult()
         symbols = list(self._validate_variables(
             tuple(system.symbols), self.n, 'y', True))
         symbols.pop(index)

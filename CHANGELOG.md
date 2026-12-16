@@ -118,6 +118,15 @@ replaces it.
     failed with a bare `AssertionError`, and so did the general scheme when
     the name was an auxiliary's.  (#113)
 
+### The translator
+
+  - `dep_var_herm_mult`, `dep_var_inv_herm_mult`, `reverse_translate`,
+    `reverse_translate_dep_var` and `reverse_translate_general` take no
+    index of the independent variable: a translator is the reduction of one
+    system and uses that system's.  The argument defaulted to 0, which is
+    rarely where the independent variable is, and the result then had the
+    wrong shape or failed with a bare `NonSquareMatrixError`.  (#96)
+
 ### Building a system
 
   - An equation for the independent variable other than `dt/dt = 1` is

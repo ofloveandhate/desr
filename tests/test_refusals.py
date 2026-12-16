@@ -238,7 +238,7 @@ class TestMoreTranslatorRefusals(TestCase):
         one = sympy.symbols('a:1')
         for reverse in (lambda: translator.reverse_translate(one),
                         lambda: translator.reverse_translate_general(one),
-                        lambda: translator.reverse_translate_dep_var(one, 0)):
+                        lambda: translator.reverse_translate_dep_var(one)):
             with self.assertRaises(ValueError) as caught:
                 reverse()
             self.assertIn('Incorrect number of values', str(caught.exception))

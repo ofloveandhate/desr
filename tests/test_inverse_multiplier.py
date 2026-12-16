@@ -40,10 +40,21 @@ class TestTheBlocksOfTheInverseMultiplier(TestCase):
         # The second call is answered from a cache.
         system = ODESystem.from_equations(HL_6_4)
         translator = ODETranslator(system)
-        index = system.independent_variable_index
         for _ in range(2):
-            self.assertEqual(sympy.eye(2), translator.dep_var_inv_herm_mult(index)
-                             * translator.dep_var_herm_mult(index))
+            self.assertEqual(sympy.eye(2), translator.dep_var_inv_herm_mult()
+                             * translator.dep_var_herm_mult())
+
+    def test_the_deflation_is_of_the_systems_own_independent_variable(self):
+        # #96: the index defaulted to 0, which is rarely where the independent variable
+        # is; here it is 3, after the parameters a, b and g.
+        system = ODESystem.from_equations(
+            ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z'])
+        self.assertEqual(3, system.independent_variable_index)
+        translator = ODETranslator(system)
+        deflated = translator.dep_var_herm_mult()
+        n = len(system.symbols)
+        self.assertEqual((n - 1, n - 1), deflated.shape)
+        self.assertEqual(sympy.eye(n - 1), translator.dep_var_inv_herm_mult() * deflated)
 
     def test_an_integer_inverse_needs_determinant_one(self):
         with self.assertRaises(ValueError) as caught:
