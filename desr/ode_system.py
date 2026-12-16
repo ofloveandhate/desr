@@ -2088,6 +2088,34 @@ class ODESystem(object):
 
         return all_vars, dependent_vars, new_vars
 
+    def _refuse_unknown_names(self, mapping):
+        '''
+        Refuse a substitution whose left-hand side mentions a name the system does not have.
+
+        sympy's own substitution replaces what it finds and ignores the rest, so a
+        misspelt name, or one a reduction no longer makes, would give the system back
+        unchanged with no word said.  A left-hand side written in the system's own names
+        that happens not to occur in its equations is a different case, and is not
+        refused here.
+
+        Raises:
+            ValueError: naming the unknown names and the ones the system has.
+        '''
+        known = set(self.symbols) | set(self._definitions)
+        for lhs, rhs in mapping.items():
+            unknown = sorted(lhs.free_symbols - known, key=str)
+            if not unknown:
+                continue
+            plural = len(unknown) > 1
+            raise ValueError(
+                'unable to make substitution {} -> {}.  {} {} not {} of this system, so '
+                'there is nothing to substitute.  Its symbols are {}{}.'.format(
+                    lhs, rhs, ', '.join(map(str, unknown)), 'are' if plural else 'is',
+                    'symbols' if plural else 'a symbol',
+                    ', '.join(map(str, self.symbols)),
+                    ', and it defines {}'.format(', '.join(map(str, self._definitions)))
+                    if self._definitions else ''))
+
     def subs(self, to_sub, *args):
         '''
         Make substitutions throughout the system, returning a new system.
@@ -2133,7 +2161,10 @@ class ODESystem(object):
         - a renaming onto a name the system keeps, and the independent variable in any
           substitution but a renaming of itself;
         - a defined name replaced by anything but a new name, which would contradict its
-          definition.
+          definition;
+        - a name the system does not have, as a symbol or a defined name, anywhere on a
+          left-hand side.  There would be nothing to substitute, and a misspelt name
+          would otherwise give the system back unchanged without a word.
 
         Args:
             to_sub: The substitutions, in any of the forms :meth:`sympy.core.basic.Basic.subs`
@@ -2182,6 +2213,13 @@ class ODESystem(object):
         ...
         ValueError: unable to make substitution c_0 -> 2.  A value holds only in one choice of units, so substituting it would fix that choice and lose the symmetry that rescales it.  Record it with update_parameter_values, which keeps the symbol.  Only 0, which no rescaling changes, can be substituted.
 
+        A name the system does not have is refused rather than quietly matched to nothing:
+
+        >>> system.subs({'c0': 'k'})
+        Traceback (most recent call last):
+        ...
+        ValueError: unable to make substitution c0 -> k.  c0 is not a symbol of this system, so there is nothing to substitute.  Its symbols are c_0, c_1, t, x, y.
+
         The sympy call shapes work too, and mean the same thing:
 
         >>> system.subs('c_0', '0') == system.subs({'c_0': '0'})
@@ -2197,6 +2235,7 @@ class ODESystem(object):
                 raise ValueError('{} is given two replacements, {} and {}.  A substitution '
                                  'is one map.'.format(lhs, mapping[lhs], rhs))
             mapping[lhs] = rhs
+        self._refuse_unknown_names(mapping)
         renames = self._checked_renames(mapping)
 
         def substituted(expression):
