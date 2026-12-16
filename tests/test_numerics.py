@@ -337,7 +337,7 @@ class TestTheNumericTranslatorNeedsOnlyTheReduction(TestCase):
         matching column counts -- which is how `forward` once reported one column's value
         against another column's symbol.
         '''
-        by_hand = ODESystem.from_equations(['dy_0/dt = y_0'], is_reduced=True)
+        by_hand = ODESystem.from_equations(['dy_0/dt = y_0'])
         self.assertIsNone(by_hand.named_symbols)
         with self.assertRaises(ValueError) as caught:
             by_hand.numeric_translator()

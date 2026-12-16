@@ -2042,23 +2042,6 @@ class ODESystem(object):
         self._variables = tuple(variables[:at] + list(new_vars) + variables[at:])
         self._derivatives = tuple(derivatives[:at] + [None] * len(new_vars) + derivatives[at:])
 
-    def constraint_symbols(self, lhs, rhs):
-        """
-        The symbols in the two sides of a constraint: all of them, the ones that are
-        dependent variables of this system, and the ones this system does not have yet.
-
-        Args:
-            lhs (sympy.Expr): The left hand side of the constraint.
-            rhs (sympy.Expr): The right hand side of the constraint.
-
-        Returns: a tuple of three containers of symbols: all, existing dependents, new
-        """
-        all_vars = expressions_to_variables([lhs, rhs])
-        dependent_vars = all_vars.intersection(self.dependents)
-        new_vars = sorted(all_vars.difference(set(self.symbols)), key=str)
-
-        return all_vars, dependent_vars, new_vars
-
     def _refuse_unknown_names(self, mapping):
         '''
         Refuse a substitution whose left-hand side mentions a name the system does not have.
@@ -2613,7 +2596,7 @@ class ODESystem(object):
         return values
 
     @classmethod
-    def from_equations(cls, equations, indep_var=None, initial_conditions=None, is_reduced=False, parameters=None):
+    def from_equations(cls, equations, indep_var=None, initial_conditions=None, parameters=None):
         '''
         Instantiate from multiple equations.
 
@@ -2749,7 +2732,7 @@ class ODESystem(object):
 
         deriv_dict = _equations_by_symbol(
             [parse_de(line, indep_var=clock) for line in derivative_lines], indep_var)
-        system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, is_reduced=is_reduced, parameters=parameters)
+        system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, parameters=parameters)
 
         # The definitions first: a constraint, a value or an initial condition may be about
         # a defined parameter.
@@ -2787,7 +2770,7 @@ class ODESystem(object):
         return system
 
     @classmethod
-    def from_dict(cls, deriv_dict, indep_var=sympy.Symbol('t'), initial_conditions=None, is_reduced=False, parameters=None):
+    def from_dict(cls, deriv_dict, indep_var=sympy.Symbol('t'), initial_conditions=None, parameters=None):
         '''
         Instantiate from a dict of derivatives, ``{symbol: its derivative}``.
 
@@ -2902,7 +2885,6 @@ class ODESystem(object):
                      tuple([deriv_dict.get(var) for var in variables]),
                      indep_var=indep_var,
                      initial_conditions=initial_conditions,
-                     is_reduced=is_reduced,
                      parameters=parameters)
 
         system.default_order_symbols()
@@ -3026,7 +3008,7 @@ class ODESystem(object):
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name', indep_var=None,
+    def from_tex(cls, tex, parameters=None, primes='name', indep_var=None,
                  subscripts_as_digits=False):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.
@@ -3166,8 +3148,7 @@ class ODESystem(object):
 
         # make the system which we will eventually return.
         system = cls.from_dict(deriv_dict=_equations_by_symbol(derivatives, indep_var),
-                               indep_var=indep_var, is_reduced=is_reduced,
-                               parameters=parameters)
+                               indep_var=indep_var, parameters=parameters)
 
         # The definitions first: a constraint or a value may be about a defined parameter.
         for name, expression in definitions:

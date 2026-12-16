@@ -189,6 +189,10 @@ replaces it.
 
 ### Building a system
 
+  - `from_equations`, `from_dict`, `from_tex` and so `ODESystem(...)` take no
+    `is_reduced`.  A system is reduced when a reduction made it, which
+    records how; one declared reduced by hand carried no such record.
+  - `ODESystem.constraint_symbols` is removed; nothing called it.
   - An equation for the independent variable other than `dt/dt = 1` is
     refused with a `ValueError` that names the symbol and quotes the
     equation, in a dict, in `equations=` and in `tex=`.  That covers a

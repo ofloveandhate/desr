@@ -1044,11 +1044,11 @@ class TestNumericInitialConditions(TestCase):
     def test_a_reduced_system_keeps_the_number_as_a_number(self):
         # Its symbols are dimensionless, so there is nothing for a symbol to carry.  This
         # is how `nu0(0) = 1` comes out of a reduction.
-        system = ODESystem.from_equations(self.EQUATIONS, is_reduced=True)
-        system.update_initial_conditions({'x': 1})
-        self.assertEqual(system.initial_conditions,
-                         {sympy.Symbol('x'): sympy.Integer(1)})
-        self.assertEqual(system.parameter_values, {})
+        reduced = ODETranslator(ODESystem.from_equations(MICHAELIS_MENTEN)).translate()
+        variable = reduced.dependents[0]
+        reduced.update_initial_conditions({variable: 1})
+        self.assertEqual(reduced.initial_conditions, {variable: sympy.Integer(1)})
+        self.assertEqual(reduced.parameter_values, {})
 
 
 class TestZeroInitialConditionsThroughAReduction(TestCase):
