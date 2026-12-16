@@ -94,16 +94,21 @@ _PATTERN_KEYS = ('parameters', 'dependents', 'parameter_auxiliaries', 'auxiliari
 #: rescales.  A clock it leaves alone keeps its own name; see
 #: :meth:`ODETranslator._clock_name_for`.  Set ``independent`` explicitly and it names the
 #: clock whatever the clock denotes.
-#: What :meth:`ODETranslator.symbols_that_must_not_be_zero` gives for the round trip: the
-#: symbols each side needs, ``original`` and ``reduced``, kept apart.  Two tuples, since
-#: the two sides can spell a symbol alike and mean different quantities -- a name given
-#: in the naming scheme is the caller's to choose -- so a list of both could not say which
-#: side an entry belongs to.
-RoundTripSymbols = collections.namedtuple('RoundTripSymbols', ['original', 'reduced'])
-
 DEFAULT_NAMING_SCHEME = {'parameters': 'kappa', 'independent': 'tau', 'dependents': 'nu',
                          'parameter_auxiliaries': 'mu', 'auxiliaries': 'xi',
                          'definitions': '_tilde', 'rename_unchanged_symbols': False}
+
+
+RoundTripSymbols = collections.namedtuple('RoundTripSymbols', ['original', 'reduced'])
+RoundTripSymbols.__doc__ = '''
+What :meth:`ODETranslator.symbols_that_must_not_be_zero` gives for the round trip: the
+symbols each side needs, ``original`` and ``reduced``, kept apart.  Two tuples, since the
+two sides can spell a symbol alike and mean different quantities -- a name given in the
+naming scheme is the caller's to choose -- so one list of both could not say which side
+an entry belongs to.  A tuple, so ``original, reduced = ...`` unpacks it.
+'''
+RoundTripSymbols.original.__doc__ = 'The original symbols, in the system\'s order.'
+RoundTripSymbols.reduced.__doc__ = 'The reduced symbols, in column order.'
 
 
 def _normalise_naming_scheme(naming_scheme):
@@ -3933,7 +3938,7 @@ class ODETranslator(object):
         Returns:
             Forward, a tuple of the original symbols, in the system's order; reverse, a
             tuple of the reduced ones, in column order, so the result reads against
-            :meth:`column_names`; round trip, a :data:`RoundTripSymbols` pair of the two,
+            :meth:`column_names`; round trip, a :class:`RoundTripSymbols` pair of the two,
             ``(original, reduced)``.
 
         **Forward**, original to reduced: the original symbols without which the reduction
@@ -4392,7 +4397,7 @@ class ODETranslator(object):
             reasons.append(
                 'its clock is a monomial in {} known to be zero, so it would not move.  '
                 'The clock is the column the reduction takes for it: a column operation '
-                'can choose another, and translate_general(rescale_clock=False) keeps the '
+                'can choose another, and translate(rescale_clock=False) keeps the '
                 'original clock'.format(listed(stop_the_clock)))
         raise ValueError(
             'This reduction cannot be made: {}.  '
@@ -4435,9 +4440,12 @@ class ODETranslator(object):
         The names the reduction gives the invariants it keeps.
 
         Describes the reduction :meth:`translate` performs; see :meth:`auxiliary_names` on
-        why it takes no options.  It is shorter than :meth:`invariant_monomials` wherever
-        the reduction takes an invariant as its clock, so to read names beside monomials
-        column by column, use :meth:`column_names` with :meth:`forward_monomials`.
+        why it takes no options.  One name for each invariant the reduction keeps as a
+        symbol, so it need not pair with :meth:`invariant_monomials` column by column: the
+        general scheme makes the invariant it takes as its clock the clock rather than one
+        of these, and the dependent-variable scheme sets the clock's column aside.  To
+        read names beside monomials column by column, use :meth:`column_names` with
+        :meth:`forward_monomials`.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
@@ -4445,11 +4453,12 @@ class ODETranslator(object):
         >>> translator.invariant_names()
         (kappa_1, kappa_2, kappa_3, tau, nu_1, nu_2)
 
-        Another reduction is asked by running it; the general scheme takes `k*t/h` as its
-        clock and does not name it among the invariants:
+        Another reduction is asked by running it.  The general scheme makes `k*t/h` its
+        clock, `tau`, which is then the reduced system's independent variable:
 
-        >>> translator.translate_general().named_symbols
-        {tau: k*t/h, kappa_1: d/K, kappa_2: h*r/k, kappa_3: h*s/k, nu_1: n/K, nu_2: h*p/K}
+        >>> reduced = translator.translate_general()
+        >>> reduced.independent_variable, reduced.named_symbols[reduced.independent_variable]
+        (tau, k*t/h)
         '''
         return self._invariant_names_for(self._own_system())
 
@@ -4461,12 +4470,13 @@ class ODETranslator(object):
 
         An invariant that is identified with the independent variable is not named, because
         the reduced system already has a name for that quantity -- its own clock.  Pass
-        ``rescale_clock=False`` to name every column.
+        ``rescale_clock=False`` to name every column but one that is the independent
+        variable itself, which is the clock either way.
 
         Args:
             system (ODESystem): The system being reduced.
-            scheme (desr.ode_translation.ReductionScheme, optional): As for
-                :meth:`named_symbols`.
+            scheme (desr.ode_translation.ReductionScheme, optional): The scheme of the
+                reduction being described; :meth:`scheme` when left out.
             normalise_parameters (bool): Whether the reduction being described normalises
                 its parameter auxiliaries.  It bears on the invariants because which ones
                 become the independent variable depends on which parameters were
@@ -4575,8 +4585,8 @@ class ODETranslator(object):
 
         Args:
             system (ODESystem): The system being reduced.
-            scheme (desr.ode_translation.ReductionScheme, optional): As for
-                :meth:`named_symbols`.
+            scheme (desr.ode_translation.ReductionScheme, optional): The scheme of the
+                reduction being described; :meth:`scheme` when left out.
             normalise_parameters (bool): Whether the reduction being described normalises
                 its parameter auxiliaries.
 

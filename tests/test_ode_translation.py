@@ -1019,6 +1019,16 @@ class TestTheReportsTakeNoSymbols(TestCase):
                 parameters = inspect.signature(getattr(ODETranslator, name)).parameters
                 self.assertEqual(['self'], list(parameters))
 
+    def test_the_arguments_that_did_nothing_are_gone(self):
+        import inspect
+        from desr.ode_translation import extend_rectangular_matrix
+        from desr.sympy_helper import is_equation
+        for function, argument in ((ODETranslator.translate_dep_var, 'rescale_clock'),
+                                   (extend_rectangular_matrix, 'check_unimodular'),
+                                   (is_equation, 'check_true')):
+            with self.subTest(function=function.__name__):
+                self.assertNotIn(argument, inspect.signature(function).parameters)
+
     def test_the_reports_of_the_reduced_system_take_no_options(self):
         # They describe `translate()`; another reduction is asked by running it, and its
         # result carries the same records.

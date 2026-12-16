@@ -29,7 +29,8 @@ def _equations_by_symbol(equations, indep_var):
     replacing the earlier.  Names and rates may be strings or sympy objects.
 
     Raises:
-        ValueError: If one symbol is given two equations.
+        ValueError: If one symbol is given two equations, or is given twice with
+            :const:`None` among them.
     '''
     by_symbol = {}
     for name, rate in equations:
@@ -2596,7 +2597,8 @@ class ODESystem(object):
         return values
 
     @classmethod
-    def from_equations(cls, equations, indep_var=None, initial_conditions=None, parameters=None):
+    def from_equations(cls, equations, *, indep_var=None, initial_conditions=None,
+                       parameters=None):
         '''
         Instantiate from multiple equations.
 
@@ -2770,7 +2772,8 @@ class ODESystem(object):
         return system
 
     @classmethod
-    def from_dict(cls, deriv_dict, indep_var=sympy.Symbol('t'), initial_conditions=None, parameters=None):
+    def from_dict(cls, deriv_dict, *, indep_var=sympy.Symbol('t'), initial_conditions=None,
+                  parameters=None):
         '''
         Instantiate from a dict of derivatives, ``{symbol: its derivative}``.
 
@@ -3008,7 +3011,7 @@ class ODESystem(object):
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, parameters=None, primes='name', indep_var=None,
+    def from_tex(cls, tex, *, parameters=None, primes='name', indep_var=None,
                  subscripts_as_digits=False):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.

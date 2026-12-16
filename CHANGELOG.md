@@ -170,9 +170,9 @@ replaces it.
     it and reading the result's own `named_symbols`, `symbol_kinds` and
     `auxiliary_names`, which is the only way to ask about
     `normalise_parameters` and `rescale_clock`, which these never took.
-    `invariant_names()` is shorter than `invariant_monomials()` wherever
-    the reduction takes an invariant as its clock; to read names beside
-    monomials column by column, use `column_names()` with
+    `invariant_names()` names the invariants the reduction keeps, so it
+    need not pair with `invariant_monomials()` column by column; to read
+    names beside monomials that way, use `column_names()` with
     `forward_monomials()`.
   - `translate()` honours its options.  An option the scheme `scheme()`
     chooses cannot carry out sends the reduction to the general scheme:
@@ -218,6 +218,9 @@ replaces it.
     `is_reduced`.  A system is reduced when a reduction made it, which
     records how; one declared reduced by hand carried no such record.
   - `ODESystem.constraint_symbols` is removed; nothing called it.
+  - The options of `from_equations`, `from_dict` and `from_tex` are
+    keyword-only, so that one removed does not move the others into its
+    place.
   - An equation for the independent variable other than `dt/dt = 1` is
     refused with a `ValueError` that names the symbol and quotes the
     equation, in a dict, in `equations=` and in `tex=`.  That covers a

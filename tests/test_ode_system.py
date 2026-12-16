@@ -2232,6 +2232,26 @@ class TestConstructionEqualityAndSmallMethods(TestCase):
         # and loses the parameter nothing mentions.
         self.assertNotIn(sympy.Symbol('m'), ODESystem(system.derivative_dict).symbols)
 
+    def test_a_system_is_not_declared_reduced(self):
+        # A system is reduced when a reduction made it, which records how.
+        import inspect
+        for constructor in (ODESystem.from_equations, ODESystem.from_dict,
+                            ODESystem.from_tex):
+            with self.subTest(constructor=constructor.__name__):
+                self.assertNotIn('is_reduced', inspect.signature(constructor).parameters)
+        with self.assertRaises(TypeError):
+            ODESystem(equations=['dx/dt = -k*x'], is_reduced=True)
+        self.assertFalse(hasattr(ODESystem, 'constraint_symbols'))
+
+    def test_the_constructors_options_are_given_by_name(self):
+        # Removing an argument would otherwise slide the ones after it into its place.
+        with self.assertRaises(TypeError):
+            ODESystem.from_equations(['dx/dt = -k*x'], 't')
+        with self.assertRaises(TypeError):
+            ODESystem.from_dict({'x': '-k*x'}, 't')
+        with self.assertRaises(TypeError):
+            ODESystem.from_tex(r'\frac{dx}{dt} = -k x', ['k'])
+
     def test_a_symbol_given_twice_with_none_says_so(self):
         m = sympy.Symbol('m')
         with self.assertRaisesRegex(ValueError, 'm is given twice, None, declaring it a '
