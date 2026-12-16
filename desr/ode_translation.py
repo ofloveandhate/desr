@@ -173,6 +173,35 @@ def _normalise_naming_scheme(naming_scheme):
                 "number of them is not known until the reduction runs.  Got a {}.".format(
                     key, type(value).__name__))
 
+    # Every name the scheme gives has to read back as that one symbol: `2*u` would be a
+    # clock spelt like an expression.
+    independent = naming_scheme.get('independent')
+    if independent is not None and not _is_a_name(independent):
+        raise ValueError(
+            "The naming scheme's 'independent' names the reduced clock, and {!r} is not a "
+            "name.".format(str(independent)))
+    dependents = naming_scheme.get('dependents')
+    if dependents is not None and not isinstance(dependents, str):
+        not_names = [str(name) for name in dependents if not _is_a_name(name)]
+        if not_names:
+            raise ValueError(
+                "The naming scheme's 'dependents' names the dependent variables, and {} "
+                "{} not a name.".format(', '.join(map(repr, not_names)),
+                                        'is' if len(not_names) == 1 else 'are'))
+    for key in _PATTERN_KEYS:
+        pattern = naming_scheme.get(key)
+        if isinstance(pattern, str):
+            stem = pattern if pattern.endswith('_') else pattern + '_'
+            if not _is_a_name(stem + '1'):
+                raise ValueError(
+                    "The naming scheme's {!r} is a pattern for names, and {!r} gives {}, "
+                    "which is not a name.".format(key, pattern, stem + '1'))
+    suffix = naming_scheme.get('definitions')
+    if suffix is not None and not _is_a_name('w' + suffix):
+        raise ValueError(
+            "The naming scheme's 'definitions' is a suffix for names, and {!r} gives w{}, "
+            "which is not a name.".format(suffix, suffix))
+
     switch = naming_scheme.get('rename_unchanged_symbols')
     if switch is not None and not isinstance(switch, bool):
         raise ValueError(
@@ -195,6 +224,21 @@ def _normalise_naming_scheme(naming_scheme):
         owners[stem] = key
 
     return dict(naming_scheme)
+
+
+def _is_a_name(value):
+    '''
+    Whether `value` reads, by the library's own convention, as one symbol of that name.
+
+    :rtype: bool
+    '''
+    if isinstance(value, sympy.Symbol):
+        return True
+    try:
+        parsed = sympify_expression(str(value))
+    except (sympy.SympifyError, SyntaxError, TypeError, ValueError):
+        return False
+    return isinstance(parsed, sympy.Symbol) and str(parsed) == str(value)
 
 
 def _new_symbols(pattern, count, start_at):
@@ -342,9 +386,15 @@ def _rename_indep_var(system, new_name):
 
     :rtype: ODESystem
     '''
-    if new_name is None or sympy.Symbol(str(new_name)) == system.independent_variable:
+    new_clock = sympy.Symbol(str(new_name)) if new_name is not None else None
+    if new_clock is None or new_clock == system.independent_variable:
         return system
-    return system.subs({system.independent_variable: sympy.Symbol(str(new_name))})
+    # The name comes from the naming scheme, so a clash is the naming scheme's, and is
+    # refused as every other reduction refuses one name for two symbols.
+    ODETranslator._refuse_repeated_names(
+        [new_clock if symbol == system.independent_variable else symbol
+         for symbol in system.symbols])
+    return system.subs({system.independent_variable: new_clock})
 
 
 def _rates_of_change(system):

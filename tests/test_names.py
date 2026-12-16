@@ -209,6 +209,55 @@ class TestAKeptNameMeetingAGeneratedOne(TestCase):
                 self.assertIn(sympy.Symbol(name), translator.column_names(scheme))
 
 
+class TestAClockNamedLikeAnotherSymbol(TestCase):
+    '''
+    `independent` set to a name the reduced system already has: refused as every other
+    name given twice is, pointing to the naming scheme, and not as a substitution the
+    caller never asked for.
+    '''
+
+    HL_6_4 = ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']
+    HL_6_6 = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
+
+    def test_each_scheme_refuses_it_by_name(self):
+        for label, equations, method in (('dependent-variable', self.HL_6_4, 'translate_dep_var'),
+                                         ('general', self.HL_6_6, 'translate_general')):
+            for name in ('xi_1', 'nu_1'):
+                with self.subTest(scheme=label, name=name):
+                    translator = ODETranslator(ODESystem(equations=equations),
+                                               naming_scheme={'independent': name})
+                    with self.assertRaisesRegex(
+                            ValueError,
+                            'would use the name {} for two of its symbols.*naming_scheme'
+                            .format(name)):
+                        getattr(translator, method)()
+
+
+class TestANameThatIsNotAName(TestCase):
+    '''
+    A naming scheme gives names, and each has to read back as that one symbol.  The clock
+    was once called `2*u`, spelt like an expression.
+    '''
+
+    SYSTEM = ['dx/dt = -k*x*t']
+
+    def test_each_is_refused_when_the_translator_is_built(self):
+        for scheme in ({'independent': '2*u'}, {'independent': 'a b'},
+                       {'dependents': ['u', 'v+1']}, {'parameters': 'k*'},
+                       {'auxiliaries': '1x'}, {'definitions': '+1'}):
+            with self.subTest(scheme=scheme):
+                with self.assertRaisesRegex(ValueError, 'not a name'):
+                    ODETranslator(ODESystem(equations=self.SYSTEM), naming_scheme=scheme)
+
+    def test_a_name_is_accepted(self):
+        # The oracle can fail: these are names.
+        for scheme in ({'independent': 'u'}, {'independent': sympy.Symbol('s')},
+                       {'dependents': ['X']}, {'parameters': 'c_'}, {'definitions': '_bar'}):
+            with self.subTest(scheme=scheme):
+                ODETranslator(ODESystem(equations=self.SYSTEM), naming_scheme=scheme)
+
+
 class TestTwoEquationsForOneSymbol(TestCase):
     '''One symbol given two equations is refused, however the system is given.'''
 

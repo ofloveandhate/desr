@@ -117,6 +117,12 @@ replaces it.
     it and points to `naming_scheme`, by every scheme.  The parameter scheme
     failed with a bare `AssertionError`, and so did the general scheme when
     the name was an auxiliary's.  (#113)
+  - A naming scheme is refused when the translator is built if a name it
+    gives is not a name: an `independent` such as `'2*u'`, an entry of a
+    `dependents` list, a pattern whose first name would not be one, or a
+    `definitions` suffix.  A clock called `2*u` was made.  An `independent`
+    that is already a name of the reduced system is refused by the naming
+    scheme, as every name given twice is.
 
 ### The translator
 
