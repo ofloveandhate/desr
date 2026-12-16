@@ -2219,9 +2219,23 @@ class TestConstructionEqualityAndSmallMethods(TestCase):
         rebuilt = ODESystem(dict(zip(system.symbols, system.derivatives)))
         self.assertEqual(system, rebuilt)
         self.assertEqual(system.parameters, rebuilt.parameters)
+        # A system in another variable, such as a reduced one in tau, needs it said:
+        # without it, {tau: 1} reads as an equation for a dependent tau, in t.
+        reduced = ODETranslator(ODESystem.from_equations(MICHAELIS_MENTEN)).translate()
+        self.assertNotEqual(sympy.Symbol('t'), reduced.independent_variable)
+        rebuilt = ODESystem(dict(zip(reduced.symbols, reduced.derivatives)),
+                            indep_var=reduced.independent_variable)
+        self.assertEqual(reduced, rebuilt)
+        self.assertEqual(reduced.parameters, rebuilt.parameters)
         # The oracle can fail: `derivative_dict` holds only the symbols with an equation,
         # and loses the parameter nothing mentions.
         self.assertNotIn(sympy.Symbol('m'), ODESystem(system.derivative_dict).symbols)
+
+    def test_a_symbol_given_twice_with_none_says_so(self):
+        m = sympy.Symbol('m')
+        with self.assertRaisesRegex(ValueError, 'm is given twice, None, declaring it a '
+                                                'parameter and None, declaring it a parameter'):
+            ODESystem({'x': '-k*x', 'm': None, m: None})
 
     def test_none_for_the_independent_variable_is_refused(self):
         x, k, t = sympy.symbols('x k t')

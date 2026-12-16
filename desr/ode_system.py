@@ -36,9 +36,16 @@ def _equations_by_symbol(equations, indep_var):
         symbol = to_symbol(name) if isinstance(name, str) else name
         rate = sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate)
         if symbol in by_symbol:
-            raise ValueError(
-                '{0} is given two equations, d{0}/d{1} = {2} and d{0}/d{1} = {3}.'.format(
-                    symbol, indep_var, by_symbol[symbol], rate))
+            if by_symbol[symbol] is not None and rate is not None:
+                raise ValueError(
+                    '{0} is given two equations, d{0}/d{1} = {2} and d{0}/d{1} = {3}.'.format(
+                        symbol, indep_var, by_symbol[symbol], rate))
+            # None declares a parameter rather than giving an equation, and says so.
+            def stated(value):
+                return ('None, declaring it a parameter' if value is None
+                        else 'd{}/d{} = {}'.format(symbol, indep_var, value))
+            raise ValueError('{} is given twice, {} and {}.'.format(
+                symbol, stated(by_symbol[symbol]), stated(rate)))
         by_symbol[symbol] = rate
     return by_symbol
 
@@ -2819,14 +2826,18 @@ class ODESystem(object):
         parameters: c_0, c_1
 
         A symbol given :const:`None` is a parameter, which is how :attr:`derivatives`
-        holds one, so one system's symbols and derivatives build another, parameters and
-        all:
+        holds one, so one system's symbols and derivatives build another's equations,
+        parameters and all, given its independent variable:
 
-        >>> system = ODESystem.from_dict({'x': '-k*x', 'm': None})
+        >>> system = ODESystem.from_dict({'x': '-k*x', 'm': None}, indep_var='s')
         >>> system.parameters
         (k, m)
-        >>> ODESystem.from_dict(dict(zip(system.symbols, system.derivatives))) == system
+        >>> ODESystem.from_dict(dict(zip(system.symbols, system.derivatives)),
+        ...                     indep_var=system.independent_variable) == system
         True
+
+        Only the equations are rebuilt.  Definitions, initial conditions, constraints and
+        values are given separately.
         '''
         # Names and expressions may be strings, read with the library's own convention, as
         # `from_equations` reads them.

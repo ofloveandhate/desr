@@ -202,7 +202,7 @@ class TestAKeptNameMeetingAGeneratedOne(TestCase):
 
     def test_each_reduces_with_another_name(self):
         '''With ``h``, the reduction succeeds and still generates the name for its column.'''
-        for label, (equations, name, method, scheme) in self.CASES.items():
+        for label, (equations, name, method, _) in self.CASES.items():
             with self.subTest(label):
                 translator = ODETranslator(ODESystem(equations=[e.format('h') for e in equations]))
                 self.assertIn(sympy.Symbol('h'), getattr(translator, method)().symbols)

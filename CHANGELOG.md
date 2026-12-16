@@ -209,10 +209,12 @@ replaces it.
     system back unchanged.  (#120)
   - A dict given to `ODESystem` or `from_dict` may give a symbol `None`, which
     declares it a parameter, as `derivatives` holds one: so
-    `ODESystem(dict(zip(system.symbols, system.derivatives)))` rebuilds a
-    system's equations with all its parameters.  It failed with an
-    `AttributeError`.  `None` for the independent variable is refused.
-    (#127)
+    `ODESystem(dict(zip(system.symbols, system.derivatives)),
+    indep_var=system.independent_variable)` rebuilds a system's equations
+    with all its parameters.  Only the equations are rebuilt; definitions,
+    initial conditions, constraints and values are given separately.  It
+    failed with an `AttributeError`.  `None` for the
+    independent variable is refused.  (#127)
   - `rename_indep_var` is removed: `subs({t: new})` renames the independent
     variable.  `rename_indep_var` accepted a name the system already had, or
     an expression, and left the old name in the definitions, so the system
