@@ -357,7 +357,50 @@ class TestAColumnOperationThatBuildsTheClockIntoAnotherColumn(TestCase):
     def test_the_dependent_variable_scheme_says_why_it_cannot(self):
         with self.assertRaises(ValueError) as caught:
             self.translator.translate_dep_var()
-        self.assertIn('more than one column', str(caught.exception))
+        self.assertIn('the columns involving it are t/z_1, t', str(caught.exception))
+
+
+class TestAColumnOperationThatBuildsIntoTheClocksColumn(TestCase):
+    '''
+    #89.  The scaling of this system leaves `t` alone and `b` is an invariant, so `b*t`
+    is a clock one may ask for, by adding `b`'s column into `t`'s.  `t` is then in one
+    column still, but that column is not `t` alone, and setting it aside would lose `b`
+    with it: the general scheme reduces this multiplier, with `b*t` as its clock.
+    Negating the clock's column is the same case, with the column `1/t`.
+    '''
+
+    EQUATIONS = ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z']
+
+    def translator_after(self, operation):
+        system = ODESystem.from_equations(self.EQUATIONS)
+        translator = ODETranslator(system)
+        self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
+        operation(translator)
+        return system, translator
+
+    def test_the_clock_b_t(self):
+        system, translator = self.translator_after(
+            lambda tr: tr.multiplier_add_columns(tr.column_of('t'), tr.column_of('b')))
+        self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
+        reduced = translator.translate()
+        self.assertEqual([], false_equations(system, reduced))
+        self.assertEqual(S('tau'), reduced.independent_variable)
+        self.assertEqual(sympy.sympify('b*t'), reduced.named_symbols[S('tau')])
+        self.assertIn(S('b'), reduced.parameters)
+        self.assertEqual(sympy.sympify('tau/b'), translator.substitutions()[S('t')])
+
+    def test_the_clock_negated(self):
+        system, translator = self.translator_after(
+            lambda tr: tr.multiplier_negate_column(tr.column_of('t')))
+        self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
+        self.assertEqual([], false_equations(system, translator.translate()))
+
+    def test_the_dependent_variable_scheme_says_why_it_cannot(self):
+        _, translator = self.translator_after(
+            lambda tr: tr.multiplier_add_columns(tr.column_of('t'), tr.column_of('b')))
+        with self.assertRaises(ValueError) as caught:
+            translator.translate_dep_var()
+        self.assertIn('the columns involving it are b*t', str(caught.exception))
 
 
 class TestOneNameForTwoColumnsIsRefused(TestCase):

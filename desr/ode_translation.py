@@ -1046,16 +1046,33 @@ class ODETranslator(object):
         return self.inv_herm_mult[self.r:, :]
 
 
-    def _clock_has_a_column_of_its_own(self, indep_var_index):
+    def _clock_column_of_its_own(self, indep_var_index):
         '''
-        Whether the independent variable's row of the multiplier has exactly one nonzero
-        entry, so that the variable is a column of its own and nothing else is built from
-        it.  The dependent-variable scheme needs that to set the variable aside.
+        The column of the multiplier that is the independent variable alone, when there
+        is one and no other column involves the variable; otherwise :const:`None`.
 
-        :rtype: bool
+        The dependent-variable scheme needs exactly that to set the variable aside: it
+        deletes the variable's row and every column with an entry in it, which leaves a
+        square multiplier only when one column has an entry there, and loses nothing only
+        when that column is the unit vector for the variable.  A column operation can
+        break either, by building the variable into a second column (:math:`b t` beside
+        :math:`t`) or by building something into the variable's own (:math:`b t`, or
+        :math:`1/t`, in place of :math:`t`).
+
+        Args:
+            indep_var_index (int): The independent variable's row.
+
+        Returns:
+            int or None: The column's index.
         '''
-        row = self.herm_mult[indep_var_index, :]
-        return sum(1 for entry in row if entry != 0) == 1
+        carrying = [column for column, entry in enumerate(self.herm_mult[indep_var_index, :])
+                    if entry != 0]
+        if len(carrying) != 1:
+            return None
+        column = carrying[0]
+        unit = sympy.zeros(self.herm_mult.rows, 1)
+        unit[indep_var_index] = 1
+        return column if self.herm_mult[:, column] == unit else None
 
     def dep_var_herm_mult(self, indep_var_index=0):
         '''
@@ -1065,11 +1082,13 @@ class ODETranslator(object):
         Returns:
             sympy.Matrix: The Hermite multiplier :math:`V`, ignoring the independent variable.
 
-        The independent variable's row of :math:`V` must have exactly one nonzero entry, as
-        it does for the normal Hermite multiplier of an actual system -- that is what leaves
-        :math:`n - 1` columns and so a square result.  A column operation can put the
-        independent variable into a second column, and then there is no such deflation; it
-        is refused, and :meth:`scheme` gives such a multiplier to the general scheme.
+        One column of :math:`V` must be the independent variable alone, and no other column
+        may involve it, as for the normal Hermite multiplier of a system whose scaling
+        leaves the variable alone: deleting the variable's row and that column then leaves
+        a square result that has lost nothing.  A column operation can build the variable
+        into a second column, or something else into the variable's own, and then there is
+        no such deflation; it is refused, and :meth:`scheme` gives such a multiplier to the
+        general scheme.
 
         Hubert & Labahn's example 6.4, whose scaling leaves the independent variable
         alone.  The symbols are :math:`(t, z_1, z_2)`, so its index is 0:
@@ -1087,12 +1106,13 @@ class ODETranslator(object):
         [-1, 1],
         [ 0, 1]])
         '''
-        if not self._clock_has_a_column_of_its_own(indep_var_index):
+        if self._clock_column_of_its_own(indep_var_index) is None:
             raise ValueError(
-                'The independent variable is in more than one column of the Hermite '
-                'multiplier -- {} -- so it cannot be set aside, and the dependent-variable '
-                'scheme does not apply to this multiplier.  translate_general reduces it; '
-                'translate() chooses that scheme for it.'.format(', '.join(
+                'The dependent-variable scheme sets the independent variable aside, which '
+                'needs one column of the Hermite multiplier to be that variable alone and '
+                'no other column to involve it; here the columns involving it are {}.  '
+                'translate_general reduces this multiplier, and translate() chooses that '
+                'scheme for it.'.format(', '.join(
                     str(monomial) for column, monomial in enumerate(self.forward_monomials())
                     if self.herm_mult[indep_var_index, column] != 0)))
         new_herm_mult = self.herm_mult.copy()
@@ -2614,12 +2634,13 @@ class ODETranslator(object):
             return ReductionScheme.PARAMETER
         # The constructor puts back a column a scaling was written without, so every
         # scaling matrix here has one column per symbol.  A scaling that leaves the clock
-        # alone is the dependent-variable scheme's, provided the multiplier has the clock
-        # in a column of its own: a column operation can build it into another column,
-        # and then only the general scheme can reduce with that multiplier.
+        # alone is the dependent-variable scheme's, provided one column of the multiplier
+        # is the clock alone and no other involves it: a column operation can build the
+        # clock into another column, or another column into the clock's, and then only
+        # the general scheme can reduce with that multiplier.
         index = system.independent_variable_index
         if (self.scaling_matrix[:, index].is_zero_matrix
-                and self._clock_has_a_column_of_its_own(index)):
+                and self._clock_column_of_its_own(index) is not None):
             return ReductionScheme.DEP_VAR
         return ReductionScheme.GENERAL
 

@@ -55,10 +55,17 @@ replaces it.
   - The clock keeps its name exactly while it denotes the original clock,
     under every scheme; `rename_unchanged_symbols` no longer renames an
     unrescaled clock under the parameter scheme alone.
-  - A column operation that builds the independent variable into a second
-    column, under a scaling that leaves it alone, gives the multiplier to the
-    general scheme.  `translate()` failed with a bare `NonSquareMatrixError`,
-    and `translate_dep_var` now says why it cannot reduce it.
+  - The dependent-variable scheme applies only while one column of the
+    multiplier is the independent variable alone and no other column
+    involves it; a column operation that changes that gives the multiplier
+    to the general scheme.  Adding `t`'s column into `b`'s, which builds `t`
+    into a second column, made `translate()` fail with a bare
+    `NonSquareMatrixError`.  Adding `b`'s column into `t`'s, which asks for
+    the clock `b*t`, was dropped: the reduced system was the one for `t`
+    while `substitutions()` described `b*t`.  The general scheme now reduces
+    it with `tau = b*t`.  Negating `t`'s column was dropped the same way; the
+    general scheme keeps `t` as its clock and carries `1/t` as a dependent.
+    `translate_dep_var` says why it cannot reduce such a multiplier.  (#89)
   - A list of names for `dependents`, with a reduction that keeps the clock
     column beside a clock of the same name, is refused with a message that
     says what to change; it was refused as a kept name meeting a generated
