@@ -1687,7 +1687,7 @@ class ODESystem(object):
         sides = (sympify_expression(lhs), sympify_expression(rhs))
         known = set(self._variables) | set(self._definitions)
         for side in sides:
-            if side == 0:
+            if sympy.simplify(side) == 0:
                 raise ValueError(
                     'The same-dimension requirement [{}] = [{}] has 0 as a side, and 0 '
                     'has no dimension.'.format(*sides))
@@ -2269,7 +2269,7 @@ class ODESystem(object):
         same_dimensions = []
         for requirement in self._same_dimension_requirements:
             sides = tuple(substituted(side) for side in requirement)
-            if 0 in sides:
+            if any(sympy.simplify(side) == 0 for side in sides):
                 raise ValueError(
                     'The substitution makes a side of the same-dimension requirement '
                     '[{}] = [{}] zero, and 0 has no dimension.'.format(*requirement))
@@ -3380,7 +3380,8 @@ class ODESystem(object):
                 ``'equation'``, ``'initial condition'``, ``'constraint'``,
                 ``'definition'`` or ``'same dimension'``.
             ``of``
-                the symbol it belongs to, or the constraint itself.
+                the symbol it belongs to, the constraint itself, or a same-dimension
+                requirement's ``(lhs, rhs)``.
             ``expression``
                 the quantity a scaling has to leave alone.
 
@@ -3433,7 +3434,8 @@ class ODESystem(object):
                      'expression': relation.lhs / relation.rhs}
                     for relation in self._defined_parameter_relations())
 
-        rows.extend({'kind': 'same dimension', 'of': lhs, 'expression': lhs / rhs}
+        rows.extend({'kind': 'same dimension', 'of': (lhs, rhs),
+                     'expression': write_out(lhs / rhs)}
                     for lhs, rhs in self._same_dimension_requirements)
 
         return tuple(rows)
@@ -3840,7 +3842,19 @@ class ODESystem(object):
         >>> system.dimension_of(1 / (e_0 * k_1))
         [t]
         '''
-        powers = monomial_to_powers(sympify_expression(monomial), list(self.symbols))
+        given = sympify_expression(monomial)
+        if sympy.simplify(given) == 0:
+            raise ValueError('0 has no dimension.')
+        # An abbreviation has the dimension of what it stands for, which is that of any one
+        # of its terms: a definition whose terms scale differently is refused.
+        representatives = {name: sympy.Add.make_args(sympy.expand(expression))[0]
+                           for name, expression in self._abbreviations_written_out().items()}
+        expression = given.subs(representatives, simultaneous=True)
+        unknown = sorted(expression.free_symbols - set(self.symbols), key=str)
+        if unknown:
+            raise ValueError('{} names {}, which {} not a symbol of this system.'.format(
+                given, ', '.join(map(str, unknown)), 'is' if len(unknown) == 1 else 'are'))
+        powers = monomial_to_powers(expression, list(self.symbols))
         if powers is None:
             raise ValueError(
                 '{} is not a monomial in this system\'s symbols.'.format(monomial))

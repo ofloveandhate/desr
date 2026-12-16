@@ -205,8 +205,7 @@ replaces it.
     either side is any expression in the system's symbols and defined
     names, or a number, which is dimensionless, where a plain Python number
     raised `AttributeError` (#87).  `dimension_requirements` is a tuple of
-    `(lhs, rhs)` pairs, and the constructor keyword `same_units` is
-    `same_dimensions`, a list of them.  A side that is 0, or that a
+    `(lhs, rhs)` pairs.  A side that is 0, or simplifies to 0, or that a
     substitution makes 0, is refused: 0 has no dimension.
   - A same-dimension requirement on a defined parameter, such as
     `[K] = 1` with `K := k*m`, is written out in full when the scaling is
@@ -215,6 +214,12 @@ replaces it.
   - `ODESystem.is_dimensionless(monomial)`: whether every scaling of the
     system leaves a monomial alone, which is `dimension_of(monomial) == 1`.
     (#69)
+  - `dimension_of` refuses a name the system does not have and 0, and gives
+    an abbreviation the dimension of what it stands for.  It took an unknown
+    name, and an abbreviation, to be dimensionless.
+  - `dimensionless_expressions` writes a same-dimension requirement in the
+    system's symbols, as the exponent matrix reads it, and gives its `of` as
+    the `(lhs, rhs)` pair.
 
 ### Reading and writing TeX
 
