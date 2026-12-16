@@ -476,14 +476,11 @@ class TestInvariantClassification(TestCase):
 
     def test_the_names_are_the_reduced_systems_own_variables(self):
         ''' The keys must be lookup-friendly: the symbols the reduced system actually has. '''
-        for scheme in ('parameter', 'general'):
-            with self.subTest(scheme=scheme):
-                translator = ODETranslator(self.prey_predator)
-                if scheme == 'parameter':
-                    reduced = translator.translate_parameter()
-                else:
-                    reduced = translator.translate_general()
-                meanings = translator.named_symbols(scheme=scheme)
+        for system in (self.prey_predator, self.hl66):
+            with self.subTest(variables=tuple(map(str, system.symbols))):
+                translator = ODETranslator(system)
+                reduced = translator.translate()
+                meanings = translator.named_symbols()
                 self.assertEqual(tuple(reduced.symbols), tuple(meanings))
 
     def test_exactly_one_variable_is_the_one_to_integrate_against(self):
@@ -492,24 +489,16 @@ class TestInvariantClassification(TestCase):
         There is one under every scheme, even where no invariant is a rescaled clock.
         '''
         for system in (self.prey_predator, self.hl66):
-            for scheme in ('parameter', 'general'):
-                if scheme == 'parameter' and system is self.hl66:
-                    continue  # the parameter scheme does not apply to HL 6.6
-                with self.subTest(scheme=scheme, variables=tuple(map(str, system.symbols))):
-                    translator = ODETranslator(system)
-                    kinds = translator.symbol_kinds(scheme=scheme)
-                    clocks = [name for name, kind in kinds.items() if kind == 'independent']
-                    self.assertEqual(1, len(clocks))
-                    if scheme == 'general':
-                        # Whichever symbol the reduced system integrates against: the
-                        # system's own `t` where the clock comes through the reduction
-                        # meaning `t`, and `tau` where an invariant was identified with
-                        # it and it means that invariant instead.  Checked against the
-                        # reduction rather than spelled out, so that the report and the
-                        # reduction cannot drift apart.
-                        self.assertEqual(
-                            translator.translate_general().independent_variable,
-                            clocks[0])
+            with self.subTest(variables=tuple(map(str, system.symbols))):
+                translator = ODETranslator(system)
+                kinds = translator.symbol_kinds()
+                clocks = [name for name, kind in kinds.items() if kind == 'independent']
+                # Whichever symbol the reduced system integrates against: the system's
+                # own `t` where the clock comes through the reduction meaning `t`, and
+                # `tau` where an invariant was identified with it and it means that
+                # invariant instead.  Checked against the reduction rather than spelled
+                # out, so that the report and the reduction cannot drift apart.
+                self.assertEqual([translator.translate().independent_variable], clocks)
 
     def test_a_rescaled_clock_is_a_dependent_until_it_is_identified(self):
         '''
@@ -596,9 +585,9 @@ class TestInvariantClassification(TestCase):
         auxiliaries = [name for name, kind in kinds.items() if kind == 'auxiliary']
         self.assertEqual(translator.r, len(auxiliaries))
         self.assertEqual(('mu_1', 'mu_2', 'mu_3'), tuple(map(str, auxiliaries)))
-        # And the parameter scheme makes none.
-        kinds = translator.symbol_kinds(scheme='parameter')
-        self.assertNotIn('auxiliary', kinds.values())
+        # And the parameter scheme, this system's, makes none.
+        self.assertEqual(ReductionScheme.PARAMETER, translator.scheme())
+        self.assertNotIn('auxiliary', translator.symbol_kinds().values())
 
     def test_a_surviving_auxiliary_is_always_one_that_moves(self):
         '''
@@ -621,12 +610,8 @@ class TestInvariantClassification(TestCase):
     def test_dropping_the_auxiliaries_drops_them_from_both_maps(self):
         translator = ODETranslator(self.prey_predator)
         reduced = translator.translate_general(include_aux_vars=False)
-        meanings = translator.named_symbols(scheme='general',
-                                              include_aux_vars=False)
-        kinds = translator.symbol_kinds(scheme='general',
-                                          include_aux_vars=False)
-        self.assertEqual(tuple(reduced.symbols), tuple(meanings))
-        self.assertNotIn('auxiliary', kinds.values())
+        self.assertEqual(tuple(reduced.symbols), tuple(reduced.named_symbols))
+        self.assertNotIn('auxiliary', reduced.symbol_kinds.values())
 
     def test_the_general_scheme_pairs_hubert_labahns_monomials_with_desrs_names(self):
         # Their x, y_1, y_2 are the same monomials, under desr's names.
@@ -635,15 +620,15 @@ class TestInvariantClassification(TestCase):
                          {str(name): str(monomial) for name, monomial
                           in translator.named_symbols().items()})
 
-    def test_the_scheme_may_be_said_rather_than_inferred(self):
+    def test_another_scheme_is_asked_by_running_it(self):
         '''
-        Which columns a reduction keeps depends on the scheme, so a caller who will run
-        `translate_general` on a system `translate` would have given to the parameter
-        scheme must be able to say so.  The names do not depend on it.
+        The report describes `translate()`.  A caller who runs `translate_general` on a
+        system `translate` gives to the parameter scheme reads that reduction's names off
+        its result, and the names do not depend on the scheme.
         '''
         translator = ODETranslator(self.prey_predator)
         inferred = translator.named_symbols()
-        general = translator.named_symbols(scheme='general')
+        general = translator.translate_general().named_symbols
         self.assertEqual(('kappa_1', 'kappa_2', 'kappa_3', 'tau', 'nu_1', 'nu_2'),
                          tuple(str(n) for n in inferred))
         # The same names for the same monomials under both: the general scheme takes the
@@ -977,6 +962,15 @@ class TestTheReportsTakeNoSymbols(TestCase):
                      'parameter_auxiliaries', 'normalisations', 'parameter_invariants',
                      'dependent_invariants', 'indep_var_invariants', 'rewrite_rules',
                      'moving_frame', 'rational_section'):
+            with self.subTest(name=name):
+                parameters = inspect.signature(getattr(ODETranslator, name)).parameters
+                self.assertEqual(['self'], list(parameters))
+
+    def test_the_reports_of_the_reduced_system_take_no_options(self):
+        # They describe `translate()`; another reduction is asked by running it, and its
+        # result carries the same records.
+        import inspect
+        for name in ('named_symbols', 'symbol_kinds', 'invariant_names', 'auxiliary_names'):
             with self.subTest(name=name):
                 parameters = inspect.signature(getattr(ODETranslator, name)).parameters
                 self.assertEqual(['self'], list(parameters))
@@ -1321,7 +1315,7 @@ class TestParameterValuesThroughTranslation(TestCase):
                               translator.translate_general)]:
             with self.subTest(scheme=name):
                 reduced = reduce()
-                named = translator.named_symbols(name)
+                named = reduced.named_symbols
                 expected = {symbol for symbol in reduced.parameters
                             if system.value_of(named[symbol]) is not None}
                 self.assertEqual(set(reduced.parameter_values), expected)

@@ -449,20 +449,24 @@ class TestTheReportsDescribeTheReduction(TestCase):
     '''
 
     def reductions(self):
-        ''' Every (case, scheme, reduction) with both steps on, as the reports assume. '''
+        '''
+        Every (case, scheme, reduction) the reports describe: the default reduction
+        under the translator's own scheme, which is what `translate()` performs.
+        '''
         for shape, seed in CASES:
             scheme = case(shape, seed)[1].scheme()
-            yield shape, seed, ReductionScheme.GENERAL, general(shape, seed, True, True)
             if scheme == ReductionScheme.PARAMETER:
                 yield shape, seed, scheme, parameter(shape, seed)
-            if scheme == ReductionScheme.DEP_VAR:
+            elif scheme == ReductionScheme.DEP_VAR:
                 yield shape, seed, scheme, dep_var(shape, seed, True)
+            else:
+                yield shape, seed, scheme, general(shape, seed, True, True)
 
     def test_the_named_symbols(self):
         for shape, seed, scheme, reduced in self.reductions():
             with self.subTest(shape=shape, seed=seed, scheme=scheme.name):
                 _, translator = case(shape, seed)
-                reported = translator.named_symbols(scheme=scheme)
+                reported = translator.named_symbols()
                 self.assertEqual(tuple(reduced.symbols), tuple(reported))
                 self.assertEqual(dict(reduced.named_symbols), dict(reported))
 
@@ -475,18 +479,18 @@ class TestTheReportsDescribeTheReduction(TestCase):
             with self.subTest(shape=shape, seed=seed, scheme=scheme.name):
                 _, translator = case(shape, seed)
                 if scheme == ReductionScheme.PARAMETER:
-                    expected = tuple(translator.invariant_names(scheme))
+                    expected = tuple(translator.invariant_names())
                 else:
                     expected = ((reduced.independent_variable,)
-                                + tuple(translator.auxiliary_names(scheme))
-                                + tuple(translator.invariant_names(scheme)))
+                                + tuple(translator.auxiliary_names())
+                                + tuple(translator.invariant_names()))
                 self.assertEqual(expected, tuple(reduced.symbols))
 
     def test_exactly_one_symbol_is_the_one_to_integrate_against(self):
         for shape, seed, scheme, reduced in self.reductions():
             with self.subTest(shape=shape, seed=seed, scheme=scheme.name):
                 _, translator = case(shape, seed)
-                kinds = translator.symbol_kinds(scheme=scheme)
+                kinds = translator.symbol_kinds()
                 clocks = [name for name, kind in kinds.items() if kind == 'independent']
                 self.assertEqual([reduced.independent_variable], clocks)
 

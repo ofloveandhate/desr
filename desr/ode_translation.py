@@ -4342,22 +4342,28 @@ class ODETranslator(object):
         variables = self._validate_variables(None, self.n, 'y', True)
         return scale_action(variables, self.herm_mult_n)
 
-    def invariant_names(self, scheme=None):
+    def invariant_names(self):
         '''
         The names the reduction gives the invariants it keeps.
 
         Describes the reduction :meth:`translate` performs; see :meth:`auxiliary_names` on
-        why it takes no options.
+        why it takes no options.  It is shorter than :meth:`invariant_monomials` wherever
+        the reduction takes an invariant as its clock, so to read names beside monomials
+        column by column, use :meth:`column_names` with :meth:`forward_monomials`.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
         >>> translator = ODETranslator(system)
         >>> translator.invariant_names()
         (kappa_1, kappa_2, kappa_3, tau, nu_1, nu_2)
-        >>> translator.invariant_names(scheme='general')
-        (kappa_1, kappa_2, kappa_3, nu_1, nu_2)
+
+        Another reduction is asked by running it; the general scheme takes `k*t/h` as its
+        clock and does not name it among the invariants:
+
+        >>> translator.translate_general().named_symbols
+        {tau: k*t/h, kappa_1: d/K, kappa_2: h*r/k, kappa_3: h*s/k, nu_1: n/K, nu_2: h*p/K}
         '''
-        return self._invariant_names_for(self._own_system(), scheme)
+        return self._invariant_names_for(self._own_system())
 
     def _invariant_names_for(self, system=None, scheme=None, normalise_parameters=True,
                              rescale_clock=True, include_aux_vars=True):
@@ -4444,7 +4450,7 @@ class ODETranslator(object):
         variables = self._validate_variables(None, self.n, 'x', True)
         return scale_action(variables, self.herm_mult_i)
 
-    def auxiliary_names(self, scheme=None):
+    def auxiliary_names(self):
         '''
         The names the reduction gives the auxiliaries it keeps.
 
@@ -4459,13 +4465,13 @@ class ODETranslator(object):
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
         >>> translator = ODETranslator(system)
-        >>> translator.auxiliary_names(scheme='general')
+        >>> translator.auxiliary_names()
         ()
         >>> translator.translate_general(
         ... normalise_parameters=False).auxiliary_names
         (mu_1, mu_2, mu_3)
         '''
-        return self._auxiliary_names_for(self._own_system(), scheme)
+        return self._auxiliary_names_for(self._own_system())
 
     def _auxiliary_names_for(self, system=None, scheme=None, normalise_parameters=True,
                              rescale_clock=True):
@@ -4762,24 +4768,23 @@ class ODETranslator(object):
         symbols = self._validate_variables(tuple(system.symbols), self.n, 'y', True)
         return _pinned_by(self.inv_herm_mult, symbols, normalised)
 
-    def symbol_kinds(self, scheme=None, include_aux_vars=True):
+    def symbol_kinds(self):
         '''
         The kind of each symbol of the reduction :meth:`translate` performs.
 
-        Takes no normalisation options, for the reason :meth:`named_symbols` gives.  A
-        reduction run with other options is asked directly:
-        :attr:`~desr.ode_system.ODESystem.symbol_kinds`.
+        Takes no options, for the reason :meth:`named_symbols` gives.  A reduction run
+        another way is asked directly: :attr:`~desr.ode_system.ODESystem.symbol_kinds`.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
         >>> translator = ODETranslator(system)
-        >>> translator.symbol_kinds(scheme='general')
-        {tau: 'independent', kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', nu_1: 'dependent', nu_2: 'dependent'}
+        >>> translator.symbol_kinds()
+        {kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', tau: 'independent', nu_1: 'dependent', nu_2: 'dependent'}
         >>> translator.translate_general(
         ... normalise_parameters=False).symbol_kinds
         {tau: 'independent', mu_1: 'auxiliary', mu_2: 'auxiliary', mu_3: 'auxiliary', kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', nu_1: 'dependent', nu_2: 'dependent'}
         '''
-        return self._symbol_kinds_for(self._own_system(), scheme, include_aux_vars)
+        return self._symbol_kinds_for(self._own_system())
 
     def _symbol_kinds_for(self, system, scheme=None, include_aux_vars=True,
                           normalise_parameters=True, rescale_clock=True):
@@ -5157,14 +5162,14 @@ class ODETranslator(object):
         return (list(scale_action(symbols, deflated[:, :self.r])),
                 list(scale_action(symbols, deflated[:, self.r:])))
 
-    def named_symbols(self, scheme=None, include_aux_vars=True):
+    def named_symbols(self):
         '''
         What each symbol of the reduction :meth:`translate` performs stands for.
 
-        Takes no normalisation options: those belong to a reduction, and a report that
-        restates them is a second place for them to be said and so a second place for
-        them to be said differently.  To ask about a reduction run with other options,
-        run it and ask the result --
+        Takes no options -- not the scheme, and not the reduction's options: those belong
+        to a reduction, and a report that restates them is a second place for them to be
+        said and so a second place for them to be said differently.  To ask about a
+        reduction run another way, run it and ask the result --
         :attr:`~desr.ode_system.ODESystem.named_symbols`.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
@@ -5175,7 +5180,7 @@ class ODETranslator(object):
         >>> translator.translate().named_symbols
         {kappa_1: d/K, kappa_2: h*r/k, kappa_3: h*s/k, tau: k*t/h, nu_1: n/K, nu_2: h*p/K}
         '''
-        return self._named_symbols_for(self._own_system(), scheme, include_aux_vars)
+        return self._named_symbols_for(self._own_system())
 
     def _named_symbols_for(self, system, scheme=None, include_aux_vars=True,
                            normalise_parameters=True, rescale_clock=True):

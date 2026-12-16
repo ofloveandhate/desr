@@ -164,6 +164,16 @@ replaces it.
     written in the system's own symbols.  Nothing passed it but with the
     default, `auxiliary_kinds` called every auxiliary a dependent when given
     other symbols, and `normalisations` ignored it.
+  - `named_symbols`, `symbol_kinds`, `invariant_names` and `auxiliary_names`
+    take no `scheme` and no `include_aux_vars`: they describe the reduction
+    `translate()` makes.  A reduction made another way is asked by running
+    it and reading the result's own `named_symbols`, `symbol_kinds` and
+    `auxiliary_names`, which is the only way to ask about
+    `normalise_parameters` and `rescale_clock`, which these never took.
+    `invariant_names()` is shorter than `invariant_monomials()` wherever
+    the reduction takes an invariant as its clock; to read names beside
+    monomials column by column, use `column_names()` with
+    `forward_monomials()`.
   - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
     describe the translator as it stands, under the scheme `scheme()` gives,
     as every other report of the columns does.  With one set of names the
