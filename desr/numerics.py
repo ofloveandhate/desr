@@ -659,7 +659,10 @@ class NumericTranslator(object):
                     if name is not None:
                         rates.append(
                             sympy.simplify(self.reduced.derivative_dict[name] / name))
-                        named.append(name)
+                        # An auxiliary that is the clock is the independent variable, which
+                        # every rate may involve; it is not one the others may not.
+                        if name != self.reduced.independent_variable:
+                            named.append(name)
                         continue
                     # Dropped by `include_aux_vars=False`, and it moves, so its equation
                     # is the one thing the record cannot supply.  Reduce the same system
@@ -674,11 +677,17 @@ class NumericTranslator(object):
                         to_mine = {symbol: mine[monomial] for symbol, monomial
                                    in carrier.named_symbols.items()
                                    if monomial in mine and mine[monomial] != symbol}
-                    kept = carrier.auxiliary_names[column]
+                        # By the quantity each stands for, not by position: an auxiliary
+                        # that is the clock is the carrier's clock, not one of its
+                        # auxiliaries.
+                        carried = {monomial: symbol for symbol, monomial
+                                   in carrier.named_symbols.items()}
+                    kept = carried[monomials[column]]
                     rates.append(sympy.simplify(
                         carrier.derivative_dict[kept] / kept).subs(
                             to_mine, simultaneous=True))
-                    named.append(kept)
+                    if kept != carrier.independent_variable:
+                        named.append(kept)
 
                 for rate, name in zip(rates, self._auxiliaries):
                     if named and rate.has(*named):

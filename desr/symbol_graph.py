@@ -11,11 +11,12 @@ the exponent with which its source appears in its target.  Reading it:
 
 - the **sign** of an edge is numerator versus denominator.  A negative edge into an
   invariant means that invariant divides by that symbol;
-- :meth:`~desr.ode_translation.ODETranslator.forward_symbols_that_must_not_be_zero` is an edge
-  filter: a symbol qualifies when it has any edge into an auxiliary, which the reduction
-  sets to 1, or a negative edge into an invariant.  A *positive* edge into an invariant and
-  nothing into an auxiliary is the harmless case, where the invariant is simply zero, and is
-  how a zero initial condition survives a reduction;
+- :meth:`~desr.ode_translation.ODETranslator.symbols_that_must_not_be_zero`, forward, is
+  mostly an edge filter: a symbol qualifies when it has any edge into an auxiliary, which
+  the reduction sets to 1, or a negative edge into an invariant.  A *positive* edge into an
+  invariant and nothing into an auxiliary is the harmless case, where the invariant is
+  simply zero, and is how a zero initial condition survives a reduction -- unless that
+  invariant is the reduced clock, which has to move, so every edge into it qualifies;
 - the **degree** of an original symbol is how many reduced quantities it takes part in;
 - an edge into the auxiliary block says which parameter was absorbed, and into which
   auxiliary.
@@ -179,7 +180,12 @@ def symbol_graph(translator, direction=FORWARD):
             written beside the monomial it would read as a constraint on symbols the
             caller chose freely.
         ``must_not_be_zero``
-            whether this symbol is one the translation in **this** direction divides by.
+            whether this symbol is one the translation in **this** direction needs nonzero:
+            one it divides by, or, forward, one the reduced clock needs in order to move.
+        ``must_not_be_zero_round_trip``
+            whether this symbol is one the round trip needs nonzero, original to reduced
+            and back or reduced to original and back.  On both layers, and the same in
+            both directions, since a round trip goes both ways.
         ``monomial``
             what this symbol equals in terms of the **other** layer: a reduced symbol as a
             monomial in the original ones, an original symbol as a monomial in the reduced
@@ -231,7 +237,7 @@ def symbol_graph(translator, direction=FORWARD):
     >>> sorted(str(symbol) for (layer, symbol), data in graph.nodes(data=True)
     ...        if layer == 'original' and data['must_not_be_zero'])
     ['e_0', 'k_1']
-    >>> translator.forward_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('forward')
     (e_0, k_1)
 
     An edge is one exponent, and the invariant it points into is the monomial it belongs
@@ -312,14 +318,17 @@ def symbol_graph(translator, direction=FORWARD):
     # concentration in units of s_0", which is why `u = s/s_0` has no `s_0` left in it.
     sent_to_one = set(translator.normalisations())
 
-    # Note that this, `column_names` and `reverse_symbols_that_must_not_be_zero` are all
+    # Note that this, `column_names` and `symbols_that_must_not_be_zero('reverse')` are all
     # asked afresh, and none of them is told a scheme.  See the class docstring's note on
     # why there is no `scheme` argument.
 
     divides_by = {
-        ORIGINAL: set(translator.forward_symbols_that_must_not_be_zero()),
-        REDUCED: set(translator.reverse_symbols_that_must_not_be_zero()),
+        ORIGINAL: set(translator.symbols_that_must_not_be_zero('forward')),
+        REDUCED: set(translator.symbols_that_must_not_be_zero('reverse')),
     }
+    # Each side's own: the two can spell a symbol alike and mean different quantities.
+    round_trip = translator.symbols_that_must_not_be_zero('round trip')
+    round_trip = {ORIGINAL: set(round_trip.original), REDUCED: set(round_trip.reduced)}
 
     def started_by(initial):
         '''Each symbol that is an initial value, with the dependents that start at it.'''
@@ -350,6 +359,7 @@ def symbol_graph(translator, direction=FORWARD):
             'must_be_supplied': False,
             'must_not_be_zero': (direction == FORWARD
                                  and symbol in divides_by[ORIGINAL]),
+            'must_not_be_zero_round_trip': symbol in round_trip[ORIGINAL],
         }
         if symbol in original_values:
             attributes['value'] = original_values[symbol]
@@ -373,6 +383,7 @@ def symbol_graph(translator, direction=FORWARD):
             'normalised': normalised,
             'must_not_be_zero': (direction == REVERSE
                                  and symbol in divides_by[REDUCED]),
+            'must_not_be_zero_round_trip': symbol in round_trip[REDUCED],
         }
         attributes['must_be_supplied'] = normalised and direction == REVERSE
 
@@ -632,6 +643,22 @@ def _circle_swatch(legend, orig_handle, xdescent, ydescent, width, height, fonts
 #: figure actually uses.
 _KIND_SWATCHES = {'parameter': _square_swatch, 'dependent': _circle_swatch}
 
+#: The round trip's mark: a dashed outline inside the vertex, this fraction of its area.
+_ROUND_TRIP_SIZE = 0.45
+_ROUND_TRIP_DASHES = (0, (2.0, 1.5))
+
+
+def _dashed_circle_swatch(legend, orig_handle, xdescent, ydescent, width, height,
+                          fontsize):
+    '''The round trip's key entry: the dashed inner outline, on its own.'''
+    import matplotlib.patches
+
+    return matplotlib.patches.Circle(
+        (width / 2.0 - xdescent, height / 2.0 - ydescent),
+        radius=0.5 * _swatch_side(legend, fontsize) * _ROUND_TRIP_SIZE ** 0.5,
+        facecolor='none', edgecolor=orig_handle.get_edgecolor(),
+        linewidth=orig_handle.get_linewidth(), linestyle=orig_handle.get_linestyle())
+
 
 def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
                       latex=True, legend=True, width=1.0, height=1.0, font_size=10,
@@ -741,6 +768,22 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
                         alpha=_GONE_ALPHA if gone else None)
                     if auxiliary:
                         drawn.set_hatch(_AUXILIARY_HATCH)
+
+    # The round trip's mark sits inside the shape, dashed, so that it can share a vertex
+    # with the bold border the direction drawn gives: a symbol can be needed by both.
+    for kind, shape in _KIND_SHAPES:
+        for gone in (False, True):
+            nodes = [node for node, data in graph.nodes(data=True)
+                     if data.get('must_not_be_zero_round_trip') and data['kind'] == kind
+                     and (node in faded) == gone]
+            if not nodes:
+                continue
+            inner = networkx.draw_networkx_nodes(
+                graph, positions, nodelist=nodes, ax=ax, node_shape=shape,
+                node_color='none', node_size=_ROUND_TRIP_SIZE * node_size,
+                edgecolors=_BORDER, linewidths=1.0,
+                alpha=_GONE_ALPHA if gone else None)
+            inner.set_linestyle(_ROUND_TRIP_DASHES)
 
     for style, colour, keep in (('solid', '#1f3b63', lambda e: e > 0),
                                 ('dashed', '#8c2f39', lambda e: e < 0)):
@@ -877,6 +920,15 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
             handles.append((marker('o', 'white', 2.0, scale=0.78),
                             marker('s', 'white', 2.0, scale=0.78)))
             labels.append('must not be zero')
+
+        if any(data.get('must_not_be_zero_round_trip')
+               for _, data in graph.nodes(data=True)):
+            handle = matplotlib.patches.Patch(facecolor='none', edgecolor=_BORDER,
+                                              linewidth=1.0, linestyle=_ROUND_TRIP_DASHES)
+            handler_map[handle] = matplotlib.legend_handler.HandlerPatch(
+                patch_func=_dashed_circle_swatch)
+            handles.append(handle)
+            labels.append('must not be zero, round trip')
 
         auxiliaries = [data for _, data in graph.nodes(data=True) if data['auxiliary']]
         if auxiliaries:

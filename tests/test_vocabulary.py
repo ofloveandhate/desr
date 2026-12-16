@@ -254,7 +254,8 @@ class TestMonomialsVersusNames(TestCase):
 
     def test_the_parameter_scheme_names_no_auxiliaries(self):
         ''' It normalises them to 1 and keeps none, so there is nothing to name. '''
-        self.assertEqual((), self.translator.auxiliary_names(scheme='parameter'))
+        self.assertEqual(ReductionScheme.PARAMETER, self.translator.scheme())
+        self.assertEqual((), self.translator.auxiliary_names())
         # The monomials still exist -- they are a property of the multiplier, not of a
         # reduction that was run.
         self.assertEqual(3, len(self.translator.auxiliary_monomials()))
@@ -270,17 +271,9 @@ class TestMonomialsVersusNames(TestCase):
                 self.assertFalse(hasattr(self.translator, name))
 
     def test_names_match_what_translate_actually_produces(self):
-        for scheme in ('parameter', 'general'):
-            with self.subTest(scheme=scheme):
-                if scheme == 'parameter':
-                    reduced = self.translator.translate_parameter()
-                    expected = self.translator.invariant_names(scheme)
-                else:
-                    reduced = self.translator.translate_general()
-                    expected = ((reduced.independent_variable,)
-                                + self.translator.auxiliary_names(scheme)
-                                + self.translator.invariant_names(scheme))
-                self.assertEqual(tuple(reduced.symbols), tuple(expected))
+        # The names describe `translate()`; another reduction is asked by running it.
+        self.assertEqual(tuple(self.translator.translate().symbols),
+                         tuple(self.translator.invariant_names()))
 
 
 class TestStoredProvenance(TestCase):
@@ -433,7 +426,7 @@ class TestClassificationSurvivesTheReduction(TestCase):
 
     def test_a_parameter_monomial_becomes_a_parameter(self):
         reduced = self.translator.translate_general()
-        named = self.translator.named_symbols(scheme='general')
+        named = reduced.named_symbols
         dynamic = set(self.system.variables)
         for symbol, monomial in named.items():
             if symbol == reduced.independent_variable:
@@ -488,7 +481,7 @@ class TestClassificationSurvivesTheReduction(TestCase):
         reduced = translator.translate_general()
 
         conserved = sympify_expression('E*k_0_1/k_2_3')
-        named = translator.named_symbols(scheme='general')
+        named = reduced.named_symbols
         symbol = next(s for s, monomial in named.items() if monomial == conserved)
 
         self.assertIn(symbol, reduced.dependents)
@@ -523,8 +516,9 @@ class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
         self.translator = ODETranslator(self.system)
 
     def test_the_kinds_agree_under_the_parameter_scheme(self):
-        reduced = self.translator.translate_parameter()
-        kinds = self.translator.symbol_kinds(scheme='parameter')
+        self.assertEqual(ReductionScheme.PARAMETER, self.translator.scheme())
+        reduced = self.translator.translate()
+        kinds = self.translator.symbol_kinds()
         self.assertEqual(set(reduced.parameters),
                          {s for s, kind in kinds.items() if kind == 'parameter'})
         self.assertEqual(set(reduced.dependents),
@@ -533,10 +527,12 @@ class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
                          {s for s, kind in kinds.items() if kind == 'independent'})
 
     def test_the_auxiliaries_agree_under_the_general_scheme(self):
-        reduced = self.translator.translate_general()
-        kinds = self.translator.symbol_kinds(scheme='general')
+        # A reduction other than `translate()` is read off its result, whose records agree.
+        reduced = self.translator.translate_general(normalise_parameters=False)
+        self.assertTrue(reduced.auxiliary_names)
         self.assertEqual(set(reduced.auxiliary_names),
-                         {s for s, kind in kinds.items() if kind == 'auxiliary'})
+                         {s for s, kind in reduced.symbol_kinds.items()
+                          if kind == 'auxiliary'})
 
     def test_the_expected_count_matches_what_comes_out(self):
         for scheme, include in (('parameter', True), ('general', True), ('general', False)):
@@ -550,14 +546,8 @@ class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
                     len(reduced.symbols))
 
     def test_the_names_match_the_reduced_systems_symbols(self):
-        for scheme in ('parameter', 'general'):
-            with self.subTest(scheme=scheme):
-                if scheme == 'parameter':
-                    reduced = self.translator.translate_parameter()
-                else:
-                    reduced = self.translator.translate_general()
-                named = self.translator.named_symbols(scheme=scheme)
-                self.assertEqual(set(reduced.symbols), set(named))
+        reduced = self.translator.translate()
+        self.assertEqual(set(reduced.symbols), set(self.translator.named_symbols()))
 
 
 class TestTheDependentVariableSchemesNames(TestCase):

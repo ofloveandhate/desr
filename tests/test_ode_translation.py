@@ -476,14 +476,11 @@ class TestInvariantClassification(TestCase):
 
     def test_the_names_are_the_reduced_systems_own_variables(self):
         ''' The keys must be lookup-friendly: the symbols the reduced system actually has. '''
-        for scheme in ('parameter', 'general'):
-            with self.subTest(scheme=scheme):
-                translator = ODETranslator(self.prey_predator)
-                if scheme == 'parameter':
-                    reduced = translator.translate_parameter()
-                else:
-                    reduced = translator.translate_general()
-                meanings = translator.named_symbols(scheme=scheme)
+        for system in (self.prey_predator, self.hl66):
+            with self.subTest(variables=tuple(map(str, system.symbols))):
+                translator = ODETranslator(system)
+                reduced = translator.translate()
+                meanings = translator.named_symbols()
                 self.assertEqual(tuple(reduced.symbols), tuple(meanings))
 
     def test_exactly_one_variable_is_the_one_to_integrate_against(self):
@@ -492,24 +489,16 @@ class TestInvariantClassification(TestCase):
         There is one under every scheme, even where no invariant is a rescaled clock.
         '''
         for system in (self.prey_predator, self.hl66):
-            for scheme in ('parameter', 'general'):
-                if scheme == 'parameter' and system is self.hl66:
-                    continue  # the parameter scheme does not apply to HL 6.6
-                with self.subTest(scheme=scheme, variables=tuple(map(str, system.symbols))):
-                    translator = ODETranslator(system)
-                    kinds = translator.symbol_kinds(scheme=scheme)
-                    clocks = [name for name, kind in kinds.items() if kind == 'independent']
-                    self.assertEqual(1, len(clocks))
-                    if scheme == 'general':
-                        # Whichever symbol the reduced system integrates against: the
-                        # system's own `t` where the clock comes through the reduction
-                        # meaning `t`, and `tau` where an invariant was identified with
-                        # it and it means that invariant instead.  Checked against the
-                        # reduction rather than spelled out, so that the report and the
-                        # reduction cannot drift apart.
-                        self.assertEqual(
-                            translator.translate_general().independent_variable,
-                            clocks[0])
+            with self.subTest(variables=tuple(map(str, system.symbols))):
+                translator = ODETranslator(system)
+                kinds = translator.symbol_kinds()
+                clocks = [name for name, kind in kinds.items() if kind == 'independent']
+                # Whichever symbol the reduced system integrates against: the system's
+                # own `t` where the clock comes through the reduction meaning `t`, and
+                # `tau` where an invariant was identified with it and it means that
+                # invariant instead.  Checked against the reduction rather than spelled
+                # out, so that the report and the reduction cannot drift apart.
+                self.assertEqual([translator.translate().independent_variable], clocks)
 
     def test_a_rescaled_clock_is_a_dependent_until_it_is_identified(self):
         '''
@@ -596,9 +585,9 @@ class TestInvariantClassification(TestCase):
         auxiliaries = [name for name, kind in kinds.items() if kind == 'auxiliary']
         self.assertEqual(translator.r, len(auxiliaries))
         self.assertEqual(('mu_1', 'mu_2', 'mu_3'), tuple(map(str, auxiliaries)))
-        # And the parameter scheme makes none.
-        kinds = translator.symbol_kinds(scheme='parameter')
-        self.assertNotIn('auxiliary', kinds.values())
+        # And the parameter scheme, this system's, makes none.
+        self.assertEqual(ReductionScheme.PARAMETER, translator.scheme())
+        self.assertNotIn('auxiliary', translator.symbol_kinds().values())
 
     def test_a_surviving_auxiliary_is_always_one_that_moves(self):
         '''
@@ -621,12 +610,8 @@ class TestInvariantClassification(TestCase):
     def test_dropping_the_auxiliaries_drops_them_from_both_maps(self):
         translator = ODETranslator(self.prey_predator)
         reduced = translator.translate_general(include_aux_vars=False)
-        meanings = translator.named_symbols(scheme='general',
-                                              include_aux_vars=False)
-        kinds = translator.symbol_kinds(scheme='general',
-                                          include_aux_vars=False)
-        self.assertEqual(tuple(reduced.symbols), tuple(meanings))
-        self.assertNotIn('auxiliary', kinds.values())
+        self.assertEqual(tuple(reduced.symbols), tuple(reduced.named_symbols))
+        self.assertNotIn('auxiliary', reduced.symbol_kinds.values())
 
     def test_the_general_scheme_pairs_hubert_labahns_monomials_with_desrs_names(self):
         # Their x, y_1, y_2 are the same monomials, under desr's names.
@@ -635,15 +620,15 @@ class TestInvariantClassification(TestCase):
                          {str(name): str(monomial) for name, monomial
                           in translator.named_symbols().items()})
 
-    def test_the_scheme_may_be_said_rather_than_inferred(self):
+    def test_another_scheme_is_asked_by_running_it(self):
         '''
-        Which columns a reduction keeps depends on the scheme, so a caller who will run
-        `translate_general` on a system `translate` would have given to the parameter
-        scheme must be able to say so.  The names do not depend on it.
+        The report describes `translate()`.  A caller who runs `translate_general` on a
+        system `translate` gives to the parameter scheme reads that reduction's names off
+        its result, and the names do not depend on the scheme.
         '''
         translator = ODETranslator(self.prey_predator)
         inferred = translator.named_symbols()
-        general = translator.named_symbols(scheme='general')
+        general = translator.translate_general().named_symbols
         self.assertEqual(('kappa_1', 'kappa_2', 'kappa_3', 'tau', 'nu_1', 'nu_2'),
                          tuple(str(n) for n in inferred))
         # The same names for the same monomials under both: the general scheme takes the
@@ -785,7 +770,7 @@ class TestSymbolsThatMustNotBeZero(TestCase):
         system = self.system()
         translator = ODETranslator(system)
         # The auxiliaries are 1/(e_0*k_1) and e_0, so those two are what it divides by.
-        self.assertEqual(translator.forward_symbols_that_must_not_be_zero(),
+        self.assertEqual(translator.symbols_that_must_not_be_zero('forward'),
                          tuple(sympy.symbols('e_0 k_1')))
 
     def test_a_symbol_only_ever_in_a_numerator_is_not_listed(self):
@@ -793,35 +778,286 @@ class TestSymbolsThatMustNotBeZero(TestCase):
         # value is zero.  That is how a zero initial condition survives a reduction.
         system = self.system(['k_2', 'k_m1', 'k_1', 'e_0'])
         translator = ODETranslator(system)
-        self.assertNotIn(sympy.Symbol('e_0'), translator.forward_symbols_that_must_not_be_zero())
+        self.assertNotIn(sympy.Symbol('e_0'), translator.symbols_that_must_not_be_zero('forward'))
 
-    def test_every_listed_symbol_is_in_an_auxiliary_or_a_denominator(self):
+    def test_every_listed_symbol_is_in_an_auxiliary_a_denominator_or_the_clock(self):
         system = self.system()
         translator = ODETranslator(system)
-        listed = translator.forward_symbols_that_must_not_be_zero()
+        listed = translator.symbols_that_must_not_be_zero('forward')
+        clock = translator.translate().named_symbols[sympy.Symbol('tau')]
         for row, symbol in enumerate(system.symbols):
             in_auxiliary = any(e != 0 for e in translator.herm_mult_i[row, :])
             in_denominator = any(e < 0 for e in translator.herm_mult_n[row, :])
+            moves_the_clock = symbol in clock.free_symbols - {system.independent_variable}
             with self.subTest(symbol=symbol):
-                self.assertEqual(symbol in listed, in_auxiliary or in_denominator)
+                self.assertEqual(symbol in listed,
+                                 in_auxiliary or in_denominator or moves_the_clock)
 
     def test_a_column_operation_changes_the_answer(self):
         # Which is why it is a method and not a cached property, and why the guard cannot
         # sit at construction time: the choice is still being made.
         system = self.system()
         translator = ODETranslator(system)
-        before = translator.forward_symbols_that_must_not_be_zero()
+        before = translator.symbols_that_must_not_be_zero('forward')
         # Column 2 is the first invariant column; an auxiliary column cannot be the source
         # of the operation, since adding it would change the Hermite form.
         translator.multiplier_add_columns(0, 2)
-        self.assertNotEqual(before, translator.forward_symbols_that_must_not_be_zero())
+        self.assertNotEqual(before, translator.symbols_that_must_not_be_zero('forward'))
 
     def test_the_order_is_the_systems_order(self):
         system = self.system()
         translator = ODETranslator(system)
-        listed = translator.forward_symbols_that_must_not_be_zero()
+        listed = translator.symbols_that_must_not_be_zero('forward')
         positions = [list(system.symbols).index(symbol) for symbol in listed]
         self.assertEqual(positions, sorted(positions))
+
+
+class TestEverySchemeCarriesTheConstraints(TestCase):
+    '''
+    A constraint relates the parameters, and the reduced system must say the same thing
+    in its own symbols, under whichever scheme makes it.  Only the parameter scheme used
+    to carry constraints, so a reduction the options sent to the general scheme lost them.
+
+    The statement checked: each reduced constraint, its reduced symbols written as the
+    monomials they stand for, holds wherever the original constraint does.
+    '''
+
+    def holds(self, original, reduced):
+        named = reduced.named_symbols
+        solution = sympy.solve([c.lhs - c.rhs for c in original.constraints],
+                               dict=True)[0]
+        for constraint in reduced.constraints:
+            written = (constraint.lhs - constraint.rhs).subs(named, simultaneous=True)
+            self.assertEqual(0, sympy.simplify(written.subs(solution)))
+
+    def test_under_every_option(self):
+        system = ODESystem.from_equations(['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
+                                           'dp/dt = s*p*(1 - h*p / n)'])
+        system.add_constraint('d', 'K')
+        translator = ODETranslator(system)
+        for options in ({}, {'normalise_parameters': False}, {'rescale_clock': False},
+                        {'include_aux_vars': False}):
+            with self.subTest(**options):
+                reduced = translator.translate(**options)
+                self.assertEqual(1, len(reduced.constraints))
+                self.holds(system, reduced)
+        reduced = translator.translate_general()
+        self.assertEqual(1, len(reduced.constraints))
+        self.holds(system, reduced)
+
+    def test_the_oracle_can_fail(self):
+        system = ODESystem.from_equations(['dx/dt = -k*x + b'])
+        system.add_constraint('b', 'k')
+        reduced = ODETranslator(system).translate_general()
+        wrong = reduced.copy()
+        wrong._constraints = [sympy.Eq(sympy.Symbol('kappa_1'), 2)]
+        with self.assertRaises(AssertionError):
+            self.holds(system, wrong)
+
+    def test_a_constraint_the_multiplier_writes_through_variables_is_refused(self):
+        # A column operation that mixes a variable into the parameter group a constraint
+        # is about makes the rewritten relation one between reduced variables: true, but
+        # not a constraint, so the reduction is refused.
+        for into in ('k*t/h', 'n/K'):
+            for options in ({}, {'rescale_clock': False}, {'include_aux_vars': False}):
+                with self.subTest(into=into, **options):
+                    system = ODESystem.from_equations(
+                        ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
+                         'dp/dt = s*p*(1 - h*p / n)'])
+                    system.add_constraint('d', 'K')
+                    translator = ODETranslator(system)
+                    translator.multiplier_add_columns(translator.column_of('d/K'),
+                                                      translator.column_of(into))
+                    with self.assertRaises(ValueError) as caught:
+                        translator.translate(**options)
+                    message = str(caught.exception)
+                    self.assertIn('The constraint d = K cannot be carried', message)
+                    self.assertIn('Undo that operation', message)
+                    self.assertNotIn('_clock', message)
+
+    def test_under_the_dependent_variable_scheme(self):
+        system = ODESystem.from_equations(
+            ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z'])
+        system.add_constraint('g', 'b')
+        translator = ODETranslator(system)
+        self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
+        reduced = translator.translate()
+        self.assertEqual(1, len(reduced.constraints))
+        self.holds(system, reduced)
+
+
+class TestTheClockMustMoveAndTheRoundTrip(TestCase):
+    '''
+    #101.  `dx/dt = a - b*x - c*x**2`, with the parameter group `a*c/b**2` multiplied
+    into the clock `b*t`, has the clock `a*c*t/b`.  Nothing divides by `c`, but with
+    `c = 0` the clock is identically zero and the reduced equations say nothing, so the
+    forward direction needs `c`.  And `t` comes back as `nu_1 = b*t`, so the round trip
+    needs `t` away from 0.
+    '''
+
+    def translator(self):
+        translator = ODETranslator(ODESystem.from_equations(['dx/dt = a - b*x - c*x**2']))
+        translator.multiplier_add_columns(translator.column_of('a*c/b**2'),
+                                          translator.column_of('b*t'))
+        return translator
+
+    def test_a_symbol_the_clock_needs_is_forward(self):
+        translator = self.translator()
+        clock = translator.translate().named_symbols[sympy.Symbol('tau')]
+        c = sympy.Symbol('c')
+        # The oracle: c is in no denominator and no auxiliary, and it stops the clock.
+        self.assertEqual(sympy.sympify('a*c*t/b'), clock)
+        self.assertEqual(0, clock.subs(c, 0))
+        self.assertIn(c, translator.symbols_that_must_not_be_zero('forward'))
+        self.assertEqual(tuple(sympy.symbols('a b c')),
+                         translator.symbols_that_must_not_be_zero('forward'))
+
+    def test_the_round_trip_by_hand(self):
+        # Worked from the monomials, side by side.  #101: tau = a*c*t/b, nu_1 = b*t,
+        # nu_2 = b*x/a, the units mu_1 = 1/b and mu_2 = a/b; coming back a = mu_2/mu_1,
+        # b = 1/mu_1, c = tau/(mu_1*mu_2*nu_1), t = mu_1*nu_1, x = mu_2*nu_2.  Forward needs
+        # a, b (in the units) and c (the clock); reverse needs mu_1, mu_2, nu_1 (in
+        # denominators).  So the original side is a, b, c and what mu_1, mu_2 and nu_1 are
+        # made of, which adds t; the reduced side is mu_1, mu_2, nu_1 and what a, b and c
+        # come back as, which adds tau.
+        translator = self.translator()
+        S = sympy.symbols
+        self.assertEqual(sympy.sympify('tau/(mu_1*mu_2*nu_1)'),
+                         dict(zip(translator._own_system().symbols,
+                                  translator.reverse_monomials()))[S('c')])
+        self.assertEqual((S('a b c t'), S('mu_1 mu_2 tau nu_1')),
+                         translator.symbols_that_must_not_be_zero('round trip'))
+
+    def test_the_round_trip_of_other_systems_by_hand(self):
+        S = sympy.symbols
+        # Michaelis-Menten with kappa_1 times kappa_2: k_2 comes back as
+        # kappa_1/(kappa_2*mu_1), so reverse needs kappa_2 = k_m1/(e_0*k_1), and k_m1
+        # joins e_0 and k_1, which the units mu_1 = 1/(e_0*k_1), mu_2 = e_0 need.
+        mm = ODETranslator(ODESystem.from_equations(
+            ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+             'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']))
+        mm.multiplier_add_columns(mm.column_of('k_2/(e_0*k_1)'), mm.column_of('k_m1/(e_0*k_1)'))
+        self.assertEqual((S('e_0 k_1 k_m1'), S('mu_1 mu_2 kappa_2')),
+                         mm.symbols_that_must_not_be_zero('round trip'))
+        # The enzyme chain: the rate constants are the units, and x is in y/x and z/x;
+        # coming back, each rate constant is 1/mu_1 times others, and x is xi_1.  The
+        # conserved e and f are only ever in numerators, and are on neither side.
+        enzyme = ODETranslator(ChemicalReactionNetwork.from_diagram(
+            'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system())
+        self.assertEqual((S('k_0_1 k_2_3 k_4_5 x'), S('mu_1 mu_2 mu_3 xi_1')),
+                         enzyme.symbols_that_must_not_be_zero('round trip'))
+
+    def test_the_round_trip_is_a_named_pair(self):
+        round_trip = self.translator().symbols_that_must_not_be_zero('round trip')
+        original, reduced = round_trip
+        self.assertEqual(original, round_trip.original)
+        self.assertEqual(reduced, round_trip.reduced)
+
+    def test_a_name_given_in_the_naming_scheme_is_kept_to_its_side(self):
+        # The naming scheme may give a reduced symbol an original's spelling: here the
+        # reduced s is c/e_0 and the reduced c is s/c.  Original c is in a denominator, so
+        # the original side needs it, and coming back c = mu_2*s, so the reduced side
+        # needs s.  Neither the original s nor the reduced c is needed, and one list could
+        # not have said which c and which s it meant.
+        mm = ODETranslator(ODESystem.from_equations(
+            ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+             'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']),
+            naming_scheme={'dependents': ['s', 'c']})
+        mm.multiplier_add_columns(mm.column_of('s/e_0'), mm.column_of('c/e_0'), power=-1)
+        S = sympy.symbols
+        self.assertEqual((S('e_0 k_1 c'), S('mu_1 mu_2 s')),
+                         mm.symbols_that_must_not_be_zero('round trip'))
+        marked = {node for node, data in mm.symbol_graph().nodes(data=True)
+                  if data['must_not_be_zero_round_trip']}
+        self.assertIn(('original', S('c')), marked)
+        self.assertIn(('reduced', S('s')), marked)
+        self.assertNotIn(('original', S('s')), marked)
+        self.assertNotIn(('reduced', S('c')), marked)
+
+    def test_a_clock_that_would_not_move_is_refused(self):
+        # With c = 0 the clock a*c*t/b is identically zero.  Nothing divides by c, so it
+        # is the clock alone that refuses.
+        translator = self.translator()
+        translator._own_system().update_parameter_values({'c': 0})
+        with self.assertRaises(ValueError) as caught:
+            translator.translate()
+        message = str(caught.exception)
+        self.assertIn('clock is a monomial in c', message)
+        self.assertNotIn('divides by', message)
+        self.assertIn('rescale_clock=False', message)
+
+    def test_a_run_that_keeps_the_original_clock_does_not_need_it_to_move(self):
+        # The review's case: the refusal is about the clock this run takes, and keeping
+        # t makes c = 0 the harmless kind, a zero in a numerator.
+        translator = self.translator()
+        translator._own_system().update_parameter_values({'c': 0})
+        for options in ({'rescale_clock': False},
+                        {'rescale_clock': False, 'include_aux_vars': False}):
+            with self.subTest(options=options):
+                reduced = translator.translate_general(**options)
+                self.assertEqual(sympy.Symbol('t'), reduced.independent_variable)
+
+    def test_an_unknown_direction_is_refused_by_name(self):
+        with self.assertRaisesRegex(ValueError, "'sideways' is not a direction: use "
+                                    "'forward', 'reverse', 'round trip'"):
+            self.translator().symbols_that_must_not_be_zero('sideways')
+
+    def test_the_old_names_are_gone(self):
+        for name in ('forward_symbols_that_must_not_be_zero',
+                     'reverse_symbols_that_must_not_be_zero'):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(ODETranslator, name))
+
+    def test_the_symbol_graph_marks_the_round_trip_on_both_sides(self):
+        translator = self.translator()
+        round_trip = translator.symbols_that_must_not_be_zero('round trip')
+        sides = {'original': set(round_trip.original), 'reduced': set(round_trip.reduced)}
+        for direction in ('forward', 'reverse'):
+            graph = translator.symbol_graph(direction=direction)
+            for layer in ('original', 'reduced'):
+                with self.subTest(direction=direction, layer=layer):
+                    marked = {symbol for (side, symbol), data in graph.nodes(data=True)
+                              if side == layer and data['must_not_be_zero_round_trip']}
+                    self.assertEqual(sides[layer], marked)
+                    self.assertTrue(marked)
+
+
+class TestTheReportsTakeNoSymbols(TestCase):
+    '''
+    A translator is the reduction of one system and writes its reports in that system's
+    symbols.  The `variables` these took was never passed but with the default, and some
+    misread it: `auxiliary_kinds` called every auxiliary a dependent, and `normalisations`
+    ignored it.
+    '''
+
+    def test_none_takes_an_argument(self):
+        import inspect
+        for name in ('invariant_monomials', 'auxiliary_monomials', 'auxiliary_kinds',
+                     'parameter_auxiliaries', 'normalisations', 'parameter_invariants',
+                     'dependent_invariants', 'indep_var_invariants', 'rewrite_rules',
+                     'moving_frame', 'rational_section'):
+            with self.subTest(name=name):
+                parameters = inspect.signature(getattr(ODETranslator, name)).parameters
+                self.assertEqual(['self'], list(parameters))
+
+    def test_the_arguments_that_did_nothing_are_gone(self):
+        import inspect
+        from desr.ode_translation import extend_rectangular_matrix
+        from desr.sympy_helper import is_equation
+        for function, argument in ((ODETranslator.translate_dep_var, 'rescale_clock'),
+                                   (extend_rectangular_matrix, 'check_unimodular'),
+                                   (is_equation, 'check_true')):
+            with self.subTest(function=function.__name__):
+                self.assertNotIn(argument, inspect.signature(function).parameters)
+
+    def test_the_reports_of_the_reduced_system_take_no_options(self):
+        # They describe `translate()`; another reduction is asked by running it, and its
+        # result carries the same records.
+        import inspect
+        for name in ('named_symbols', 'symbol_kinds', 'invariant_names', 'auxiliary_names'):
+            with self.subTest(name=name):
+                parameters = inspect.signature(getattr(ODETranslator, name)).parameters
+                self.assertEqual(['self'], list(parameters))
 
 
 class TestTranslatingWithAZeroValue(TestCase):
@@ -858,7 +1094,7 @@ class TestTranslatingWithAZeroValue(TestCase):
         system = self.system()
         system.update_parameter_values({'e_0': 0})
         translator = ODETranslator(system)
-        self.assertIn(sympy.Symbol('e_0'), translator.forward_symbols_that_must_not_be_zero())
+        self.assertIn(sympy.Symbol('e_0'), translator.symbols_that_must_not_be_zero('forward'))
 
     def test_a_zero_value_on_a_symbol_it_does_not_divide_by_is_fine(self):
         system = self.system(['k_2', 'k_m1', 'k_1', 'e_0'])
@@ -906,11 +1142,11 @@ class TestBothDirections(TestCase):
 
     def test_the_two_directions_give_different_answers(self):
         self.assertNotEqual(
-            set(self.translator.forward_symbols_that_must_not_be_zero()),
-            set(self.translator.reverse_symbols_that_must_not_be_zero()))
+            set(self.translator.symbols_that_must_not_be_zero('forward')),
+            set(self.translator.symbols_that_must_not_be_zero('reverse')))
 
     def test_the_reverse_answer_is_over_the_reduced_symbols(self):
-        reverse = self.translator.reverse_symbols_that_must_not_be_zero()
+        reverse = self.translator.symbols_that_must_not_be_zero('reverse')
         self.assertEqual(reverse, tuple(sympy.symbols('mu_1 mu_2')))
 
     def test_the_round_trip_recovers_every_original_symbol(self):
@@ -929,11 +1165,11 @@ class TestBothDirections(TestCase):
             self.assertEqual(sympy.simplify(expression.subs(substitution) - original), 0)
 
     def test_the_forward_answer_is_over_the_original_symbols(self):
-        forward = self.translator.forward_symbols_that_must_not_be_zero()
+        forward = self.translator.symbols_that_must_not_be_zero('forward')
         self.assertTrue(set(forward) <= set(self.system.symbols))
 
     def test_no_original_symbol_appears_in_the_reverse_answer(self):
-        reverse = self.translator.reverse_symbols_that_must_not_be_zero()
+        reverse = self.translator.symbols_that_must_not_be_zero('reverse')
         self.assertEqual(set(reverse) & set(self.system.symbols), set())
 
     def test_the_reverse_answer_is_exactly_the_denominators_of_the_recovery(self):
@@ -949,12 +1185,12 @@ class TestBothDirections(TestCase):
             _, denominator = sympy.fraction(sympy.together(expression))
             in_a_denominator |= denominator.free_symbols
         self.assertEqual(
-            set(self.translator.reverse_symbols_that_must_not_be_zero()),
+            set(self.translator.symbols_that_must_not_be_zero('reverse')),
             in_a_denominator)
 
     def test_the_reverse_answer_reads_against_the_column_names(self):
         names = list(self.translator.column_names())
-        reverse = self.translator.reverse_symbols_that_must_not_be_zero()
+        reverse = self.translator.symbols_that_must_not_be_zero('reverse')
         positions = [names.index(name) for name in reverse]
         self.assertEqual(positions, sorted(positions))
 
@@ -964,7 +1200,7 @@ class TestBothDirections(TestCase):
         # first r column names are the auxiliary columns, which exist whether or not the
         # scheme keeps them -- `auxiliary_names` is empty here for that reason.
         names = list(self.translator.column_names())
-        reverse = self.translator.reverse_symbols_that_must_not_be_zero()
+        reverse = self.translator.symbols_that_must_not_be_zero('reverse')
         self.assertEqual(set(reverse), set(names[:self.translator.r]))
 
     def test_a_reduction_can_be_sound_forward_and_unrecoverable_backward(self):
@@ -977,9 +1213,9 @@ class TestBothDirections(TestCase):
             self.translator.column_of('k_m1/(e_0*k_1)'))
 
         self.assertNotIn(sympy.Symbol('k_m1'),
-                         self.translator.forward_symbols_that_must_not_be_zero())
+                         self.translator.symbols_that_must_not_be_zero('forward'))
         self.assertIn(sympy.Symbol('kappa_2'),
-                      self.translator.reverse_symbols_that_must_not_be_zero())
+                      self.translator.symbols_that_must_not_be_zero('reverse'))
 
         # And the recovery of k_2 is where it sits.
         names = list(self.translator.column_names())
@@ -997,9 +1233,9 @@ class TestBothDirections(TestCase):
         self.translator = ODETranslator(self.system)
         reduced = self.translator.translate()
         self.assertNotIn(sympy.Symbol('k_2'),
-                         self.translator.forward_symbols_that_must_not_be_zero())
+                         self.translator.symbols_that_must_not_be_zero('forward'))
         self.assertNotIn(sympy.Symbol('kappa_1'),
-                         self.translator.reverse_symbols_that_must_not_be_zero())
+                         self.translator.symbols_that_must_not_be_zero('reverse'))
         self.assertEqual(reduced.parameter_values[sympy.Symbol('kappa_1')],
                          sympy.Integer(0))
 
@@ -1163,7 +1399,7 @@ class TestParameterValuesThroughTranslation(TestCase):
                               translator.translate_general)]:
             with self.subTest(scheme=name):
                 reduced = reduce()
-                named = translator.named_symbols(name)
+                named = reduced.named_symbols
                 expected = {symbol for symbol in reduced.parameters
                             if system.value_of(named[symbol]) is not None}
                 self.assertEqual(set(reduced.parameter_values), expected)
@@ -1735,11 +1971,11 @@ class TestFourVariableWithZeroInitialConditions(TestCase):
                          ReductionScheme.PARAMETER)
 
     def test_the_reduction_divides_by_the_front_of_the_order_only(self):
-        self.assertEqual(self.translator.forward_symbols_that_must_not_be_zero(),
+        self.assertEqual(self.translator.symbols_that_must_not_be_zero('forward'),
                          tuple(sympy.symbols('S_0 k_1')))
 
     def test_neither_zero_valued_symbol_is_divided_by(self):
-        must_not_be_zero = self.translator.forward_symbols_that_must_not_be_zero()
+        must_not_be_zero = self.translator.symbols_that_must_not_be_zero('forward')
         for symbol in (sympy.Symbol('C_0'), sympy.Symbol('P_0')):
             with self.subTest(symbol=symbol):
                 self.assertNotIn(symbol, must_not_be_zero)
@@ -1886,7 +2122,7 @@ class TestMurraySixThirteenAsThePageDoesIt(TestCase):
 
     def test_the_zero_valued_symbol_is_not_divided_by(self):
         fresh = ODETranslator(self.system)
-        self.assertEqual(fresh.forward_symbols_that_must_not_be_zero(),
+        self.assertEqual(fresh.symbols_that_must_not_be_zero('forward'),
                          tuple(sympy.symbols('s_0 k_1')))
 
     def test_murrays_groups(self):
@@ -2485,7 +2721,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
     `y_0` column on the clock.  This is the sweep that was missing, over every report
     that claims to name what the reduction produced.
 
-    `reverse_symbols_that_must_not_be_zero` is deliberately **not** in the list.  It
+    `symbols_that_must_not_be_zero('reverse')` is deliberately **not** in the list.  It
     reads against `column_names`, as its docstring says and as `symbol_graph` uses it,
     and it names normalised auxiliaries on purpose -- `desr.numerics` solves for
     auxiliary values that need not be 1, and a zero one is fatal there whether or not
@@ -2553,7 +2789,7 @@ class TestWhichVocabularyEachReportSpeaks(TestCase):
         system = ChemicalReactionNetwork.from_diagram(
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
         translator = ODETranslator(system)
-        listed = translator.reverse_symbols_that_must_not_be_zero()
+        listed = translator.symbols_that_must_not_be_zero('reverse')
 
         self.assertEqual(set(), set(listed) - set(translator.column_names()))
         self.assertTrue(set(listed) - set(translator.translate().symbols))

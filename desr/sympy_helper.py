@@ -8,7 +8,6 @@ Author: Richard Tanburn (richard.tanburn@gmail.com)
 
 import fractions
 import keyword
-import re
 from tokenize import NAME, OP, STRING
 
 import sympy
@@ -259,13 +258,8 @@ def is_constant(expr):
         return True
     return not expr.free_symbols
 
-def is_equation(eqn, check_true=True):
-    ''' Return True if it is an equation rather than a boolean value.
-        If it is False, raise a ContradictionException. We never want anything
-        that might be False.
-
-        Optionally, we can turn the check off, but THE DEFAULT VALUE SHOULD
-        ALWAYS BE TRUE. Otherwise bad things will happen.
+def is_equation(eqn):
+    ''' Whether `eqn` is an equation, rather than the boolean a decided one becomes.
 
         >>> x, y = sympy.symbols('x y')
         >>> eq1 = sympy.Eq(x, y)
@@ -281,18 +275,10 @@ def is_equation(eqn, check_true=True):
         False
         >>> is_equation(eq4)
         True
-
-        Now check that it raises exceptions for the right things
-
         >>> is_equation(0)
         False
     '''
-    if sympy.__version__ == '0.7.5':
-        return isinstance(eqn, sympy.Equality)
-    elif re.match(r'1\..*', sympy.__version__):
-        return isinstance(eqn, sympy.Equality)
-    else:
-        return eqn is True
+    return isinstance(eqn, sympy.Equality)
 
 def standardise_equation(eqn):
     ''' Remove binary squares etc '''

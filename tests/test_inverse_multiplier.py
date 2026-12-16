@@ -70,14 +70,14 @@ class TestExtendingToAUnimodularMatrix(TestCase):
 
     def test_a_tall_matrix_is_kept_as_the_first_columns(self):
         tall = sympy.Matrix([[1, 2], [0, 1], [3, 4]])
-        extended = extend_rectangular_matrix(tall, check_unimodular=True)
+        extended = extend_rectangular_matrix(tall)
         self.assertEqual((3, 3), extended.shape)
         self.assertEqual(tall, extended[:, :2])
         self.assertEqual(1, abs(extended.det()))
 
     def test_a_wide_matrix_is_kept_as_the_first_rows(self):
         wide = sympy.Matrix([[1, 2, 3], [0, 1, 4]])
-        extended = extend_rectangular_matrix(wide, check_unimodular=True)
+        extended = extend_rectangular_matrix(wide)
         self.assertEqual((3, 3), extended.shape)
         self.assertEqual(wide, extended[:2, :])
         self.assertEqual(1, abs(extended.det()))
@@ -86,11 +86,10 @@ class TestExtendingToAUnimodularMatrix(TestCase):
         square = sympy.Matrix([[1, 2], [3, 5]])
         self.assertEqual(square, extend_rectangular_matrix(square))
 
-    def test_a_matrix_with_no_such_extension_is_refused_when_asked_to_check(self):
+    def test_a_matrix_with_no_such_extension_is_refused(self):
         # Every 2x2 minor of this is even, so no integer column completes it to +-1.
         with self.assertRaises(ValueError) as caught:
-            extend_rectangular_matrix(sympy.Matrix([[2, 0], [0, 1], [0, 0]]),
-                                      check_unimodular=True)
+            extend_rectangular_matrix(sympy.Matrix([[2, 0], [0, 1], [0, 0]]))
         self.assertIn('Unable to extend', str(caught.exception))
 
 
@@ -118,7 +117,7 @@ class TestRewriteRulesAndTheMovingFrame(TestCase):
     def test_the_rewrite_rules_leave_every_invariant_as_it_is(self):
         for system, translator in self.translators():
             with self.subTest(system=str(system.symbols)):
-                rules = translator.rewrite_rules(system.symbols)
+                rules = translator.rewrite_rules()
                 self.assertEqual(set(system.symbols), set(rules))
                 for invariant in translator.invariant_monomials():
                     rewritten = invariant.subs(rules, simultaneous=True)
@@ -132,7 +131,7 @@ class TestRewriteRulesAndTheMovingFrame(TestCase):
         for system, translator in self.translators():
             with self.subTest(system=str(system.symbols)):
                 r = translator.r
-                frame = translator.moving_frame(system.symbols)
+                frame = translator.moving_frame()
                 self.assertEqual(r, len(frame))
                 self.assertEqual(-translator.herm_form[:, :r],
                                  translator.scaling_matrix * (-translator.herm_mult_i))

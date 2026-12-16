@@ -146,18 +146,16 @@ class TestAnOptionRenamesNothing(TestCase):
                     for name, monomial in reduced.named_symbols.items():
                         if name == clock:
                             continue
-                        if monomial == system.independent_variable:
-                            # An auxiliary that is `t` itself, kept beside the clock;
-                            # see TestAKeptClockAuxiliary.
-                            continue
+                        # No other symbol is `t` itself: such a column is the clock.
+                        self.assertNotEqual(system.independent_variable, monomial)
                         self.assertEqual(by_monomial[monomial], name)
 
 
-class TestAKeptClockAuxiliary(TestCase):
+class TestAClockAuxiliary(TestCase):
     '''
-    ``dz/dt = c*z**3``: the auxiliary block holds `t` itself.  The default reduction takes
-    it as the clock, which keeps the name `t`.  Kept beside the clock, it cannot also be
-    `t`, and it is the next auxiliary that involves a variable.
+    ``dz/dt = c*z**3``: the auxiliary block holds `t` itself.  The reduction takes it as
+    the clock, which keeps the name `t`, whether or not it rescales the clock: nothing is
+    rescaled.
     '''
 
     def setUp(self):
@@ -168,14 +166,17 @@ class TestAKeptClockAuxiliary(TestCase):
         self.assertIn(self.system.independent_variable,
                       list(self.translator.auxiliary_monomials()))
 
-    def test_it_is_the_next_xi(self):
-        reduced = self.translator.translate_general(rescale_clock=False)
+    def test_it_is_the_clock_either_way(self):
         t = self.system.independent_variable
-        self.assertEqual(t, reduced.independent_variable)
-        self.assertEqual({S('xi_1'): S('z'), S('xi_2'): t},
-                         {name: monomial for name, monomial in reduced.named_symbols.items()
-                          if name in reduced.auxiliary_names})
-        self.assertEqual([], false_equations(self.system, reduced))
+        for options in ({}, {'rescale_clock': False}):
+            with self.subTest(**options):
+                reduced = self.translator.translate_general(**options)
+                self.assertEqual(t, reduced.independent_variable)
+                self.assertEqual({S('xi_1'): S('z')},
+                                 {name: monomial
+                                  for name, monomial in reduced.named_symbols.items()
+                                  if name in reduced.auxiliary_names})
+                self.assertEqual([], false_equations(self.system, reduced))
 
     def test_the_others_keep_their_names(self):
         default = self.translator.translate().named_symbols

@@ -449,20 +449,24 @@ class TestTheReportsDescribeTheReduction(TestCase):
     '''
 
     def reductions(self):
-        ''' Every (case, scheme, reduction) with both steps on, as the reports assume. '''
+        '''
+        Every (case, scheme, reduction) the reports describe: the default reduction
+        under the translator's own scheme, which is what `translate()` performs.
+        '''
         for shape, seed in CASES:
             scheme = case(shape, seed)[1].scheme()
-            yield shape, seed, ReductionScheme.GENERAL, general(shape, seed, True, True)
             if scheme == ReductionScheme.PARAMETER:
                 yield shape, seed, scheme, parameter(shape, seed)
-            if scheme == ReductionScheme.DEP_VAR:
+            elif scheme == ReductionScheme.DEP_VAR:
                 yield shape, seed, scheme, dep_var(shape, seed, True)
+            else:
+                yield shape, seed, scheme, general(shape, seed, True, True)
 
     def test_the_named_symbols(self):
         for shape, seed, scheme, reduced in self.reductions():
             with self.subTest(shape=shape, seed=seed, scheme=scheme.name):
                 _, translator = case(shape, seed)
-                reported = translator.named_symbols(scheme=scheme)
+                reported = translator.named_symbols()
                 self.assertEqual(tuple(reduced.symbols), tuple(reported))
                 self.assertEqual(dict(reduced.named_symbols), dict(reported))
 
@@ -475,18 +479,18 @@ class TestTheReportsDescribeTheReduction(TestCase):
             with self.subTest(shape=shape, seed=seed, scheme=scheme.name):
                 _, translator = case(shape, seed)
                 if scheme == ReductionScheme.PARAMETER:
-                    expected = tuple(translator.invariant_names(scheme))
+                    expected = tuple(translator.invariant_names())
                 else:
                     expected = ((reduced.independent_variable,)
-                                + tuple(translator.auxiliary_names(scheme))
-                                + tuple(translator.invariant_names(scheme)))
+                                + tuple(translator.auxiliary_names())
+                                + tuple(translator.invariant_names()))
                 self.assertEqual(expected, tuple(reduced.symbols))
 
     def test_exactly_one_symbol_is_the_one_to_integrate_against(self):
         for shape, seed, scheme, reduced in self.reductions():
             with self.subTest(shape=shape, seed=seed, scheme=scheme.name):
                 _, translator = case(shape, seed)
-                kinds = translator.symbol_kinds(scheme=scheme)
+                kinds = translator.symbol_kinds()
                 clocks = [name for name, kind in kinds.items() if kind == 'independent']
                 self.assertEqual([reduced.independent_variable], clocks)
 
@@ -525,6 +529,72 @@ class TestTheReportsDescribeTheReduction(TestCase):
         lost = [each for each in cases_under(ReductionScheme.DEP_VAR)
                 if len(dep_var(*each, True).symbols) < len(dep_var(*each, False).symbols)]
         self.assertGreaterEqual(len(lost), 5)
+
+
+class TestTranslateHonoursItsOptions(TestCase):
+    '''
+    `translate()` reduces with the scheme `scheme()` chooses, and with the general scheme
+    when an option would change the result and that scheme cannot carry it out.  So
+    whatever the options, the result is what they ask for, and a true reduction; and
+    `expected_symbol_count` says how many symbols it has without making it.
+    '''
+
+    OPTIONS = [dict(include_aux_vars=a, normalise_parameters=n, rescale_clock=c)
+               for a, n, c in itertools.product((True, False), repeat=3)]
+
+    def test_the_options_are_honoured(self):
+        for shape, seed in CASES:
+            system, translator = case(shape, seed)
+            for options in self.OPTIONS:
+                with self.subTest(shape=shape, seed=seed, **options):
+                    reduced = translator.translate(**options)
+                    self.assertEqual([], false_equations(system, reduced))
+                    if not options['include_aux_vars']:
+                        self.assertEqual((), tuple(reduced.auxiliary_names))
+                    if not options['normalise_parameters']:
+                        self.assertEqual({}, dict(reduced.normalisations))
+                    if not options['rescale_clock']:
+                        self.assertEqual(system.independent_variable,
+                                         reduced.named_symbols[reduced.independent_variable])
+                    self.assertEqual(translator.expected_symbol_count(**options),
+                                     len(reduced.symbols))
+
+    def test_not_rescaling_a_clock_that_is_not_rescaled_changes_nothing(self):
+        # Where the default reduction's clock is `t` itself, `rescale_clock=False` has
+        # nothing to decline, whatever else is asked and whichever scheme then runs.
+        for shape, seed in CASES:
+            system, translator = case(shape, seed)
+            default = translator.translate()
+            if default.named_symbols[default.independent_variable] != system.independent_variable:
+                continue
+            for include, normalise in itertools.product((True, False), repeat=2):
+                options = dict(include_aux_vars=include, normalise_parameters=normalise)
+                with self.subTest(shape=shape, seed=seed, **options):
+                    plain = translator.translate(**options)
+                    declined = translator.translate(rescale_clock=False, **options)
+                    self.assertEqual(tuple(plain.symbols), tuple(declined.symbols))
+                    self.assertEqual(plain, declined)
+
+    def test_the_normalisations_do_not_depend_on_the_scheme(self):
+        # Every scheme pins the same symbols by setting its parameter auxiliaries to 1,
+        # kept or not, so the record is the same whichever scheme the options send it to.
+        for shape, seed in CASES:
+            _, translator = case(shape, seed)
+            for options in self.OPTIONS:
+                with self.subTest(shape=shape, seed=seed, **options):
+                    expected = (translator.normalisations()
+                                if options['normalise_parameters'] else {})
+                    self.assertEqual(expected,
+                                     dict(translator.translate(**options).normalisations))
+
+    def test_an_option_the_scheme_already_satisfies_changes_nothing(self):
+        # The parameter scheme keeps no auxiliaries, so asking it not to leaves the
+        # reduction to it: what `translate(include_aux_vars=False)` gave before.
+        for shape, seed in cases_under(ReductionScheme.PARAMETER):
+            with self.subTest(shape=shape, seed=seed):
+                _, translator = case(shape, seed)
+                self.assertEqual(ReductionScheme.PARAMETER,
+                                 translator.translate(include_aux_vars=False).scheme)
 
 
 class TestReducingAReducedSystem(TestCase):

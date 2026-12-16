@@ -154,15 +154,15 @@ class TestASystemWithNoScalingSymmetry(TestCase):
                 self.assertEqual(system, forget(reduced))
 
     def test_the_general_scheme_agrees(self):
-        # Hubert & Labahn's general reduction adds the retained clock, so n + 1, and with
-        # no auxiliaries to carry.
+        # With no symmetry, `t` is one of the invariants, and it is taken as the clock.
+        # So n symbols, with no auxiliaries to carry.
         for label, build in WITHOUT_SYMMETRY.items():
             with self.subTest(system=label):
                 system = build()
                 reduced = ODETranslator(system).translate_general(normalise_parameters=False, rescale_clock=False)
                 self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
                 self.assertEqual([], false_equations(system, reduced))
-                self.assertEqual(len(system.symbols) + 1, len(reduced.symbols))
+                self.assertEqual(len(system.symbols), len(reduced.symbols))
                 self.assertEqual((), tuple(reduced.auxiliary_names))
 
     def test_the_reports_all_answer(self):
@@ -310,7 +310,8 @@ class TestAScalingMatrixMustHaveFullRowRank(TestCase):
         self.assertEqual(0, translator.num_scaling_symmetries)
         reduced = translator.translate_general(normalise_parameters=False, rescale_clock=False)
         self.assertEqual([], false_equations(self.system, reduced))
-        self.assertEqual(len(self.system.symbols) + 1, len(reduced.symbols))
+        # Every symbol is its own invariant, `t` among them, and that one is the clock.
+        self.assertEqual(len(self.system.symbols), len(reduced.symbols))
 
 
 class TestASharedNameThatMeansTheSameThing(TestCase):

@@ -78,15 +78,14 @@ class TestODESystemScaling(TestCase):
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
-        ## Check our answer using the general translation.  The paper's answer, so
-        ## both of the further steps are turned off: they are departures from it.
+        ## The paper reduces 6.4 in its section 6.1 only.  The general method of 6.2 adds
+        ## a variable z_0 with t dz_0/dt = z_0.  Here the scaling leaves time alone, so z_0
+        ## is an invariant on its own, and it is taken as the clock with both further steps
+        ## off too.  So the general translation gives the paper's 6.1 answer.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
-        answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_2*nu_1 + nu_2)/t\ndnu_2/dt = nu_2/t\ndnu_1/dt = nu_1*(nu_2 + 1)/t')
         self.assertEqual(translated, answer)
 
-        ## By default the invariant t is identified with the clock, so the equation
-        ## dnu_2/dt = nu_2/t becomes dt/dt = 1, which the system already has.
         ## The clock keeps the name t, because that invariant is t itself and identifying
         ## the two changes what nothing denotes.  The name follows the denotation, not the
         ## fact of an identification: tau is for a clock that has become a rescaled time.
@@ -1044,11 +1043,11 @@ class TestNumericInitialConditions(TestCase):
     def test_a_reduced_system_keeps_the_number_as_a_number(self):
         # Its symbols are dimensionless, so there is nothing for a symbol to carry.  This
         # is how `nu0(0) = 1` comes out of a reduction.
-        system = ODESystem.from_equations(self.EQUATIONS, is_reduced=True)
-        system.update_initial_conditions({'x': 1})
-        self.assertEqual(system.initial_conditions,
-                         {sympy.Symbol('x'): sympy.Integer(1)})
-        self.assertEqual(system.parameter_values, {})
+        reduced = ODETranslator(ODESystem.from_equations(MICHAELIS_MENTEN)).translate()
+        variable = reduced.dependents[0]
+        reduced.update_initial_conditions({variable: 1})
+        self.assertEqual(reduced.initial_conditions, {variable: sympy.Integer(1)})
+        self.assertEqual(reduced.parameter_values, {})
 
 
 class TestZeroInitialConditionsThroughAReduction(TestCase):
@@ -1078,7 +1077,7 @@ class TestZeroInitialConditionsThroughAReduction(TestCase):
         # end, so a zero-valued initial condition is out of harm's way by default.
         system = self.system()
         translator = ODETranslator(system)
-        must_not_be_zero = translator.forward_symbols_that_must_not_be_zero()
+        must_not_be_zero = translator.symbols_that_must_not_be_zero('forward')
         self.assertNotIn(sympy.Symbol('C_0'), must_not_be_zero)
         self.assertNotIn(sympy.Symbol('P_0'), must_not_be_zero)
 
@@ -2195,6 +2194,72 @@ class TestConstructionEqualityAndSmallMethods(TestCase):
         ODESystem.from_dict(rates)
         self.assertEqual([x], list(rates))
         self.assertEqual(-k * x, rates[x])
+
+    def test_none_in_a_dict_declares_a_parameter(self):
+        # #127: it failed with an AttributeError.  None is how `derivatives` holds a
+        # parameter, so it means the same thing in a dict, in both constructors.
+        x, k, m = sympy.symbols('x k m')
+        for build in (ODESystem, ODESystem.from_dict):
+            for rates in ({x: -k * x, m: None}, {'x': '-k*x', 'm': None}):
+                with self.subTest(build=build, rates=rates):
+                    system = build(rates)
+                    self.assertEqual((k, m), system.parameters)
+                    self.assertEqual((x,), system.dependents)
+                    self.assertIsNone(system.derivatives[system.symbols.index(m)])
+
+    def test_none_for_a_symbol_the_equations_use_is_that_parameter(self):
+        x, k = sympy.symbols('x k')
+        self.assertEqual(ODESystem({x: -k * x}), ODESystem({x: -k * x, k: None}))
+
+    def test_a_system_builds_another_from_its_symbols_and_derivatives(self):
+        # The point of reading None: one system's equations forward to another with its
+        # parameters, including one no equation mentions.
+        system = ODESystem.from_dict({'x': '-k*x', 'm': None})
+        rebuilt = ODESystem(dict(zip(system.symbols, system.derivatives)))
+        self.assertEqual(system, rebuilt)
+        self.assertEqual(system.parameters, rebuilt.parameters)
+        # A system in another variable, such as a reduced one in tau, needs it said:
+        # without it, {tau: 1} reads as an equation for a dependent tau, in t.
+        reduced = ODETranslator(ODESystem.from_equations(MICHAELIS_MENTEN)).translate()
+        self.assertNotEqual(sympy.Symbol('t'), reduced.independent_variable)
+        rebuilt = ODESystem(dict(zip(reduced.symbols, reduced.derivatives)),
+                            indep_var=reduced.independent_variable)
+        self.assertEqual(reduced, rebuilt)
+        self.assertEqual(reduced.parameters, rebuilt.parameters)
+        # The oracle can fail: `derivative_dict` holds only the symbols with an equation,
+        # and loses the parameter nothing mentions.
+        self.assertNotIn(sympy.Symbol('m'), ODESystem(system.derivative_dict).symbols)
+
+    def test_a_system_is_not_declared_reduced(self):
+        # A system is reduced when a reduction made it, which records how.
+        import inspect
+        for constructor in (ODESystem.from_equations, ODESystem.from_dict,
+                            ODESystem.from_tex):
+            with self.subTest(constructor=constructor.__name__):
+                self.assertNotIn('is_reduced', inspect.signature(constructor).parameters)
+        with self.assertRaises(TypeError):
+            ODESystem(equations=['dx/dt = -k*x'], is_reduced=True)
+        self.assertFalse(hasattr(ODESystem, 'constraint_symbols'))
+
+    def test_the_constructors_options_are_given_by_name(self):
+        # Removing an argument would otherwise slide the ones after it into its place.
+        with self.assertRaises(TypeError):
+            ODESystem.from_equations(['dx/dt = -k*x'], 't')
+        with self.assertRaises(TypeError):
+            ODESystem.from_dict({'x': '-k*x'}, 't')
+        with self.assertRaises(TypeError):
+            ODESystem.from_tex(r'\frac{dx}{dt} = -k x', ['k'])
+
+    def test_a_symbol_given_twice_with_none_says_so(self):
+        m = sympy.Symbol('m')
+        with self.assertRaisesRegex(ValueError, 'm is given twice, None, declaring it a '
+                                                'parameter and None, declaring it a parameter'):
+            ODESystem({'x': '-k*x', 'm': None, m: None})
+
+    def test_none_for_the_independent_variable_is_refused(self):
+        x, k, t = sympy.symbols('x k t')
+        with self.assertRaisesRegex(ValueError, 't is the independent variable'):
+            ODESystem({x: -k * x, t: None})
 
     def test_substituting_with_or_without_expanding_gives_the_same_system(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)

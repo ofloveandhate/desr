@@ -108,11 +108,11 @@ The corresponding scaling invariants:
 These don't match those from Murray, but they are very close.   We'll recover them next.
 
 The reduction divides by these symbols, so none of them may be zero.  :math:`c_0` is not
-among them.  (The forward part of this function's name indicates this is for those that
-must not be 0 when translating in the forward direction -- the reverse has another
-set of symbols that must not be 0.)
+among them.  (``'forward'`` asks for the symbols that must not be 0 when translating in the
+forward direction; ``'reverse'`` gives another set, for coming back, and
+``'round trip'`` both.)
 
-    >>> translator.forward_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('forward')
     (s_0, k_1)
 
 Just for curiosity, here's what we get if we translate the system at this point:
@@ -217,9 +217,9 @@ The symbols the reduction *does* divide by are those with an edge into an auxili
 is set to 1, or a negative edge into an invariant.  Coming back is a different question
 over the other set of symbols, and gets a different answer:
 
-    >>> translator.forward_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('forward')
     (s_0, e_0, k_1)
-    >>> translator.reverse_symbols_that_must_not_be_zero()
+    >>> translator.symbols_that_must_not_be_zero('reverse')
     (mu_1, mu_2, kappa_1)
 
 The zero returns the way it came.  Every node says what it equals in terms of the other

@@ -29,16 +29,24 @@ def _equations_by_symbol(equations, indep_var):
     replacing the earlier.  Names and rates may be strings or sympy objects.
 
     Raises:
-        ValueError: If one symbol is given two equations.
+        ValueError: If one symbol is given two equations, or is given twice with
+            :const:`None` among them.
     '''
     by_symbol = {}
     for name, rate in equations:
         symbol = to_symbol(name) if isinstance(name, str) else name
         rate = sympify_expression(rate) if isinstance(rate, str) else sympy.sympify(rate)
         if symbol in by_symbol:
-            raise ValueError(
-                '{0} is given two equations, d{0}/d{1} = {2} and d{0}/d{1} = {3}.'.format(
-                    symbol, indep_var, by_symbol[symbol], rate))
+            if by_symbol[symbol] is not None and rate is not None:
+                raise ValueError(
+                    '{0} is given two equations, d{0}/d{1} = {2} and d{0}/d{1} = {3}.'.format(
+                        symbol, indep_var, by_symbol[symbol], rate))
+            # None declares a parameter rather than giving an equation, and says so.
+            def stated(value):
+                return ('None, declaring it a parameter' if value is None
+                        else 'd{}/d{} = {}'.format(symbol, indep_var, value))
+            raise ValueError('{} is given twice, {} and {}.'.format(
+                symbol, stated(by_symbol[symbol]), stated(rate)))
         by_symbol[symbol] = rate
     return by_symbol
 
@@ -1294,7 +1302,7 @@ class ODESystem(object):
         ``y_0`` turns out to be -- so the reduction stays entirely symbolic, and the one
         thing that cannot happen is for the reduction to *divide* by ``y_0``.  That is
         checked when a reduced system is built; see
-        :meth:`desr.ode_translation.ODETranslator.forward_symbols_that_must_not_be_zero`.
+        :meth:`desr.ode_translation.ODETranslator.symbols_that_must_not_be_zero`, forward.
 
         >>> system.parameter_values
         {y_0: 0}
@@ -2035,23 +2043,6 @@ class ODESystem(object):
         self._variables = tuple(variables[:at] + list(new_vars) + variables[at:])
         self._derivatives = tuple(derivatives[:at] + [None] * len(new_vars) + derivatives[at:])
 
-    def constraint_symbols(self, lhs, rhs):
-        """
-        The symbols in the two sides of a constraint: all of them, the ones that are
-        dependent variables of this system, and the ones this system does not have yet.
-
-        Args:
-            lhs (sympy.Expr): The left hand side of the constraint.
-            rhs (sympy.Expr): The right hand side of the constraint.
-
-        Returns: a tuple of three containers of symbols: all, existing dependents, new
-        """
-        all_vars = expressions_to_variables([lhs, rhs])
-        dependent_vars = all_vars.intersection(self.dependents)
-        new_vars = sorted(all_vars.difference(set(self.symbols)), key=str)
-
-        return all_vars, dependent_vars, new_vars
-
     def _refuse_unknown_names(self, mapping):
         '''
         Refuse a substitution whose left-hand side mentions a name the system does not have.
@@ -2606,7 +2597,8 @@ class ODESystem(object):
         return values
 
     @classmethod
-    def from_equations(cls, equations, indep_var=None, initial_conditions=None, is_reduced=False, parameters=None):
+    def from_equations(cls, equations, *, indep_var=None, initial_conditions=None,
+                       parameters=None):
         '''
         Instantiate from multiple equations.
 
@@ -2742,7 +2734,7 @@ class ODESystem(object):
 
         deriv_dict = _equations_by_symbol(
             [parse_de(line, indep_var=clock) for line in derivative_lines], indep_var)
-        system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, is_reduced=is_reduced, parameters=parameters)
+        system = cls.from_dict(deriv_dict=deriv_dict, indep_var=indep_var, initial_conditions=initial_conditions, parameters=parameters)
 
         # The definitions first: a constraint, a value or an initial condition may be about
         # a defined parameter.
@@ -2780,14 +2772,16 @@ class ODESystem(object):
         return system
 
     @classmethod
-    def from_dict(cls, deriv_dict, indep_var=sympy.Symbol('t'), initial_conditions=None, is_reduced=False, parameters=None):
+    def from_dict(cls, deriv_dict, *, indep_var=sympy.Symbol('t'), initial_conditions=None,
+                  parameters=None):
         '''
         Instantiate from a dict of derivatives, ``{symbol: its derivative}``.
 
         Args:
             deriv_dict (dict): {symbol: derivative} mapping; keys and values may be sympy
                 objects or strings.  A symbol absent from the mapping, but appearing in the
-                expressions, is a parameter.
+                expressions, is a parameter, and so is one given :const:`None`, as
+                :attr:`derivatives` holds a parameter.
             indep_var (sympy.Symbol): Independent variable, that the derivatives are with respect to.
             initial_conditions (dict, optional): ``{dependent variable: its initial value}``.
             parameters (iter of str or sympy.Symbol, optional): Symbols to treat as parameters,
@@ -2816,12 +2810,36 @@ class ODESystem(object):
         dy/dx = c_0*x*y
         dz/dx = c_1*z**2*(1 - y)
         parameters: c_0, c_1
+
+        A symbol given :const:`None` is a parameter, which is how :attr:`derivatives`
+        holds one, so one system's symbols and derivatives build another's equations,
+        parameters and all, given its independent variable:
+
+        >>> system = ODESystem.from_dict({'x': '-k*x', 'm': None}, indep_var='s')
+        >>> system.parameters
+        (k, m)
+        >>> ODESystem.from_dict(dict(zip(system.symbols, system.derivatives)),
+        ...                     indep_var=system.independent_variable) == system
+        True
+
+        Only the equations are rebuilt.  Definitions, initial conditions, constraints and
+        values are given separately.
         '''
         # Names and expressions may be strings, read with the library's own convention, as
         # `from_equations` reads them.
         if isinstance(indep_var, str):
             indep_var = to_symbol(indep_var)
         deriv_dict = _equations_by_symbol(deriv_dict.items(), indep_var)
+
+        # `None` is how a parameter is stored, and `derivatives` holds one so, so a dict may
+        # say it the same way: the symbol is declared, with no equation.  That lets one
+        # system's symbols and derivatives build another.
+        declared = {symbol for symbol, rate in deriv_dict.items() if rate is None}
+        if indep_var in declared:
+            raise ValueError(
+                '{0} is the independent variable, and was given None, which declares a '
+                'parameter.  Its derivative is 1 and need not be stated.'.format(indep_var))
+        deriv_dict = {symbol: rate for symbol, rate in deriv_dict.items() if rate is not None}
 
         # A system is first order and explicit: each rate is an expression in the symbols.
         for symbol, rate in deriv_dict.items():
@@ -2849,7 +2867,8 @@ class ODESystem(object):
         # Make a tuple of all symbols.  A symbol that appears only in an initial
         # condition is added by `update_initial_conditions`, which the constructor calls
         # and which reads every way an initial condition may be written.
-        variables = set(expressions_to_variables(deriv_dict.values())).union(set(deriv_dict.keys()))
+        variables = set(expressions_to_variables(deriv_dict.values())).union(
+            set(deriv_dict.keys()), declared)
         variables = tuple(variables.union(set([indep_var])))
 
         # The independent variable's derivative is 1.  Stating that is allowed, as 1 or as
@@ -2869,7 +2888,6 @@ class ODESystem(object):
                      tuple([deriv_dict.get(var) for var in variables]),
                      indep_var=indep_var,
                      initial_conditions=initial_conditions,
-                     is_reduced=is_reduced,
                      parameters=parameters)
 
         system.default_order_symbols()
@@ -2993,7 +3011,7 @@ class ODESystem(object):
         return ' \\\\\n'.join(lines)
 
     @classmethod
-    def from_tex(cls, tex, is_reduced=False, parameters=None, primes='name', indep_var=None,
+    def from_tex(cls, tex, *, parameters=None, primes='name', indep_var=None,
                  subscripts_as_digits=False):
         """
         Given the LaTeX of a system of differential equations, return a ODESystem of it.
@@ -3133,8 +3151,7 @@ class ODESystem(object):
 
         # make the system which we will eventually return.
         system = cls.from_dict(deriv_dict=_equations_by_symbol(derivatives, indep_var),
-                               indep_var=indep_var, is_reduced=is_reduced,
-                               parameters=parameters)
+                               indep_var=indep_var, parameters=parameters)
 
         # The definitions first: a constraint or a value may be about a defined parameter.
         for name, expression in definitions:

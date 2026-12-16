@@ -137,9 +137,95 @@ replaces it.
     scheme named variables differently from `translate()`, or after the
     clock.  `substitutions()` gives every original symbol in the reduced
     ones under every scheme, and `column_names()` names every column.  (#97)
+  - `forward_symbols_that_must_not_be_zero()` and
+    `reverse_symbols_that_must_not_be_zero()` are replaced by
+    `symbols_that_must_not_be_zero(direction)`, for `'forward'`, `'reverse'`
+    and the new `'round trip'`: the symbols original to reduced and back,
+    and reduced to original and back, need nonzero, as a pair
+    `RoundTripSymbols(original, reduced)`.  Each side's are both directions'
+    symbols written in that side's symbols, a monomial being nonzero exactly
+    when each of its symbols is.  The sides are kept apart because a name
+    given in the naming scheme may spell an original symbol and stand for
+    something else.  The original side can include the independent
+    variable, where a reduced variable is built from it.  The forward
+    direction now also lists the symbols the reduced clock needs in order to
+    move, every symbol of its monomial but the independent variable: a clock
+    `a*c*t/b` stands still at `c = 0`, though nothing divides by `c`, and a
+    reduction whose clock a value of zero would stop is refused, as one that
+    would divide by it is; a run that keeps the original clock, with
+    `rescale_clock=False`, is not.  The
+    symbol graph marks the round trip with a dashed outline inside the
+    vertex, on both sides and in either direction, as the node attribute
+    `must_not_be_zero_round_trip`.  (#101)
+  - `invariant_monomials`, `auxiliary_monomials`, `auxiliary_kinds`,
+    `parameter_auxiliaries`, `normalisations`, `parameter_invariants`,
+    `dependent_invariants`, `indep_var_invariants`, `rewrite_rules`,
+    `moving_frame` and `rational_section` take no `variables`: they are
+    written in the system's own symbols.  Nothing passed it but with the
+    default, `auxiliary_kinds` called every auxiliary a dependent when given
+    other symbols, and `normalisations` ignored it.
+  - `named_symbols`, `symbol_kinds`, `invariant_names` and `auxiliary_names`
+    take no `scheme` and no `include_aux_vars`: they describe the reduction
+    `translate()` makes.  A reduction made another way is asked by running
+    it and reading the result's own `named_symbols`, `symbol_kinds` and
+    `auxiliary_names`, which is the only way to ask about
+    `normalise_parameters` and `rescale_clock`, which these never took.
+    `invariant_names()` names the invariants the reduction keeps, so it
+    need not pair with `invariant_monomials()` column by column; to read
+    names beside monomials that way, use `column_names()` with
+    `forward_monomials()`.
+  - `translate()` honours its options.  An option the scheme `scheme()`
+    chooses cannot carry out sends the reduction to the general scheme:
+    `normalise_parameters=False` under the parameter scheme, or
+    `rescale_clock=False` where its clock is a rescaled one, and
+    `include_aux_vars=False` under the dependent-variable scheme where it
+    would keep an auxiliary.  They were ignored.  An option
+    the scheme already satisfies changes nothing, so
+    `translate(include_aux_vars=False)` under the parameter scheme is what
+    it was.  `expected_symbol_count`, given no scheme, counts for the
+    scheme `translate()` would use with the same options, so the two agree:
+    it is the way to count the symbols of a reduction without making it.
+  - Every scheme carries the constraints, rewritten in the reduced symbols
+    by the one rewrite.  Only the parameter scheme did, so a general or
+    dependent-variable reduction lost them.  A constraint that the
+    multiplier writes through an invariant involving a variable, after a
+    column operation that mixes a variable into a parameter group, is
+    refused, with the constraint, what it becomes and what to change.
+  - `NumericTranslator.auxiliary_growth_rates` gives the rates where an
+    auxiliary is `t` itself, such as `dz/dt = c*z**3`.  It refused them,
+    and failed on an index with `include_aux_vars=False`.
+  - Every scheme records the same normalisations, `normalisations()`,
+    whenever it sets its parameter auxiliaries to 1, and none when told
+    not to.  The general scheme recorded none when it kept no auxiliaries,
+    though it had normalised them.
+  - A column whose monomial is the independent variable itself is taken as
+    the clock under every option.  `rescale_clock=False` declines only a
+    rescaled clock, `k*t`.  It used to keep such a column as an extra
+    variable equal to `t`, where the scaling leaves time alone.  The general
+    scheme now gives the dependent-variable scheme's answer there, which for
+    Hubert & Labahn's Example 6.4 is the paper's.
+  - `translate_dep_var` takes no `rescale_clock`, which it accepted and
+    ignored: under that scheme the clock is already invariant.
+  - `extend_rectangular_matrix` takes no `check_unimodular`: it returns a
+    unimodular matrix or refuses.  With the check off it returned one of
+    another determinant, which its own docstring says it does not.
+  - `sympy_helper.is_equation` takes no `check_true`, which it never read,
+    and asks only whether its argument is a `sympy.Equality`: under a sympy
+    version not numbered 0.7.5 or 1.x it compared the argument with `True`.
+  - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
+    describe the translator as it stands, under the scheme `scheme()` gives,
+    as every other report of the columns does.  With one set of names the
+    argument changed at most the clock column's name.
 
 ### Building a system
 
+  - `from_equations`, `from_dict`, `from_tex` and so `ODESystem(...)` take no
+    `is_reduced`.  A system is reduced when a reduction made it, which
+    records how; one declared reduced by hand carried no such record.
+  - `ODESystem.constraint_symbols` is removed; nothing called it.
+  - The options of `from_equations`, `from_dict` and `from_tex` are
+    keyword-only, so that one removed does not move the others into its
+    place.
   - An equation for the independent variable other than `dt/dt = 1` is
     refused with a `ValueError` that names the symbol and quotes the
     equation, in a dict, in `equations=` and in `tex=`.  That covers a
@@ -183,6 +269,14 @@ replaces it.
     have, as a symbol or a defined name, and says which and what the system
     has.  A misspelt name, or one a reduction no longer makes, gave the
     system back unchanged.  (#120)
+  - A dict given to `ODESystem` or `from_dict` may give a symbol `None`, which
+    declares it a parameter, as `derivatives` holds one: so
+    `ODESystem(dict(zip(system.symbols, system.derivatives)),
+    indep_var=system.independent_variable)` rebuilds a system's equations
+    with all its parameters.  Only the equations are rebuilt; definitions,
+    initial conditions, constraints and values are given separately.  It
+    failed with an `AttributeError`.  `None` for the
+    independent variable is refused.  (#127)
   - `rename_indep_var` is removed: `subs({t: new})` renames the independent
     variable.  `rename_indep_var` accepted a name the system already had, or
     an expression, and left the old name in the definitions, so the system
