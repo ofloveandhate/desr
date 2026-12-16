@@ -366,3 +366,35 @@ class TestTheNumericTranslatorNeedsOnlyTheReduction(TestCase):
         for symbol, value in values.items():
             with self.subTest(symbol=str(symbol)):
                 self.assertAlmostEqual(value, float(recovered[symbol]))
+
+
+class TestAGrowthRateWhenAnAuxiliaryIsTheClock(TestCase):
+    '''
+    `dz/dt = c*z**3` has the auxiliaries `t` and `z`.  An auxiliary's growth rate is
+    (dx/dt)/x along the original system, `1/t` for `t` and `c*z**2` for `z`, whatever the
+    reduction does with it -- and the clock is what every rate may involve, not an
+    auxiliary they may not.  The default reduction refused, taking `t` for an auxiliary;
+    with `include_aux_vars=False` it failed on an index.
+    '''
+
+    def test_the_rates_are_the_rates_of_the_monomials(self):
+        system = ODESystem.from_equations(['dz/dt = c*z**3'])
+        translator = ODETranslator(system)
+        rates_of = system.derivative_dict
+
+        def growth(monomial):
+            # (dm/dt)/m along the original system, by the chain rule.
+            return sympy.simplify(sum(sympy.diff(monomial, symbol) * rate
+                                      for symbol, rate in rates_of.items()) / monomial)
+
+        expected = [growth(monomial) for monomial in translator.auxiliary_monomials()]
+        self.assertEqual([1 / sympy.Symbol('t'), sympy.sympify('c*z**2')], expected)
+        for options in ({}, {'rescale_clock': False}, {'include_aux_vars': False},
+                        {'include_aux_vars': False, 'rescale_clock': False},
+                        {'normalise_parameters': False}):
+            with self.subTest(**options):
+                reduced = translator.translate_general(**options)
+                rates = reduced.numeric_translator().auxiliary_growth_rates()
+                denotes = reduced.named_symbols
+                self.assertEqual(expected, [sympy.simplify(rate.subs(denotes, simultaneous=True))
+                                            for rate in rates])

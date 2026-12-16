@@ -78,12 +78,10 @@ class TestODESystemScaling(TestCase):
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
-        ## The paper reduces 6.4 in its section 6.1 only.  The general method of 6.2
-        ## brings in a second time, z_0 with t dz_0/dt = z_0; here the scaling leaves time
-        ## alone, so z_0 is an invariant by itself, and it is taken as the clock rather
-        ## than carried as an extra time variable -- with both further steps off too,
-        ## since nothing is rescaled.  So the general translation gives the paper's 6.1
-        ## answer.
+        ## The paper reduces 6.4 in its section 6.1 only.  The general method of 6.2 adds
+        ## a variable z_0 with t dz_0/dt = z_0.  Here the scaling leaves time alone, so z_0
+        ## is an invariant on its own, and it is taken as the clock with both further steps
+        ## off too.  So the general translation gives the paper's 6.1 answer.
         translated = translator.translate_general(normalise_parameters=False,
                                                   rescale_clock=False)
         self.assertEqual(translated, answer)

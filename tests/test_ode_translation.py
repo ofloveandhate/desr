@@ -854,6 +854,27 @@ class TestEverySchemeCarriesTheConstraints(TestCase):
         with self.assertRaises(AssertionError):
             self.holds(system, wrong)
 
+    def test_a_constraint_the_multiplier_writes_through_variables_is_refused(self):
+        # A column operation that mixes a variable into the parameter group a constraint
+        # is about makes the rewritten relation one between reduced variables: true, but
+        # not a constraint, so the reduction is refused.
+        for into in ('k*t/h', 'n/K'):
+            for options in ({}, {'rescale_clock': False}, {'include_aux_vars': False}):
+                with self.subTest(into=into, **options):
+                    system = ODESystem.from_equations(
+                        ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
+                         'dp/dt = s*p*(1 - h*p / n)'])
+                    system.add_constraint('d', 'K')
+                    translator = ODETranslator(system)
+                    translator.multiplier_add_columns(translator.column_of('d/K'),
+                                                      translator.column_of(into))
+                    with self.assertRaises(ValueError) as caught:
+                        translator.translate(**options)
+                    message = str(caught.exception)
+                    self.assertIn('The constraint d = K cannot be carried', message)
+                    self.assertIn('Undo that operation', message)
+                    self.assertNotIn('_clock', message)
+
     def test_under_the_dependent_variable_scheme(self):
         system = ODESystem.from_equations(
             ['dx/dt = b*x - x*y/a', 'dy/dt = a - y', 'dz/dt = g*y - z'])

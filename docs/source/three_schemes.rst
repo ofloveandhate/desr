@@ -115,7 +115,9 @@ The clock, and when it is still ``t``
 ---------------------------------------
 
 The general scheme runs two further steps by default, and both can be turned off.
-Turning both off reproduces :cite:`Hubert2013c` exactly.
+Turning both off gives :cite:`Hubert2013c`'s general reduction, except where a column
+of the multiplier is :math:`t` itself, which happens when the scaling leaves time alone.
+desr takes such a column as the clock under every option.
 
 **Normalising** sets every constant auxiliary to 1, which is the choice of units
 described in :ref:`dimensions`.

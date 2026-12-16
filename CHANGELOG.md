@@ -179,7 +179,7 @@ replaces it.
     `normalise_parameters=False` under the parameter scheme, or
     `rescale_clock=False` where its clock is a rescaled one, and
     `include_aux_vars=False` under the dependent-variable scheme where it
-    would keep an auxiliary.  They were ignored without a word.  An option
+    would keep an auxiliary.  They were ignored.  An option
     the scheme already satisfies changes nothing, so
     `translate(include_aux_vars=False)` under the parameter scheme is what
     it was.  `expected_symbol_count`, given no scheme, counts for the
@@ -187,18 +187,23 @@ replaces it.
     it is the way to count the symbols of a reduction without making it.
   - Every scheme carries the constraints, rewritten in the reduced symbols
     by the one rewrite.  Only the parameter scheme did, so a general or
-    dependent-variable reduction lost them.
+    dependent-variable reduction lost them.  A constraint that the
+    multiplier writes through an invariant involving a variable, after a
+    column operation that mixes a variable into a parameter group, is
+    refused, with the constraint, what it becomes and what to change.
+  - `NumericTranslator.auxiliary_growth_rates` gives the rates where an
+    auxiliary is `t` itself, such as `dz/dt = c*z**3`.  It refused them,
+    and failed on an index with `include_aux_vars=False`.
   - Every scheme records the same normalisations, `normalisations()`,
     whenever it sets its parameter auxiliaries to 1, and none when told
     not to.  The general scheme recorded none when it kept no auxiliaries,
     though it had normalised them.
-  - A column whose monomial is the independent variable itself is the clock
-    under every option.  `rescale_clock=False` declines a rescaled clock,
-    `k*t`; it no longer keeps a second time beside the clock where the
-    scaling leaves time alone, as Hubert & Labahn's general method would
-    by introducing one.  The general scheme then gives the
-    dependent-variable scheme's answer, which for their Example 6.4 is the
-    paper's.
+  - A column whose monomial is the independent variable itself is taken as
+    the clock under every option.  `rescale_clock=False` declines only a
+    rescaled clock, `k*t`.  It used to keep such a column as an extra
+    variable equal to `t`, where the scaling leaves time alone.  The general
+    scheme now gives the dependent-variable scheme's answer there, which for
+    Hubert & Labahn's Example 6.4 is the paper's.
   - `translate_dep_var` takes no `rescale_clock`, which it accepted and
     ignored: under that scheme the clock is already invariant.
   - `extend_rectangular_matrix` takes no `check_unimodular`: it returns a

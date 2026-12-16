@@ -341,10 +341,10 @@ column taken as the clock uses up no number, and neither does an invariant that 
 the original symbols, which keeps that symbol's name.  So the numbers have no gaps: a
 reduced system with :math:`\nu_4` in it has :math:`\nu_1` to :math:`\nu_3` as well.
 
-One case takes a new name.  When the clock column is :math:`t` itself, the default
-reduction calls it :math:`t`, and an option that keeps it beside the clock cannot: it takes
-the next number of its kind.  ``dz/dt = c*z**3`` has such an auxiliary, and kept by
-``rescale_clock=False`` it is :math:`\xi_2`, after :math:`\xi_1 = z`.
+A column equal to :math:`t` is taken as the clock under every option.
+``dz/dt = c*z**3`` has such an auxiliary,
+and with ``rescale_clock=False`` too its reduced system is :math:`t`, :math:`\xi_1 = z` and
+:math:`\nu_1`.
 
 **A column operation can change the count.**  The count runs in column order, so an
 operation that changes what a column is renumbers the columns of its kind that come after

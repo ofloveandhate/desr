@@ -146,10 +146,8 @@ class TestAnOptionRenamesNothing(TestCase):
                     for name, monomial in reduced.named_symbols.items():
                         if name == clock:
                             continue
-                        if monomial == system.independent_variable:
-                            # An auxiliary that is `t` itself, kept beside the clock;
-                            # see TestAKeptClockAuxiliary.
-                            continue
+                        # No other symbol is `t` itself: such a column is the clock.
+                        self.assertNotEqual(system.independent_variable, monomial)
                         self.assertEqual(by_monomial[monomial], name)
 
 
@@ -157,7 +155,7 @@ class TestAClockAuxiliary(TestCase):
     '''
     ``dz/dt = c*z**3``: the auxiliary block holds `t` itself.  The reduction takes it as
     the clock, which keeps the name `t`, whether or not it rescales the clock: nothing is
-    rescaled, and keeping it beside the clock would be a second time.
+    rescaled.
     '''
 
     def setUp(self):

@@ -888,9 +888,11 @@ class ODETranslator(object):
 
         The options say which reduction the names are for, and matter in one case only.
         A column the default reduction takes as the clock but this one keeps would share
-        the clock's name with this reduction's clock when the two are spelled alike -- a
-        column that is `t` itself, auxiliary or invariant, kept under
-        ``rescale_clock=False`` -- and it takes the next number of its kind instead.
+        the clock's name with this reduction's clock when the two are spelled alike, which
+        happens when the naming scheme's ``independent`` names the clock what the system
+        calls it and ``rescale_clock=False`` keeps a rescaled clock :math:`k t`; that
+        column takes the next number of its kind instead.  A column that is `t` itself
+        is never kept: it is the clock under every option.
 
         Args:
             system (ODESystem): The system being reduced.
@@ -1544,8 +1546,8 @@ class ODETranslator(object):
             clock_auxiliaries = set() if identified else set(
                 self._clock_auxiliary_columns(system, applied)) - normalised
         else:
-            # Not rescaling the clock is no reason to keep a second copy of it: a column
-            # that *is* the independent variable is the clock either way.
+            # A column equal to the independent variable is taken as the clock whatever
+            # `rescale_clock` says.
             invariants, auxiliaries = self._columns_that_are_the_clock(system)
             identified = set(invariants)
             clock_auxiliaries = set() if identified else set(auxiliaries) - normalised
@@ -1557,8 +1559,7 @@ class ODETranslator(object):
         monomial is the independent variable itself, with no parameter in it.
 
         A reduction that does not rescale its clock still takes such a column as the
-        clock: it is the same quantity, and keeping it beside the clock as a variable of
-        its own would be a second copy of the clock.
+        clock, since it is the same quantity.
 
         Returns:
             tuple: ``(invariant columns, auxiliary columns)``, lists of at most one.
@@ -2722,9 +2723,8 @@ class ODETranslator(object):
         where :math:`r'` is how many auxiliaries are monomials in the parameters alone and
         so are normalised away, and :math:`c` is 1 when a column is taken as the clock in
         place of the independent variable and 0 otherwise.  Rescaling the clock takes an
-        invariant :math:`k t`, with :math:`k` a monomial in the parameters; and a column
-        that is :math:`t` itself is the clock whether or not it is rescaled, since keeping
-        it would carry a second time beside the first.
+        invariant :math:`k t`, with :math:`k` a monomial in the parameters, and a column
+        equal to :math:`t` is taken as the clock whether or not the clock is rescaled.
 
         **Where the general scheme's extra one comes from, and where it goes.**  It keeps
         the original independent variable, and that is the :math:`+1`.  The remaining
@@ -2737,7 +2737,9 @@ class ODETranslator(object):
         so :math:`c = 1` makes the general scheme's :math:`+1` a :math:`+0`.  Under the
         parameter scheme that always happens, which is the sense in which that scheme is
         the case where nothing is left over; under the general scheme it is a fact to be
-        computed, and :meth:`_rescaled_clock_columns` computes it.
+        computed, and :meth:`_dropped_columns` computes it: the invariant :math:`k t`
+        when the clock is rescaled, and under every option a column that is :math:`t`
+        itself.
 
         The parameter scheme has no :math:`+1` because nothing is kept: its :math:`r`
         auxiliaries are normalised to 1 and discarded, and the invariant that is a rescaled
@@ -2933,7 +2935,7 @@ class ODETranslator(object):
         return self._with_definitions(reduced_system)
 
     @staticmethod
-    def _carry_constraints(system, reduced, to_sub):
+    def _carry_constraints(system, reduced, to_sub, clock=None):
         '''
         Write each of the system's constraints in the reduced symbols, and add it.
 
@@ -2942,14 +2944,43 @@ class ODETranslator(object):
         computed from -- so writing each original symbol as the monomial `to_sub` gives it
         turns the relation into the same relation among the reduced parameters.
 
+        If the multiplier writes a parameter the constraint relates through an invariant
+        that involves a variable, as a column operation that mixes a variable into a
+        parameter group does, the rewritten relation involves variables of the reduced
+        system.  A constraint relates parameters, so the reduction is refused.
+
         Args:
             system (ODESystem): The system being reduced.
             reduced (ODESystem): The reduced system, which gains the constraints.
             to_sub (dict): Each original symbol in the reduced symbols.
+            clock (sympy.Symbol, optional): What the reduced clock will be called, to
+                name it in a refusal where `to_sub` holds a placeholder for it.
+
+        Raises:
+            ValueError: If a constraint, rewritten, involves a variable.
         '''
+        parameters = set(reduced.parameters)
         for constraint in system.constraints:
-            reduced.add_constraint(constraint.lhs.subs(to_sub, simultaneous=True),
-                                   constraint.rhs.subs(to_sub, simultaneous=True))
+            sides = [side.subs(to_sub, simultaneous=True)
+                     for side in (constraint.lhs, constraint.rhs)]
+            moving = set().union(*(side.free_symbols for side in sides)) - parameters
+            if moving:
+                shown = {dummy: clock for side in sides
+                         for dummy in side.atoms(sympy.Dummy)} if clock is not None else {}
+                lhs, rhs = (side.subs(shown) for side in sides)
+                variables = sorted({shown.get(symbol, symbol) for symbol in moving}, key=str)
+                raise ValueError(
+                    'The constraint {} = {} cannot be carried into the reduced system: in '
+                    'its symbols it reads {} = {}, which involves the variable{} {}.  A '
+                    'constraint relates parameters, and this Hermite multiplier writes a '
+                    'parameter it relates through an invariant that involves a variable, '
+                    'as a column operation that mixes a variable into a parameter group '
+                    'does.  Undo that operation, or remove the constraint before '
+                    'reducing.'.format(
+                        constraint.lhs, constraint.rhs, lhs, rhs,
+                        '' if len(variables) == 1 else 's',
+                        ', '.join(map(str, variables))))
+            reduced.add_constraint(*sides)
 
     def _propagated_parameter_values(self, system, reduced_system, scheme,
                                      include_aux_vars=True):
@@ -3139,8 +3170,11 @@ class ODETranslator(object):
         independent variable: :math:`n + 1` symbols before either step below.
 
         Two further steps run by default, each of which can be turned off.  Both are
-        departures from :cite:`Hubert2013c`, who treat normalisation as all-or-nothing, so
-        turning both off reproduces their reduction exactly.
+        departures from :cite:`Hubert2013c`, who treat normalisation as all-or-nothing.
+        With both off the reduction is theirs, except where a column of the multiplier is
+        the independent variable itself, which happens when the scaling leaves time alone.
+        That column is taken as the clock under every option, so the count is :math:`n`
+        and the result is the dependent-variable scheme's.
 
         **Normalising the parameter auxiliaries** (`normalise_parameters`).  An auxiliary
         that is a monomial in the original parameters alone is constant, so it can be set
@@ -3182,9 +3216,10 @@ class ODETranslator(object):
 
         Args:
             include_aux_vars (bool): Whether to keep the auxiliaries.  With
-                :const:`False` the reduction drops every auxiliary without claiming a
-                value for any, so the two steps below have nothing to spend and do not
-                run, and the count is :math:`n - r + 1` -- discussed in remark 3.2 of the
+                :const:`False` the reduction drops every auxiliary.  The parameter ones are
+                still set to 1, and recorded in :attr:`normalisations`, and the clock is
+                taken as it would be otherwise, so the count is :math:`n - r + 1 - c`, as
+                :meth:`expected_symbol_count` sets out -- discussed in remark 3.2 of the
                 second arXiv version of desr's own paper.
             normalise_parameters (bool): Whether to set the parameter auxiliaries to 1.
             rescale_clock (bool): Whether to take an invariant that is the
@@ -3278,9 +3313,8 @@ class ODETranslator(object):
         self._refuse_repeated_names(
             invariant_names + (auxiliary_names if include_aux_vars else []))
 
-        # Both steps need the auxiliaries to be there to spend: `include_aux_vars=False`
-        # drops every auxiliary without claiming a value for any of them, so there is
-        # nothing to normalise and nothing to pin a clock invariant with.
+        # `include_aux_vars=False` drops every auxiliary, so no auxiliary column is spent
+        # here; the clock is still taken, and the normalisations still recorded below.
         normalised_columns, identified_columns, clock_auxiliary_columns = (
             self._dropped_columns(
                 system, ReductionScheme.GENERAL, include_aux_vars,
@@ -3412,7 +3446,8 @@ class ODETranslator(object):
         # renaming keeps only the symbols something mentions.
         if new_initial_conditions:
             reduced.update_initial_conditions(new_initial_conditions)
-        self._carry_constraints(system, reduced, to_sub)
+        self._carry_constraints(system, reduced, to_sub, clock=self._reduced_clock(
+            system, identified_columns, clock_auxiliary_columns))
         reduced = _rename_indep_var(reduced, self._clock_name_for(
             system, identified_columns, clock_auxiliary_columns))
         reduced.update_parameter_values(

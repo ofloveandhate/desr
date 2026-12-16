@@ -166,7 +166,7 @@ class TestWhatDoesNot(TestCase):
 
     def test_an_invariant_that_is_the_clock_is_the_clock(self):
         # Hubert & Labahn 6.4 through the general scheme, its clock not rescaled: the
-        # invariant whose monomial is `t` is the clock, not a second time beside it.
+        # invariant whose monomial is `t` is taken as the clock.
         system = SYSTEMS['Hubert & Labahn 6.4']()
         translator = ODETranslator(system)
         reduced = translator.translate_general(rescale_clock=False)

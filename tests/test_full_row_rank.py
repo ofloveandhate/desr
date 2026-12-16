@@ -154,9 +154,8 @@ class TestASystemWithNoScalingSymmetry(TestCase):
                 self.assertEqual(system, forget(reduced))
 
     def test_the_general_scheme_agrees(self):
-        # Hubert & Labahn's general reduction adds a second time beside the clock, and
-        # with no symmetry nothing scales it, so it is an invariant by itself: `t`, which
-        # is the clock.  So n, with no auxiliaries to carry.
+        # With no symmetry, `t` is one of the invariants, and it is taken as the clock.
+        # So n symbols, with no auxiliaries to carry.
         for label, build in WITHOUT_SYMMETRY.items():
             with self.subTest(system=label):
                 system = build()
