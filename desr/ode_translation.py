@@ -1,4 +1,5 @@
 
+import collections
 import copy
 import enum
 
@@ -93,6 +94,13 @@ _PATTERN_KEYS = ('parameters', 'dependents', 'parameter_auxiliaries', 'auxiliari
 #: rescales.  A clock it leaves alone keeps its own name; see
 #: :meth:`ODETranslator._clock_name_for`.  Set ``independent`` explicitly and it names the
 #: clock whatever the clock denotes.
+#: What :meth:`ODETranslator.symbols_that_must_not_be_zero` gives for the round trip: the
+#: symbols each side needs, ``original`` and ``reduced``, kept apart.  Two tuples, since
+#: the two sides can spell a symbol alike and mean different quantities -- a name given
+#: in the naming scheme is the caller's to choose -- so a list of both could not say which
+#: side an entry belongs to.
+RoundTripSymbols = collections.namedtuple('RoundTripSymbols', ['original', 'reduced'])
+
 DEFAULT_NAMING_SCHEME = {'parameters': 'kappa', 'independent': 'tau', 'dependents': 'nu',
                          'parameter_auxiliaries': 'mu', 'auxiliaries': 'xi',
                          'definitions': '_tilde', 'rename_unchanged_symbols': False}
@@ -3835,9 +3843,10 @@ class ODETranslator(object):
             direction (str): ``'forward'``, ``'reverse'`` or ``'round trip'``.
 
         Returns:
-            tuple of sympy.Symbol: Forward, original symbols in the system's order;
-            reverse, reduced symbols in column order, so the result reads against
-            :meth:`column_names`; round trip, the one and then the other.
+            Forward, a tuple of the original symbols, in the system's order; reverse, a
+            tuple of the reduced ones, in column order, so the result reads against
+            :meth:`column_names`; round trip, a :data:`RoundTripSymbols` pair of the two,
+            ``(original, reduced)``.
 
         **Forward**, original to reduced: the original symbols without which the reduction
         means nothing.  The scaling group is a torus acting where every coordinate is
@@ -3933,18 +3942,18 @@ class ODETranslator(object):
         >>> translator.symbols_that_must_not_be_zero('forward')
         (e_0, k_1)
 
-        **Round trip**, both ways: original to reduced and back, and reduced to original
-        and back.  The symbols are both directions', each also written in the other
-        side's symbols, since a monomial is nonzero exactly when each of its symbols is:
-        a forward symbol brings every reduced symbol of its recovery, and a reverse one
-        every original symbol of its monomial.  The original symbols come first, then the
-        reduced ones, and a name both sides need is listed once -- a reduction never gives
-        a column a name the original uses for something else, so it is one quantity.
-        The round trip above needs :math:`k_{m1}`, which only coming back divides by, and
-        :math:`\\kappa_2`, which :math:`k_{m1}` is in:
+        **Round trip**, both ways: original to reduced and back, which needs original
+        symbols nonzero, and reduced to original and back, which needs reduced ones.  Each
+        side's are both directions' symbols written in that side's symbols, since a
+        monomial is nonzero exactly when each of its symbols is: a forward symbol brings
+        every reduced symbol of its recovery, and a reverse one every original symbol of
+        its monomial.  The two sides are given apart, as ``(original, reduced)``: a name
+        the caller gives in the naming scheme may spell an original symbol and stand for
+        something else.  The round trip above needs :math:`k_{m1}`, which only coming back
+        divides by, and :math:`\\kappa_2`, which :math:`k_{m1}` is in:
 
         >>> translator.symbols_that_must_not_be_zero('round trip')
-        (e_0, k_1, k_m1, mu_1, mu_2, kappa_2)
+        RoundTripSymbols(original=(e_0, k_1, k_m1), reduced=(mu_1, mu_2, kappa_2))
 
         It can include the independent variable, where a reduced variable is built from
         it.  Multiplying a parameter group into the clock the other way round makes the
@@ -3960,12 +3969,12 @@ class ODETranslator(object):
         >>> translator.symbols_that_must_not_be_zero('reverse')
         (mu_1, mu_2, nu_1)
         >>> translator.symbols_that_must_not_be_zero('round trip')
-        (a, b, c, t, mu_1, mu_2, tau, nu_1)
+        RoundTripSymbols(original=(a, b, c, t), reduced=(mu_1, mu_2, tau, nu_1))
 
-        `c` is forward because the clock needs it, and so the round trip needs
+        `c` is forward because the clock needs it, and so the reduced side needs
         :math:`\\tau`, since :math:`c` comes back as :math:`\\tau/(\\mu_1 \\mu_2 \\nu_1)`.
-        `t` is in it because it comes back as :math:`\\nu_1`: the round trip holds away
-        from :math:`t = 0`.
+        `t` is on the original side because the reverse direction needs
+        :math:`\\nu_1 = b t`: the round trip holds away from :math:`t = 0`.
         '''
         if direction == 'forward':
             return self._symbols_that_must_not_be_zero_forward()
@@ -4039,10 +4048,10 @@ class ODETranslator(object):
     def _symbols_that_must_not_be_zero_round_trip(self):
         '''
         :meth:`symbols_that_must_not_be_zero`, round trip: both directions' symbols, each
-        also written in the other side's symbols.
+        also written in the other side's symbols, the two sides apart.
 
-        :rtype: tuple of sympy.Symbol: the original symbols in the system's order, then
-            the reduced ones in column order, each name once
+        :rtype: RoundTripSymbols: the original symbols in the system's order, and the
+            reduced ones in column order
         '''
         system = self._own_system()
         names = self.column_names()
@@ -4059,12 +4068,9 @@ class ODETranslator(object):
         reduced = set(reverse).union(*(recovered[symbol].free_symbols
                                        for symbol in forward))
 
-        # One spelling is one quantity on both sides -- a reduction refuses to give a
-        # column a name the original uses for something else -- so a name both sides need
-        # is listed once.
-        listed = [symbol for symbol in system.symbols if symbol in originals]
-        listed += [name for name in names if name in reduced and name not in listed]
-        return tuple(listed)
+        return RoundTripSymbols(
+            original=tuple(symbol for symbol in system.symbols if symbol in originals),
+            reduced=tuple(name for name in names if name in reduced))
 
     def symbol_graph(self, direction='forward'):
         '''
@@ -5942,7 +5948,7 @@ def extend_rectangular_matrix(matrix_, check_unimodular=True):
     return extended
 
 __all__ = ['ODETranslator', 'ReductionScheme', 'scale_action', 'extend_rectangular_matrix',
-           'NAMING_SCHEME_KEYS', 'DEFAULT_NAMING_SCHEME']
+           'NAMING_SCHEME_KEYS', 'DEFAULT_NAMING_SCHEME', 'RoundTripSymbols']
 
 if __name__ == '__main__':
     import doctest

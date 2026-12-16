@@ -326,7 +326,9 @@ def symbol_graph(translator, direction=FORWARD):
         ORIGINAL: set(translator.symbols_that_must_not_be_zero('forward')),
         REDUCED: set(translator.symbols_that_must_not_be_zero('reverse')),
     }
-    round_trip = set(translator.symbols_that_must_not_be_zero('round trip'))
+    # Each side's own: the two can spell a symbol alike and mean different quantities.
+    round_trip = translator.symbols_that_must_not_be_zero('round trip')
+    round_trip = {ORIGINAL: set(round_trip.original), REDUCED: set(round_trip.reduced)}
 
     def started_by(initial):
         '''Each symbol that is an initial value, with the dependents that start at it.'''
@@ -357,7 +359,7 @@ def symbol_graph(translator, direction=FORWARD):
             'must_be_supplied': False,
             'must_not_be_zero': (direction == FORWARD
                                  and symbol in divides_by[ORIGINAL]),
-            'must_not_be_zero_round_trip': symbol in round_trip,
+            'must_not_be_zero_round_trip': symbol in round_trip[ORIGINAL],
         }
         if symbol in original_values:
             attributes['value'] = original_values[symbol]
@@ -381,7 +383,7 @@ def symbol_graph(translator, direction=FORWARD):
             'normalised': normalised,
             'must_not_be_zero': (direction == REVERSE
                                  and symbol in divides_by[REDUCED]),
-            'must_not_be_zero_round_trip': symbol in round_trip,
+            'must_not_be_zero_round_trip': symbol in round_trip[REDUCED],
         }
         attributes['must_be_supplied'] = normalised and direction == REVERSE
 

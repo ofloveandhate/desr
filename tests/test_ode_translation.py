@@ -853,40 +853,67 @@ class TestTheClockMustMoveAndTheRoundTrip(TestCase):
         self.assertEqual(tuple(sympy.symbols('a b c')),
                          translator.symbols_that_must_not_be_zero('forward'))
 
-    def test_the_round_trip_goes_both_ways(self):
-        # Original to reduced and back needs the forward symbols and the originals behind
-        # the reverse ones; reduced to original and back needs the reverse symbols and the
-        # reduced ones behind the forward ones.  A monomial is nonzero exactly when each of
-        # its symbols is, so each composition is exact.
+    def test_the_round_trip_by_hand(self):
+        # Worked from the monomials, side by side.  #101: tau = a*c*t/b, nu_1 = b*t,
+        # nu_2 = b*x/a, the units mu_1 = 1/b and mu_2 = a/b; coming back a = mu_2/mu_1,
+        # b = 1/mu_1, c = tau/(mu_1*mu_2*nu_1), t = mu_1*nu_1, x = mu_2*nu_2.  Forward needs
+        # a, b (in the units) and c (the clock); reverse needs mu_1, mu_2, nu_1 (in
+        # denominators).  So the original side is a, b, c and what mu_1, mu_2 and nu_1 are
+        # made of, which adds t; the reduced side is mu_1, mu_2, nu_1 and what a, b and c
+        # come back as, which adds tau.
         translator = self.translator()
-        system = translator._own_system()
-        names = translator.column_names()
-        denotes = dict(zip(names, translator.forward_monomials()))
-        recovered = dict(zip(system.symbols, translator.reverse_monomials()))
-        forward = translator.symbols_that_must_not_be_zero('forward')
-        reverse = translator.symbols_that_must_not_be_zero('reverse')
-        expected = set(forward) | set(reverse)
-        for name in reverse:
-            expected |= denotes[name].free_symbols
-        for symbol in forward:
-            expected |= recovered[symbol].free_symbols
-        self.assertEqual(expected, set(translator.symbols_that_must_not_be_zero('round trip')))
-
-    def test_the_round_trip_of_the_example(self):
-        # t only coming back, through nu_1 = b*t; tau only going round the other way,
-        # since c, which the clock needs, comes back as tau/(mu_1*mu_2*nu_1).
-        translator = self.translator()
-        recovered = dict(zip(translator._own_system().symbols, translator.reverse_monomials()))
-        self.assertIn(sympy.Symbol('tau'), recovered[sympy.Symbol('c')].free_symbols)
-        self.assertEqual(tuple(sympy.symbols('a b c t mu_1 mu_2 tau nu_1')),
+        S = sympy.symbols
+        self.assertEqual(sympy.sympify('tau/(mu_1*mu_2*nu_1)'),
+                         dict(zip(translator._own_system().symbols,
+                                  translator.reverse_monomials()))[S('c')])
+        self.assertEqual((S('a b c t'), S('mu_1 mu_2 tau nu_1')),
                          translator.symbols_that_must_not_be_zero('round trip'))
 
-    def test_a_name_on_both_sides_is_listed_once(self):
-        # Hubert & Labahn 6.4 keeps its clock, `t` on both sides, one quantity.
-        translator = ODETranslator(ODESystem.from_equations(
-            ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)']))
-        listed = translator.symbols_that_must_not_be_zero('round trip')
-        self.assertEqual(len(set(listed)), len(listed))
+    def test_the_round_trip_of_other_systems_by_hand(self):
+        S = sympy.symbols
+        # Michaelis-Menten with kappa_1 times kappa_2: k_2 comes back as
+        # kappa_1/(kappa_2*mu_1), so reverse needs kappa_2 = k_m1/(e_0*k_1), and k_m1
+        # joins e_0 and k_1, which the units mu_1 = 1/(e_0*k_1), mu_2 = e_0 need.
+        mm = ODETranslator(ODESystem.from_equations(
+            ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+             'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']))
+        mm.multiplier_add_columns(mm.column_of('k_2/(e_0*k_1)'), mm.column_of('k_m1/(e_0*k_1)'))
+        self.assertEqual((S('e_0 k_1 k_m1'), S('mu_1 mu_2 kappa_2')),
+                         mm.symbols_that_must_not_be_zero('round trip'))
+        # The enzyme chain: the rate constants are the units, and x is in y/x and z/x;
+        # coming back, each rate constant is 1/mu_1 times others, and x is xi_1.  The
+        # conserved e and f are only ever in numerators, and are on neither side.
+        enzyme = ODETranslator(ChemicalReactionNetwork.from_diagram(
+            'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system())
+        self.assertEqual((S('k_0_1 k_2_3 k_4_5 x'), S('mu_1 mu_2 mu_3 xi_1')),
+                         enzyme.symbols_that_must_not_be_zero('round trip'))
+
+    def test_the_round_trip_is_a_named_pair(self):
+        round_trip = self.translator().symbols_that_must_not_be_zero('round trip')
+        original, reduced = round_trip
+        self.assertEqual(original, round_trip.original)
+        self.assertEqual(reduced, round_trip.reduced)
+
+    def test_a_name_given_in_the_naming_scheme_is_kept_to_its_side(self):
+        # The naming scheme may give a reduced symbol an original's spelling: here the
+        # reduced s is c/e_0 and the reduced c is s/c.  Original c is in a denominator, so
+        # the original side needs it, and coming back c = mu_2*s, so the reduced side
+        # needs s.  Neither the original s nor the reduced c is needed, and one list could
+        # not have said which c and which s it meant.
+        mm = ODETranslator(ODESystem.from_equations(
+            ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+             'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']),
+            naming_scheme={'dependents': ['s', 'c']})
+        mm.multiplier_add_columns(mm.column_of('s/e_0'), mm.column_of('c/e_0'), power=-1)
+        S = sympy.symbols
+        self.assertEqual((S('e_0 k_1 c'), S('mu_1 mu_2 s')),
+                         mm.symbols_that_must_not_be_zero('round trip'))
+        marked = {node for node, data in mm.symbol_graph().nodes(data=True)
+                  if data['must_not_be_zero_round_trip']}
+        self.assertIn(('original', S('c')), marked)
+        self.assertIn(('reduced', S('s')), marked)
+        self.assertNotIn(('original', S('s')), marked)
+        self.assertNotIn(('reduced', S('c')), marked)
 
     def test_a_clock_that_would_not_move_is_refused(self):
         # With c = 0 the clock a*c*t/b is identically zero.  Nothing divides by c, so it
@@ -924,16 +951,15 @@ class TestTheClockMustMoveAndTheRoundTrip(TestCase):
 
     def test_the_symbol_graph_marks_the_round_trip_on_both_sides(self):
         translator = self.translator()
-        round_trip = set(translator.symbols_that_must_not_be_zero('round trip'))
+        round_trip = translator.symbols_that_must_not_be_zero('round trip')
+        sides = {'original': set(round_trip.original), 'reduced': set(round_trip.reduced)}
         for direction in ('forward', 'reverse'):
             graph = translator.symbol_graph(direction=direction)
             for layer in ('original', 'reduced'):
                 with self.subTest(direction=direction, layer=layer):
-                    on_this_side = {symbol for (side, symbol) in graph.nodes
-                                    if side == layer}
                     marked = {symbol for (side, symbol), data in graph.nodes(data=True)
                               if side == layer and data['must_not_be_zero_round_trip']}
-                    self.assertEqual(round_trip & on_this_side, marked)
+                    self.assertEqual(sides[layer], marked)
                     self.assertTrue(marked)
 
 

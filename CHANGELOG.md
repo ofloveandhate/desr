@@ -141,12 +141,13 @@ replaces it.
     `reverse_symbols_that_must_not_be_zero()` are replaced by
     `symbols_that_must_not_be_zero(direction)`, for `'forward'`, `'reverse'`
     and the new `'round trip'`: the symbols original to reduced and back,
-    and reduced to original and back, need nonzero.  Those are both
-    directions' symbols, each also written in the other side's symbols, a
-    monomial being nonzero exactly when each of its symbols is: the original
-    symbols in the system's order, then the reduced ones, a name both sides
-    need listed once.  It can include the independent variable, where a
-    reduced variable is built from it.  The forward
+    and reduced to original and back, need nonzero, as a pair
+    `RoundTripSymbols(original, reduced)`.  Each side's are both directions'
+    symbols written in that side's symbols, a monomial being nonzero exactly
+    when each of its symbols is.  The sides are kept apart because a name
+    given in the naming scheme may spell an original symbol and stand for
+    something else.  The original side can include the independent
+    variable, where a reduced variable is built from it.  The forward
     direction now also lists the symbols the reduced clock needs in order to
     move, every symbol of its monomial but the independent variable: a clock
     `a*c*t/b` stands still at `c = 0`, though nothing divides by `c`, and a
