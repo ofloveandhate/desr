@@ -2457,8 +2457,8 @@ class ODETranslator(object):
                 auxiliaries whatever this says, and the dependent-variable scheme is
                 passed it for the cases where it has one to spend.
             rescale_clock (bool): Whether to take an invariant that is the
-                independent variable times parameters as the clock.  General scheme only,
-                for the same reason.
+                independent variable times parameters as the clock.  General scheme only:
+                the dependent-variable scheme's clock is already invariant.
 
         :rtype: ODESystem
         '''
@@ -2468,9 +2468,7 @@ class ODETranslator(object):
             return self.translate_parameter()
 
         if scheme == ReductionScheme.DEP_VAR:
-            return self.translate_dep_var(
-                normalise_parameters=normalise_parameters,
-                rescale_clock=rescale_clock)
+            return self.translate_dep_var(normalise_parameters=normalise_parameters)
 
         return self.translate_general(include_aux_vars=include_aux_vars,
                                       normalise_parameters=normalise_parameters,
@@ -2910,19 +2908,16 @@ class ODETranslator(object):
 
 
 
-    def translate_dep_var(self, *, normalise_parameters=True,
-                          rescale_clock=True):
+    def translate_dep_var(self, *, normalise_parameters=True):
         '''
         Given a system of ODEs, translate the system into a simplified version. Assume we are only working on
         symbols other than the independent variable.
 
         Args:
             normalise_parameters (bool): Whether to set the parameter auxiliaries to 1, as
-                :meth:`translate_general` describes.
-            rescale_clock (bool): Accepted so that :meth:`translate` can pass it on,
-                and **never does anything here**: under this scheme the scaling leaves
-                the independent variable alone, so the clock is already invariant and
-                there is nothing to rescale it to.
+                :meth:`translate_general` describes.  There is no ``rescale_clock``: under
+                this scheme the scaling leaves the independent variable alone, so the
+                clock is already invariant and there is nothing to rescale it to.
 
         :rtype: ODESystem
 
@@ -2961,8 +2956,7 @@ class ODETranslator(object):
         # builds and what the reports say cannot differ.  This scheme identifies nothing,
         # so none is left out.
         auxiliary_names, invariant_names = self._names_by_column(
-            system, ReductionScheme.DEP_VAR, normalise_parameters=normalise_parameters,
-            rescale_clock=rescale_clock)
+            system, ReductionScheme.DEP_VAR, normalise_parameters=normalise_parameters)
         # Before any equation is written in these names, in which a kept symbol and a
         # generated one of the same name could not be told apart.
         self._refuse_repeated_names(invariant_names + auxiliary_names)
@@ -2989,8 +2983,7 @@ class ODETranslator(object):
 
         normalised_columns, _, _ = self._dropped_columns(
             system, ReductionScheme.DEP_VAR,
-            normalise_parameters=normalise_parameters,
-            rescale_clock=rescale_clock)
+            normalise_parameters=normalise_parameters)
         applied = (_pinned_by(reduced_scaling.inv_herm_mult, system_var_no_indep,
                               normalised_columns)
                    if normalised_columns else {})
@@ -3020,12 +3013,10 @@ class ODETranslator(object):
                             normalisations=applied,
                             named_symbols=self._named_symbols_for(
                                 system, ReductionScheme.DEP_VAR,
-                                normalise_parameters=normalise_parameters,
-                                rescale_clock=rescale_clock),
+                                normalise_parameters=normalise_parameters),
                             symbol_kinds=self._symbol_kinds_for(
                                 system, ReductionScheme.DEP_VAR,
-                                normalise_parameters=normalise_parameters,
-                                rescale_clock=rescale_clock),
+                                normalise_parameters=normalise_parameters),
                             original_system=system.copy(),
                             forward_monomials=aux_monomials + inv_monomials)
         # This scheme identifies nothing with the clock -- its multiplier is written in the

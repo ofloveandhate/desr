@@ -174,6 +174,8 @@ replaces it.
     the reduction takes an invariant as its clock; to read names beside
     monomials column by column, use `column_names()` with
     `forward_monomials()`.
+  - `translate_dep_var` takes no `rescale_clock`, which it accepted and
+    ignored: under that scheme the clock is already invariant.
   - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
     describe the translator as it stands, under the scheme `scheme()` gives,
     as every other report of the columns does.  With one set of names the
