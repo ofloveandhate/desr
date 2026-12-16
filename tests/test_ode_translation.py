@@ -963,6 +963,25 @@ class TestTheClockMustMoveAndTheRoundTrip(TestCase):
                     self.assertTrue(marked)
 
 
+class TestTheReportsTakeNoSymbols(TestCase):
+    '''
+    A translator is the reduction of one system and writes its reports in that system's
+    symbols.  The `variables` these took was never passed but with the default, and some
+    misread it: `auxiliary_kinds` called every auxiliary a dependent, and `normalisations`
+    ignored it.
+    '''
+
+    def test_none_takes_an_argument(self):
+        import inspect
+        for name in ('invariant_monomials', 'auxiliary_monomials', 'auxiliary_kinds',
+                     'parameter_auxiliaries', 'normalisations', 'parameter_invariants',
+                     'dependent_invariants', 'indep_var_invariants', 'rewrite_rules',
+                     'moving_frame', 'rational_section'):
+            with self.subTest(name=name):
+                parameters = inspect.signature(getattr(ODETranslator, name)).parameters
+                self.assertEqual(['self'], list(parameters))
+
+
 class TestTranslatingWithAZeroValue(TestCase):
     '''
     A value of zero for a symbol the reduction divides by makes the reduced system

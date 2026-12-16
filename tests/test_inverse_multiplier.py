@@ -118,7 +118,7 @@ class TestRewriteRulesAndTheMovingFrame(TestCase):
     def test_the_rewrite_rules_leave_every_invariant_as_it_is(self):
         for system, translator in self.translators():
             with self.subTest(system=str(system.symbols)):
-                rules = translator.rewrite_rules(system.symbols)
+                rules = translator.rewrite_rules()
                 self.assertEqual(set(system.symbols), set(rules))
                 for invariant in translator.invariant_monomials():
                     rewritten = invariant.subs(rules, simultaneous=True)
@@ -132,7 +132,7 @@ class TestRewriteRulesAndTheMovingFrame(TestCase):
         for system, translator in self.translators():
             with self.subTest(system=str(system.symbols)):
                 r = translator.r
-                frame = translator.moving_frame(system.symbols)
+                frame = translator.moving_frame()
                 self.assertEqual(r, len(frame))
                 self.assertEqual(-translator.herm_form[:, :r],
                                  translator.scaling_matrix * (-translator.herm_mult_i))

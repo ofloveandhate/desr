@@ -4311,7 +4311,7 @@ class ODETranslator(object):
             "symbols_that_must_not_be_zero('forward') reports what the default reduction "
             'needs.'.format(';  and '.join(reasons)))
 
-    def invariant_monomials(self, variables=None):
+    def invariant_monomials(self):
         '''
         The scaling invariants, as monomials in the original symbols, read off
         :attr:`~desr.ode_translation.ODETranslator.herm_mult_n`.
@@ -4329,10 +4329,6 @@ class ODETranslator(object):
         monomials -- :math:`\\kappa_1`, :math:`\\tau`, :math:`\\nu_1`.  Monomial and name are
         the two faces of one invariant, and :meth:`named_symbols` pairs them up.
 
-        Args:
-            variables (iter of sympy.Symbol, optional): The symbols to write the monomials
-                in.  Defaults to the system's own symbols.
-
         Returns:
             sympy.Matrix: A :math:`1 \\times (n - r)` row of monomials, in the column order
                 of :math:`V_n` -- so it reads directly against the scaling matrix.
@@ -4343,7 +4339,7 @@ class ODETranslator(object):
         >>> translator.invariant_monomials()
         Matrix([[d/K, h*r/k, h*s/k, k*t/h, n/K, h*p/K]])
         '''
-        variables = self._validate_variables(variables, self.n, 'y', True)
+        variables = self._validate_variables(None, self.n, 'y', True)
         return scale_action(variables, self.herm_mult_n)
 
     def invariant_names(self, scheme=None):
@@ -4419,7 +4415,7 @@ class ODETranslator(object):
         return tuple(name for column, name in enumerate(names)
                      if column not in identified)
 
-    def auxiliary_monomials(self, variables=None):
+    def auxiliary_monomials(self):
         '''
         The auxiliaries, as monomials in the original symbols, read off
         :attr:`~desr.ode_translation.ODETranslator.herm_mult_i`.
@@ -4435,10 +4431,6 @@ class ODETranslator(object):
 
         The companion is :meth:`auxiliary_names`.
 
-        Args:
-            variables (iter of sympy.Symbol, optional): The symbols to write the monomials
-                in.  Defaults to the system's own symbols.
-
         Returns:
             sympy.Matrix: A :math:`1 \\times r` row of monomials, in the column order of
                 :math:`V_i`.
@@ -4449,7 +4441,7 @@ class ODETranslator(object):
         >>> translator.auxiliary_monomials()
         Matrix([[h/k, K, K/h]])
         '''
-        variables = self._validate_variables(variables, self.n, 'x', True)
+        variables = self._validate_variables(None, self.n, 'x', True)
         return scale_action(variables, self.herm_mult_i)
 
     def auxiliary_names(self, scheme=None):
@@ -4639,7 +4631,7 @@ class ODETranslator(object):
                 settled[name] = substituted
         return settled
 
-    def auxiliary_kinds(self, variables=None):
+    def auxiliary_kinds(self):
         '''
         Whether each auxiliary sits still or has to be integrated, in column order.
 
@@ -4663,9 +4655,6 @@ class ODETranslator(object):
         auxiliaries are monomials in rate constants and sit still, while the fourth is
         a species and moves.
 
-        Args:
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
-
         Returns:
             tuple of str: ``'parameter'`` where the quadrature is trivial,
             ``'dependent'`` where it is not, one per auxiliary.
@@ -4681,9 +4670,9 @@ class ODETranslator(object):
         '''
         constant = set(self.parameter_auxiliaries())
         return tuple('parameter' if monomial in constant else 'dependent'
-                     for monomial in self.auxiliary_monomials(variables))
+                     for monomial in self.auxiliary_monomials())
 
-    def parameter_auxiliaries(self, variables=None):
+    def parameter_auxiliaries(self):
         '''
         The auxiliaries that are monomials in the original parameters alone.
 
@@ -4697,9 +4686,6 @@ class ODETranslator(object):
 
         Say "parameter auxiliary" and not "constant auxiliary": a conserved dependent has
         rate zero as well, and the point of the distinction is to keep those apart.
-
-        Args:
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
             tuple of sympy.Expr: in column order, empty when there is none.
@@ -4723,11 +4709,11 @@ class ODETranslator(object):
         >>> ODETranslator(hl66).parameter_auxiliaries()
         ()
         '''
-        auxiliaries = self.auxiliary_monomials(variables)
+        auxiliaries = self.auxiliary_monomials()
         return tuple(auxiliaries[column] for column in
                      self._parameter_auxiliary_columns(self._own_system()))
 
-    def normalisations(self, variables=None):
+    def normalisations(self):
         '''
         The original symbols that setting the parameter auxiliaries to 1 pins, and to what.
 
@@ -4740,9 +4726,6 @@ class ODETranslator(object):
         there, and keeping whatever is left with no reduced symbol in it, *is* the answer.
         A symbol survives that only when every exponent outside the normalised rows is
         zero, and an empty monomial is 1, so every value here is 1.
-
-        Args:
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
             dict: ``{original symbol: 1}``, for the symbols the choice pins.
@@ -4932,7 +4915,7 @@ class ODETranslator(object):
                  if column not in identified]
         return ['independent'] + auxiliaries + roles
 
-    def _invariants_by_kind(self, system, variables=None):
+    def _invariants_by_kind(self, system):
         '''
         The invariants grouped by what kind of symbol each is.
 
@@ -4955,7 +4938,6 @@ class ODETranslator(object):
 
         Args:
             system (ODESystem): The system being reduced.
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
             dict: ``{'parameter': (...), 'dependent': (...)}``, each in invariant order.
@@ -4966,22 +4948,19 @@ class ODETranslator(object):
         groups, and :meth:`symbol_kinds` is the per-symbol answer, so a third public way
         to ask the same question would be sprawl.
         '''
-        invariants = self.invariant_monomials(variables)
+        invariants = self.invariant_monomials()
         grouped = {'parameter': [], 'independent': [], 'dependent': []}
         for column, kind in enumerate(self._kind_by_column(system)):
             grouped[kind].append(invariants[column])
         return {kind: tuple(found) for kind, found in grouped.items()}
 
-    def parameter_invariants(self, variables=None):
+    def parameter_invariants(self):
         '''
         The invariants that are monomials in the original parameters alone.
 
         These become the reduced system's parameters.  There are :math:`p - r` of them when
         the parameter scheme applies, and there may be none at all -- Hubert & Labahn 6.6
         has no parameters to begin with.
-
-        Args:
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
             tuple of sympy.Expr
@@ -4992,9 +4971,9 @@ class ODETranslator(object):
         >>> translator.parameter_invariants()
         (d/K, h*r/k, h*s/k)
         '''
-        return self._invariants_classified_as('parameter', self._own_system(), variables)
+        return self._invariants_classified_as('parameter', self._own_system())
 
-    def dependent_invariants(self, variables=None):
+    def dependent_invariants(self):
         '''
         The invariants that involve the independent variable or a dependent variable.
 
@@ -5002,9 +4981,6 @@ class ODETranslator(object):
         them, one per dependent variable of the original system -- the clock is reported
         separately by :meth:`indep_var_invariants`, and the parameters by
         :meth:`parameter_invariants`.
-
-        Args:
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
             tuple of sympy.Expr
@@ -5021,7 +4997,7 @@ class ODETranslator(object):
         >>> len(translator.dependent_invariants()) == system.num_dependents
         True
         '''
-        return self._invariants_classified_as('dependent', self._own_system(), variables)
+        return self._invariants_classified_as('dependent', self._own_system())
 
     def _indep_var_invariant_columns(self, system):
         '''
@@ -5035,7 +5011,7 @@ class ODETranslator(object):
                 if self.herm_mult_n[indep_row, column] != 0
                 and all(self.herm_mult_n[row, column] == 0 for row in dependent_rows)]
 
-    def indep_var_invariants(self, variables=None):
+    def indep_var_invariants(self):
         '''
         The invariants that carry the clock and nothing else.
 
@@ -5053,9 +5029,6 @@ class ODETranslator(object):
         clock invariant, so a single column operation reaches two, and reporting only the
         first in column order is not merely incomplete -- it can report the one that is
         *not* the system's clock while hiding the one that is.
-
-        Args:
-            variables (iter of sympy.Symbol, optional): As for :meth:`invariants`.
 
         Returns:
             tuple of sympy.Expr: in column order, empty when there is none.
@@ -5084,7 +5057,7 @@ class ODETranslator(object):
         >>> translator.indep_var_invariants()
         ()
         '''
-        invariants = self.invariant_monomials(variables)
+        invariants = self.invariant_monomials()
         return tuple(invariants[column]
                      for column in self._indep_var_invariant_columns(self._own_system()))
 
@@ -5149,11 +5122,11 @@ class ODETranslator(object):
         return [column for column, monomial in enumerate(auxiliaries)
                 if monomial.subs(normalisations) == system.independent_variable]
 
-    def _invariants_classified_as(self, kind, system, variables=None):
+    def _invariants_classified_as(self, kind, system):
         '''
         The `kind` group of :meth:`_invariants_by_kind`.
         '''
-        return self._invariants_by_kind(system, variables)[kind]
+        return self._invariants_by_kind(system)[kind]
 
     def _dep_var_blocks(self, system):
         '''
@@ -5322,19 +5295,15 @@ class ODETranslator(object):
 
         return dict(zip(names, monomials))
 
-    def rewrite_rules(self, variables=None):
+    def rewrite_rules(self):
         '''
-        Given a set of symbols, print the rewrite rules.
-        These are the rules that allow you to write any rational invariant in terms of the
-        :attr:`~desr.ode_translation.ODETranslator.invariants`.
-
-        Args:
-            variables (iter of sympy.Symbol):
-                The names of the symbols appearing in the rational invariant.
+        The rewrite rules: each of the system's symbols in terms of the generating
+        invariants, :meth:`invariant_monomials`, so that substituting them writes any
+        rational invariant in those.
 
         Returns:
             dict:
-                A :code:`dict` whose keys are the given symbols and whose values are the values to be substituted.
+                ``{symbol: what to substitute for it}``, over the system's symbols.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
@@ -5348,7 +5317,7 @@ class ODETranslator(object):
         .. math::
             r t \\mapsto \\left( \\frac{r}{s} \\right) \\left( s t \\right) = r t
         '''
-        variables = self._validate_variables(variables, self.n, 'z', True)
+        variables = self._validate_variables(None, self.n, 'z', True)
 
         rules = scale_action(variables, self.herm_mult_n * self.inv_herm_mult_d).T
         assert len(rules) == len(variables)
@@ -5358,7 +5327,7 @@ class ODETranslator(object):
 
         return rules
 
-    def moving_frame(self, variables=None):
+    def moving_frame(self):
         '''
         Given a finite-dimensional Lie group :math:`G` acting on a manifold :math:`M`,
         a moving frame is defined as a :math:`G`-equivariant map :math:`\\rho : M \\rightarrow G`.
@@ -5407,21 +5376,17 @@ class ODETranslator(object):
 
         See :cite:`Fels1999` for more details.
         '''
-        variables = self._validate_variables(variables, self.n, 'z', True)
+        variables = self._validate_variables(None, self.n, 'z', True)
 
         rules = scale_action(variables, - self.herm_mult_i)
         assert len(rules) == self.r
         return tuple(rules)
 
-    def rational_section(self, variables=None):
+    def rational_section(self):
         '''
         Given a finite-dimensional Lie group :math:`G` acting on a manifold :math:`M`,
         a cross-section :math:`K \\subset M` is a subset
         that intersects each orbit of :math:`M` in exactly one place.
-
-        Args:
-            variables (iter of sympy.Symbol, optional):
-                Symbols of the system.
 
         Returns:
             sympy.Matrix:
@@ -5443,7 +5408,7 @@ class ODETranslator(object):
 
         See :cite:`Fels1999` for more details.
         '''
-        variables = self._validate_variables(variables, self.n, 'z', True)
+        variables = self._validate_variables(None, self.n, 'z', True)
 
         # Positive values of Vi
         vip = self.herm_mult_i

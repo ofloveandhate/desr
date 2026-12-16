@@ -157,6 +157,13 @@ replaces it.
     symbol graph marks the round trip with a dashed outline inside the
     vertex, on both sides and in either direction, as the node attribute
     `must_not_be_zero_round_trip`.  (#101)
+  - `invariant_monomials`, `auxiliary_monomials`, `auxiliary_kinds`,
+    `parameter_auxiliaries`, `normalisations`, `parameter_invariants`,
+    `dependent_invariants`, `indep_var_invariants`, `rewrite_rules`,
+    `moving_frame` and `rational_section` take no `variables`: they are
+    written in the system's own symbols.  Nothing passed it but with the
+    default, `auxiliary_kinds` called every auxiliary a dependent when given
+    other symbols, and `normalisations` ignored it.
   - `column_names`, `column_kinds` and `column_of` take no `scheme`: they
     describe the translator as it stands, under the scheme `scheme()` gives,
     as every other report of the columns does.  With one set of names the
