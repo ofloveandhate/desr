@@ -65,7 +65,7 @@ Stores a system of ODEs as parallel tuples of `symbols` and `derivatives`. The i
 - `ODESystem(tex=r'\frac{dx}{dt} = ...')` — LaTeX; `ODESystem.from_tex`
 - A bare string is refused (equations and LaTeX read some text differently), and so are
   parallel lists. The library builds systems from parallel tuples internally, through
-  the private `ODESystem._from_variables`; nothing public does.
+  the private `ODESystem._from_variables`; nothing public does. (ADR-0053, ADR-0006)
 - `exponent_matrix()` — build the exponent (power) matrix used by the scaling algorithm
 - `maximal_scaling_matrix()` — compute the scaling matrix `A` from the system
 - `reorder_symbols(order)` — the symbol order affects which parameters get normalised out
@@ -125,10 +125,11 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   consistently under them is refused.  `add_constraint` refuses a new name and points
   to `add_definition`; a new name on a `=` line of `from_tex` or `from_equations` is
   refused the same way.  `subs` turns an introduced name (`{a_2 + a_12: b_22}`) into a
-  definition rather than forgetting what it stood for.  A reduction carries the
+  definition rather than forgetting what it stood for (ADR-0056).  A reduction carries the
   definitions through: reduced abbreviations are named with the naming scheme's
   `definitions` suffix (`_tilde`), and under the parameter scheme the reduced equations
-  are folded back into them, each fold checked against the expanded reduction.
+  are folded back into them, each fold checked against the expanded reduction. (ADR-0055,
+  ADR-0029)
 - **pytest is the primary test mechanism**, in the top-level `tests/`. Doctests are
   documentation and a backstop: they are string comparison, which is how `rational_section()`
   once printed its result and returned `None` with its doctest passing. Behaviour shown in
