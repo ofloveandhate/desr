@@ -96,7 +96,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
 
 ### Key design notes
 
-- Symbols are ordered; the order matters because the parameters placed first tend to be "normalised out" (set to 1) during reduction. Use `reorder_parameters()` to choose them, or `reorder_symbols()` for the whole order. Methods that order, count or collect every symbol say "symbols" in their names, never "variables".
+- Symbols are ordered, and the order matters: it is the column order of the scaling matrix, so it changes the Hermite form and the multiplier, and with them which parameters the normalised auxiliaries are made of. desr does not try to normalise any particular parameter; the matrices decide, and column operations on the multiplier change them directly. The parameters early in the order tend to be the ones normalised; that is how the Hermite form comes out, not a goal desr pursues. Use `reorder_parameters()` within the parameters, or `reorder_symbols()` for the whole order. Methods that order, count or collect every symbol say "symbols" in their names, never "variables". (ADR-0031)
 - **The vocabulary.** *Symbols* are every name a system declares, and what `n` counts;
   symbols = parameters + variables. The *variables* are the ones that vary: the
   independent variable and the dependent variables. Say "symbols" whenever parameters are
