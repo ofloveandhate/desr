@@ -7,6 +7,7 @@ or matplotlib; and matplotlib is not a requirement of desr at all.  Both halves 
 here, because they are easy to break by adding one convenient import at the top of a
 module.
 '''
+import inspect
 import subprocess
 import sys
 from unittest import TestCase
@@ -90,6 +91,20 @@ class TestPublicNames(TestCase):
         for name in desr.__all__:
             with self.subTest(name=name):
                 self.assertTrue(hasattr(desr, name))
+
+    def test_a_name_the_package_exports_is_public_in_its_own_module(self):
+        # A module's __all__ is what `from module import *` gives and what the reference
+        # documents for it, so a name exported by the package but left out of its defining
+        # module's __all__ has no documentation to link to.
+        for name in desr.__all__:
+            obj = getattr(desr, name)
+            if inspect.ismodule(obj):
+                continue
+            module = sys.modules[obj.__module__]
+            if not hasattr(module, '__all__'):
+                continue
+            with self.subTest(name=name, module=module.__name__):
+                self.assertIn(name, module.__all__)
 
     def test_an_unknown_name_still_raises_attribute_error(self):
         # The lazy __getattr__ must not turn a typo into an ImportError or a silent None.
