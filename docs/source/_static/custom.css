@@ -22,6 +22,12 @@ figcaption, .figure p.caption {
     font-size: 0.85em;
 }
 
+/* bibliography: the pages that cite an entry (_ext/cited_in.py) */
+p.cited-in {
+    font-size: 0.85em;
+    color: var(--color-foreground-muted);
+}
+
 /* sidebar toctree: the top-level entries stand out */
 .toc-tree li.toctree-l1 {
     margin-top: 1em;

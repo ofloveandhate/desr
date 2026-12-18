@@ -42,6 +42,7 @@ extensions = [
     'sphinxcontrib.bibtex',
     'math_from_doctest',  # _ext/: typesets TeX a page's doctests compute
     'public_names',  # _ext/: the table of desr.__all__ on the reference's desr page
+    'cited_in',  # _ext/: each bibliography entry links to the pages that cite it
 ]
 
 # Members are listed in the order the source defines them, which groups them by purpose.
