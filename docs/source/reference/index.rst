@@ -9,3 +9,4 @@ Reference
    ode_system_doc
    hermite_smith_doc
    module_reference
+   /zbibliography

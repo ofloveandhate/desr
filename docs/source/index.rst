@@ -2,16 +2,13 @@
 ====================================================
 
 
-.. include:: intro.rst
-
-
 .. toctree::
    :maxdepth: 2
 
+   intro
    explanations/index
    examples/index
    reference/index
-   zbibliography
 
 
 Indices and tables
