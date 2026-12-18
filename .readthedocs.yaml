@@ -15,7 +15,7 @@ build:
   jobs:
     install:
       - pip install .
-      - pip install sphinx sphinxcontrib-bibtex sphinx-rtd-theme
+      - pip install sphinx sphinxcontrib-bibtex furo
       # desr does not require matplotlib; the figures on the pages need it
       - pip install matplotlib
     build:

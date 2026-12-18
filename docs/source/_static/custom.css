@@ -1,0 +1,53 @@
+/* Loaded after furo's stylesheet: html_css_files in conf.py. */
+
+/* code blocks */
+div.highlight pre {
+    font-size: 0.9em;
+    line-height: 1.4;
+}
+
+/* tables */
+table.docutils {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+table.docutils th, table.docutils td {
+    border: 1px solid #ddd;
+    padding: 8px;
+    text-align: left;
+}
+
+figcaption, .figure p.caption {
+    font-size: 0.85em;
+}
+
+/* sidebar toctree: the top-level entries stand out */
+.toc-tree li.toctree-l1 {
+    margin-top: 1em;
+}
+.toc-tree li.toctree-l1 > a {
+    font-weight: bold;
+    font-size: 1.05em;
+    color: var(--color-foreground-primary);
+}
+
+/* on-page toctree: a top-level entry stands out only when it has children */
+.toctree-wrapper ul li.toctree-l1:has(ul) {
+    margin-top: 1em;
+}
+.toctree-wrapper ul li.toctree-l1:has(ul) > a {
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+/* on-page toctree: no bullets, indentation kept */
+.toctree-wrapper ul {
+    list-style: none;
+}
+.toctree-wrapper ul li.toctree-l1 {
+    padding-left: 0;
+}
+.toctree-wrapper ul li.toctree-l2 {
+    padding-left: 1.5em;
+}
