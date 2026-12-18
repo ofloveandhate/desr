@@ -6,8 +6,8 @@
    :maxdepth: 2
 
    intro
-   explanations/index
    examples/index
+   explanations/index
    reference/index
 
 
