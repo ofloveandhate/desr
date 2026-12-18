@@ -41,7 +41,11 @@ extensions = [
     'sphinx.ext.viewcode',
     'sphinxcontrib.bibtex',
     'math_from_doctest',  # _ext/: typesets TeX a page's doctests compute
+    'public_names',  # _ext/: the table of desr.__all__ on the reference's desr page
 ]
+
+# Members are listed in the order the source defines them, which groups them by purpose.
+autodoc_member_order = 'bysource'
 
 
 bibtex_bibfiles = ['desr.bib']
