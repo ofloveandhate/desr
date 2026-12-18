@@ -159,7 +159,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   a variable, `mu_i`/`xi_i` for auxiliaries split the same way, and `tau` for a rescaled
   clock (a clock that is not rescaled keeps its name). `ODETranslator._names_by_column` is
   the one place names are made: each column is named by its role in the default reduction,
-  each kind counted from 1 (`new_indices_start_at`) without gaps. No two patterns may be the same. The positional
+  each kind counted from 1 (`new_indices_start_at`) without gaps. No two patterns may be the same. (ADR-0059, ADR-0019, ADR-0046) The positional
   3-tuple was removed in 2.0: its order followed the symbol order, which changed, so
   re-reading it would have silently re-pointed every entry. (ADR-0030, ADR-0020)
 - `exponent_matrix` was previously called `power_matrix` — watch for stale references in docs/comments.
