@@ -7,43 +7,10 @@
 
 .. toctree::
    :maxdepth: 2
-   :caption: Explanations
 
-   explanations/symbol_kinds
-   explanations/names
-   explanations/three_schemes
-   explanations/isolating_the_clock
-   explanations/no_symmetry
-   explanations/idempotent
-   explanations/dimensions
-   explanations/figures
-
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Examples
-
-   examples/mm_basic
-   examples/mm_init_cond
-   examples/mm_segel_slemrod
-   examples/mm_four_variable
-   examples/mm_numeric_round_trip
-   examples/quadrature_round_trip
-   examples/dimensional_consistency
-   examples/linear_compartment
-   examples/signalling_networks
-   examples/cell_cycle
-
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Reference
-
-   reference/crn_doc
-   reference/ode_translation_doc
-   reference/ode_system_doc
-   reference/hermite_smith_doc
-   reference/module_reference
+   explanations/index
+   examples/index
+   reference/index
    zbibliography
 
 
