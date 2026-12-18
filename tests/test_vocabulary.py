@@ -770,3 +770,25 @@ class TestForwardAndReverseMeanTheSameOnBothClasses(TestCase):
                     list(system.symbols),
                     [sympy.simplify(monomial.subs(forward, simultaneous=True))
                      for monomial in translator.reverse_monomials()])
+
+
+class TestRenamedNamesAreGone(TestCase):
+    '''
+    A renamed public name has no alias, so code written for the old name fails where it
+    uses it.  Each test also asserts the new name, so it does not pass merely because the
+    class or method moved again.
+    '''
+
+    def test_power_matrix_is_exponent_matrix(self):
+        ''' The matrix of exponents; "power" is also a physical dimension. '''
+        self.assertTrue(hasattr(ODESystem, 'exponent_matrix'))
+        self.assertFalse(hasattr(ODESystem, 'power_matrix'))
+
+    def test_odetranslation_is_odetranslator(self):
+        ''' The object translates; the act is `translate()`. '''
+        import desr
+        import desr.ode_translation
+        for namespace in (desr, desr.ode_translation):
+            with self.subTest(namespace=namespace.__name__):
+                self.assertTrue(hasattr(namespace, 'ODETranslator'))
+                self.assertFalse(hasattr(namespace, 'ODETranslation'))
