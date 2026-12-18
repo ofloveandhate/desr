@@ -21,9 +21,9 @@ which is described and illustrated explicitly elsewhere in the documentation.
 * one row per scaling symmetry and
 * one column per symbol, and
 
-its entries are the weights.  Two symbols with the same column scale together, so they
-are measured in the same thing.  That is a dimension, and `desr` names it after a
-symbol that carries it alone:
+its entries are the exponents of the scaling.  Two symbols with the same column scale together, so they
+have the same dimension. `desr` names dimensions after a
+symbol that have just ONE exponent of value 1, and the rest are zeros:
 
     >>> system = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
     ...                                    'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
@@ -37,14 +37,14 @@ So the symbols correspond in this order, in the scaling matrix's columns.
     [0, -1, -1, -1, 1, 0, 0],
     [1, -1,  0,  0, 0, 1, 1]])
 
-The scaling matrix tells you how a symbol scales, with a scaling coefficient. The values are the exponents in the scaling actions that leave the system invariant.  From :math:`A`, we can infer the dimensions of the symbols.  I think it is useful to think of each scaling action as corresponding to a dimension.  The first column of (0,1) says that the first symbol does not scale with the first dimension, whatever it is, but it DOES scale with the second dimension since it has an exponent of 1.
+The scaling matrix tells you how a symbol scales, with a scaling coefficient. The values are the exponents in the scaling actions that leave the system invariant.  From :math:`A`, we can infer the dimensions of the symbols.  I think it is useful to think of each scaling action as corresponding to a dimension.  The first column ``(0,1)`` says that the first symbol does not scale with the first dimension, whatever it is, but it DOES scale with the second dimension since it has an exponent of 1.
 
 Note that in the next snippet, desr is naming the dimensions of the symbols, after the symbols themselves.
 
     >>> system.dimensions_of()
     {e_0: [e_0], k_1: 1/([e_0]*[t]), k_2: 1/[t], k_m1: 1/[t], t: [t], c: [e_0], s: [e_0]}
 
-Desr chooses the first column with all zeros and a single 1, to name a dimension.  In the result above, there are three columns (0,1), so any of those three columns names the same dimension, and desr just chose the first one.  The first one is not special.
+Desr chooses the first column with all zeros and a single 1, to name a dimension.  In the result above, there are three columns (0,1), so any of those three columns names the same dimension, and desr just chooses the first one.
 
 :math:`[t]` is read "the dimension of :math:`t`".  Nothing has been declared; these
 come out of the equations.  The reading is the one a modeller would make anyway —
@@ -61,7 +61,7 @@ Any given monomial in the symbols of a system has a dimension too.  You can use 
     >>> system.dimension_of('k_1*e_0*t')
     1
 
-The result of ``1`` means dimensionless, and
+The result ``1`` means dimensionless, and
 :meth:`~desr.ode_system.ODESystem.is_dimensionless` asks that question directly:
 
     >>> system.is_dimensionless('k_1*e_0*t')
@@ -86,7 +86,7 @@ usually what you want to see:
 Specifying physical dimensions yourself
 -----------------------------------------
 
-Structural dimensions say which symbols share a unit.  They do not say what that unit
+Structural dimensions say which symbols share a dimension.  They do not say what that physical dimension
 *is*, because nothing in the equations can.  Declaring one or two propagates to the
 rest:
 
@@ -101,7 +101,7 @@ Two declarations determined seven symbols.  Naming changes no matrix: the reduct
 the same reduction either way, and :func:`~desr.ode_system.ODESystem.set_dimension` is
 a label on structure that was already there.
 
-Declare too little and the part no declaration reaches keeps `desr`'s own name:
+Name "too few" dimensions and the parts no declaration reach keep `desr`'s own name:
 
     >>> partial = ODESystem.from_equations(
     ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
@@ -110,7 +110,7 @@ Declare too little and the part no declaration reaches keeps `desr`'s own name:
     >>> partial.physical_dimensions_of()
     {e_0: [e_0], k_1: 1/([e_0]*time), k_2: 1/time, k_m1: 1/time, t: time, c: [e_0], s: [e_0]}
 
-Time is named, and the other dimension is still ``[e_0]``, the dimension of whatever
+In this example, we named time, and the other dimension is still ``[e_0]``, the dimension of whatever
 :math:`e_0` is.  That is everything the declaration says and nothing more: :math:`k_1`
 is an inverse time per unit of :math:`e_0`, whatever that unit turns out to be.  With
 nothing declared at all, every dimension is `desr`'s own, as in
@@ -129,7 +129,7 @@ vary with time, so it can be "normalised" to 1.   There's a subtle thing to teac
 The decoupling of auxiliaries is not an assumption.  No non-dimensional
 symbol ever depends on an auxiliary.   Instead, an auxiliary **is** a unit, and a unit measured in itself
 is 1.  Setting :math:`1/(e_0 k_1)` to 1 says "measure time in units of
-:math:`1/(e_0 k_1)`", which merely is a choice of ruler.
+:math:`1/(e_0 k_1)`", which merely is a choice of ruler.  This is what normalization is: a choosing of units.
 
 Desr offers ways to compute around this: :meth:`~desr.ode_translation.ODETranslator.unit_table` is a way to inspect the bookkeeping, with one
 row per symbol the reduction produces.  Each row carries what the symbol ``denotes`` as
