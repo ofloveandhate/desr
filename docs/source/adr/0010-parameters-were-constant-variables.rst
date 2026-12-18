@@ -9,7 +9,7 @@ Context
 
 A system declares names of two sorts: those with a differential equation, and those
 without, whose values are fixed for the life of a solution.  The scaling algorithm treats
-every name alike, as a column of the exponent matrix, so the code needed one word for all of
+every name alike, as a row of the exponent matrix, so the code needed one word for all of
 them and a way to pick out the second sort.
 
 Decision

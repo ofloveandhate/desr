@@ -25,7 +25,7 @@ A system is stated by four kinds of statement:
 - *values*, numbers tracked for a symbol.
 
 A definition in parameters alone gives a *defined parameter*: a symbol, with a column of
-the exponent matrix, which can be a unit.  A definition involving a variable gives an
+the scaling matrix, which can be a unit.  A definition involving a variable gives an
 *abbreviation*: not a symbol, but notation the equations keep as written.  There is no
 third kind.
 
