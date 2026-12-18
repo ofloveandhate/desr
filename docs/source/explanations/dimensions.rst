@@ -72,7 +72,7 @@ The result ``1`` means dimensionless, and
 When you know two quantities are measured alike and the equations do not say so,
 :meth:`~desr.ode_system.ODESystem.require_same_dimension` records it, as
 :math:`[\mathrm{lhs}] = [\mathrm{rhs}]`, and the symmetries narrow to those that scale
-both sides together.  See :doc:`examples/dimensional_consistency`.
+both sides together.  See :doc:`/examples/dimensional_consistency`.
 
 The symmetries themselves can be printed as actions rather than as a matrix, which is
 usually what you want to see:

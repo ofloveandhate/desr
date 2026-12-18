@@ -132,7 +132,7 @@ But, see also ``digits_as_subscripts`` and ``subscripts_as_digits``, to
 help you not get lost in a sea of underscores.
 
 Typesetting of symbols into TeX
-------------------------------------
+*******************************
 
 :meth:`~desr.ode_system.ODESystem.to_tex` writes each name so that
 :meth:`~desr.ode_system.ODESystem.from_tex` reads it back as the same name.
@@ -168,7 +168,7 @@ apart:
 
 
 Square brackets and text in TeX
--------------------------------
+*******************************
 
 :meth:`~desr.ode_system.ODESystem.from_tex` reads square brackets by what is inside them.
 With an operator inside, they group, as parentheses do:
@@ -198,7 +198,7 @@ product.
 
 
 Names of reduced symbols
---------------------------
+************************
 
 A reduction names the symbols it introduces with an index as a subscript, so that the
 reduced equations typeset as they would be written by hand.  Every scheme uses the same
@@ -227,7 +227,7 @@ pattern after an underscore:
 
 
 Advice for symbol names and parsing systems
------------------------------------------
+*******************************************
 
 **Write the underscore for a subscript.**  ``z_1`` is typeset :math:`z_1`; ``z1`` is
 typeset as the word z1.  The examples from Hubert & Labahn in this documentation are

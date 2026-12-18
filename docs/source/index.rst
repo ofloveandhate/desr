@@ -5,11 +5,9 @@
 .. include:: intro.rst
 
 
-Explanations
---------------
-
 .. toctree::
    :maxdepth: 2
+   :caption: Explanations
 
    explanations/symbol_kinds
    explanations/names
@@ -21,11 +19,9 @@ Explanations
    explanations/figures
 
 
-Examples
-----------
-
 .. toctree::
    :maxdepth: 2
+   :caption: Examples
 
    examples/mm_basic
    examples/mm_init_cond
@@ -39,11 +35,9 @@ Examples
    examples/cell_cycle
 
 
-Reference
---------------
-
 .. toctree::
    :maxdepth: 2
+   :caption: Reference
 
    reference/crn_doc
    reference/ode_translation_doc
@@ -59,7 +53,3 @@ Indices and tables
 * :ref:`genindex`
 * :ref:`modindex`
 * :ref:`search`
-
-
-
-   zbibliography
