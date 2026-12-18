@@ -101,7 +101,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   symbols = parameters + variables. The *variables* are the ones that vary: the
   independent variable and the dependent variables. Say "symbols" whenever parameters are
   included — "the symbol order", "n symbols" — and "auxiliaries", never "auxiliary
-  variables", since an auxiliary may be a parameter.
+  variables", since an auxiliary may be a parameter. (ADR-0033)
 - **Parameters versus dependent variables.** A symbol with no equation is a *parameter*
   (`system.parameters`); it is stored as `None` in `system.derivatives`. A symbol other than
   the independent variable with an equation is a *dependent variable*
@@ -110,7 +110,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   parameter. `parameters=[...]` at construction, or `system.make_parameter(name)`
   afterwards, discards such an equation and makes the symbol a parameter. Say
   "parameter", never "constant"; `constant_variables`, `num_constants` and
-  `non_constant_variables` were removed in 2.0 without aliases.
+  `non_constant_variables` were removed in 2.0 without aliases. (ADR-0025, ADR-0010)
 - `repr` lists only variables that have equations, then names the parameters on a
   `parameters:` line. `to_tex` omits parameters entirely.
 - **The four kinds of statement.** A system is stated by *equations*; *definitions*,
@@ -160,8 +160,32 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   the one place names are made: each column is named by its role in the default reduction,
   each kind counted from 1 (`new_indices_start_at`) without gaps. No two patterns may be the same. The positional
   3-tuple was removed in 2.0: its order followed the symbol order, which changed, so
-  re-reading it would have silently re-pointed every entry.
+  re-reading it would have silently re-pointed every entry. (ADR-0030, ADR-0020)
 - `exponent_matrix` was previously called `power_matrix` — watch for stale references in docs/comments.
+
+## Design decisions
+
+`docs/source/adr/NNNN-<the-decision-as-a-claim>.rst` records why desr is the way it is,
+one decision or one connected group of decisions to a record. `docs/source/adr/index.rst`
+gives the fields and sections; `tests/test_adr.py` checks them, and that every test a
+record names exists.
+
+- A record explains what was decided and why, mathematically or computationally. It
+  quotes no one and does not say who decided. It cites only what a reader can follow:
+  tests, the bibliography, issues, PRs and commits.
+- Tests are named as literals, ``tests/test_names.py::test_x``, not linked, so the docs
+  are not tied to where the repository is hosted.
+- A record may point to the explanation page for its topic; no page outside
+  `docs/source/adr/` links to a record.
+- Write one for a choice someone could reasonably undo. A change that undoes a recorded
+  decision supersedes the record in the same PR: the new record's `Supersedes` names the
+  old one, whose status becomes `Superseded by` the new one. A superseded record is
+  written only for a choice that was in a tagged release; a form that changed before any
+  release goes in the Rejected section of the record that stands.
+- Records are numbered in the order the decisions were made. Records of Richard Tanburn's
+  2016-2018 work are reconstructed from the code and its history, and say `Reconstructed`
+  in place of a date.
+- A rule in this file that a record explains cites it, as `(ADR-0004)`.
 
 ## Writing for GitHub
 

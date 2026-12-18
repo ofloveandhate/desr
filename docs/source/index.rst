@@ -9,6 +9,7 @@
    examples/index
    explanations/index
    reference/index
+   adr/index
 
 
 Indices and tables
