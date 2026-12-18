@@ -80,9 +80,9 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
   a translator is the reduction of one system and reports on that one. The internal
   `ODETranslator._from_matrix` builds a translator with no system, for the deflated
   scaling of the dependent-variable scheme only.
-- `invariant_monomials()` — the scaling-invariant monomials (the new variables)
+- `invariant_monomials()` — the scaling-invariant monomials (each one becomes a reduced symbol)
 - `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant
-- `multiplier_add_columns(i, j, alpha)` — manually adjust which invariants are chosen
+- `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen
 - `substitutions()` — each original symbol in terms of the reduced ones, under every scheme
 
 **`desr/matrix_normal_forms.py`**
@@ -150,10 +150,11 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   dimension and substitution on either page comes from a getter, so a figure drawn for a
   model desr has never seen is as right as the library is. Keep it that way: if a figure
   needs a quantity, the library should be the one to work it out.
-- The naming scheme controls output variable names. It is a **dict** over the keys
-  `parameters`, `independent`, `dependents`, `parameter_auxiliaries`, `auxiliaries` and
-  `definitions` (the suffix on a reduced abbreviation's name, `_tilde` by default); all are
-  optional, and one left out takes its value from `DEFAULT_NAMING_SCHEME`, the same under
+- The naming scheme controls the names of the reduced symbols. It is a **dict** over the keys
+  `parameters`, `independent`, `dependents`, `parameter_auxiliaries`, `auxiliaries`,
+  `definitions` (the suffix on a reduced abbreviation's name, `_tilde` by default) and
+  `rename_unchanged_symbols` (`False` by default: an invariant that is one of the original
+  symbols keeps that symbol's name); all are optional, and one left out takes its value from `DEFAULT_NAMING_SCHEME`, the same under
   every reduction scheme: `kappa_i`/`nu_i` for invariants in the parameters alone / involving
   a variable, `mu_i`/`xi_i` for auxiliaries split the same way, and `tau` for a rescaled
   clock (a clock that is not rescaled keeps its name). `ODETranslator._names_by_column` is
