@@ -66,8 +66,12 @@ makes never meets one.  ``new_indices_start_at`` chooses another first index.
 
 **An index is a count within a kind, not a column number.**  :math:`\nu_2` is the second
 invariant that involves a variable, wherever its column sits in the multiplier.  To find
-the column, which is what the ``multiplier_*`` operations take, ask for it:
+the column, which is what the ``multiplier_*`` operations take, ask for it.  Here for the
+enzyme-catalysed chain of :ref:`symbol-kinds`:
 
+    >>> chain = ChemicalReactionNetwork.from_diagram(
+    ...     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
+    >>> transl = ODETranslator(chain)
     >>> transl.column_of('nu_2')
     6
 
@@ -111,7 +115,7 @@ A naming scheme changes any of the names, with the keys ``parameters``, ``depend
 :class:`~desr.ode_translation.ODETranslator`.  Two kinds counted from 1 under one pattern
 would both make its first name, so a pattern given to two of them is refused:
 
-    >>> ODETranslator(system, naming_scheme={'auxiliaries': 'kappa'})
+    >>> ODETranslator(harvested, naming_scheme={'auxiliaries': 'kappa'})
     Traceback (most recent call last):
         ...
     ValueError: The naming scheme gives the pattern 'kappa' to both 'parameters' and 'auxiliaries', so both would be numbered kappa_1, kappa_2, ...  Give each its own pattern.
