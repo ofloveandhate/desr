@@ -1,10 +1,6 @@
 r"""
 Reading and writing the LaTeX that papers are written in.
 
-Created on Wed Aug 12 01:37:16 2015
-
-Author: Richard Tanburn (richard.tanburn@gmail.com)
-
 The reading half is a **convenience**, not a LaTeX implementation: it exists because
 pasting a system out of a paper's source is easier than typing it out in sympy by hand.
 So it covers the notation that papers actually use -- text-mode species names,

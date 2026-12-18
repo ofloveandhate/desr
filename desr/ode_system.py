@@ -4690,7 +4690,8 @@ def maximal_scaling_matrix(exprs, variables=None):
 
     return hnf_row(multiplier_rform[num_rows - num_zero_rows:, :])[0]
 
-__all__ = ['ODESystem','parse_de','rational_expr_to_exponent_matrix','maximal_scaling_matrix']
+__all__ = ['ODESystem', 'ConflictingParameterValues', 'parse_de',
+           'rational_expr_to_exponent_matrix', 'maximal_scaling_matrix']
 
 if __name__ == '__main__':
     import doctest

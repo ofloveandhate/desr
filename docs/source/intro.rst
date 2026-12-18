@@ -65,6 +65,11 @@ License
 
 This project is licensed under the Apache 2.0 License.
 
+Statement about AI usage
+-------------------------
+
+Silviana Amethyst has used AI-assisted programming when making revisions and improvements to this codebase and its documentation.  Commits where AI was used have the AI model listed.  She believes this codebase is significantly better for it -- the litany of TeX parsing bugs alone was worth using it.  Additionally, AI was used for functionality around automatically computed symbol graphs, the switch of the integer linear algebra to FLINT (which earned >100x speedup, and made desr more correct), and tons of bugfixing and subtle issue finding, CI tooling and PyPI releases.  AI assisted in writing the module documentation, and to some extent, in helping improve the examples and prose documentation, again significantly for the better, by making it more accurate and hopefully clear.  The AI found errors more than a decade old...  Of course, us humans, and myself as the current working author of this library, bear responsibility for the correctness and functionality of all of this code and documentation, including that written with the assistance of AI.
+
 Acknowledgments
 ---------------
 

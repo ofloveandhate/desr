@@ -1,16 +1,142 @@
 .. _names:
 
-Naming symbols
-==============
+
+.. _default-names:
+
+Names of symbols in translated systems
+===========================================
+
+The names a reduction gives the symbols it makes follow the two questions of this page.
+Whether the scaling moves a column decides between an auxiliary and an invariant, and
+whether its monomial involves a variable decides between the two kinds of each:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 38 38
+
+   * -
+     - in the parameters alone
+     - involves a variable
+   * - invariant
+     - :math:`\kappa_1, \kappa_2, \ldots`
+     - :math:`\nu_1, \nu_2, \ldots`
+   * - auxiliary
+     - :math:`\mu_1, \mu_2, \ldots`
+     - :math:`\xi_1, \xi_2, \ldots`
+
+The clock is :math:`t` while it is the system's own, and :math:`\tau` when the reduction
+rescales it.  A reduced abbreviation takes its own name with ``_tilde`` added, so
+``Cdk`` becomes :math:`\widetilde{Cdk}`.
+
+**The names are the same under every reduction scheme.**  A column operation can move a
+system from one scheme to another, and a name that depended on the scheme would change
+for every symbol, whatever the operation did to it.  Here one operation takes a model
+of a harvested population from the parameter scheme to the general one:
+
+    >>> harvested = ODESystem.from_equations(['dx/dt = a - b*x - c*x**2'])
+    >>> operated = ODETranslator(harvested)
+    >>> operated.translate().named_symbols
+    {kappa_1: a*c/b**2, tau: b*t, nu_1: b*x/a}
+    >>> operated.multiplier_add_columns(operated.column_of('a*c/b**2'),
+    ...                                 operated.column_of('b*t'))
+    >>> operated.scheme()
+    ReductionScheme.GENERAL
+    >>> operated.translate().named_symbols
+    {tau: a*c*t/b, nu_1: b*t, nu_2: b*x/a}
+
+The operation changed what two columns are.  The parameter invariant became
+:math:`a c t / b`, a rescaled time, and the reduction takes it as its clock; :math:`b t`
+is no longer the clock but a variable of the reduced system.  Their names follow what
+they now are.  :math:`b x / a` is untouched and is still a :math:`\nu`, but it is now
+the second of them, so it is :math:`\nu_2`.
+
+**Greek, because every one of them is a quantity of the reduced system** and none is a
+quantity of the original.  The Latin letters belong to the model being reduced.  The
+letter :math:`x` in particular is left alone: `desr` names the initial value of a symbol
+:math:`x` as :math:`x_0`, so a reduction that called its own symbols :math:`x_i` would
+clash with every model written in :math:`x` that has an initial condition.
+
+How the names are counted
+******************************
+
+**Each kind is counted on its own, from 1**, as a paper counts and as
+:cite:`Hubert2013c` count :math:`z_1, z_2`.  An index of 0 is left to initial values:
+`desr` writes the value of :math:`x` at the start as :math:`x_0`, so a name a reduction
+makes never meets one.  ``new_indices_start_at`` chooses another first index.
+
+**An index is a count within a kind, not a column number.**  :math:`\nu_2` is the second
+invariant that involves a variable, wherever its column sits in the multiplier.  To find
+the column, which is what the ``multiplier_*`` operations take, ask for it.  Here for the
+enzyme-catalysed chain of :ref:`symbol-kinds`:
+
+    >>> chain = ChemicalReactionNetwork.from_diagram(
+    ...     'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
+    >>> transl = ODETranslator(chain)
+    >>> transl.column_of('nu_2')
+    6
+
+**A column is counted by the role it has in the default reduction** -- parameter
+auxiliaries normalised, the clock rescaled.  An option that keeps a column the default
+reduction drops keeps the name the default reduction gives it: the auxiliaries kept by
+``normalise_parameters=False`` are the :math:`\mu_i` the default reduction set to 1, and
+the column kept by ``rescale_clock=False`` is the :math:`\tau` it took as its clock.  The
+column taken as the clock uses up no number, and neither does an invariant that is one of
+the original symbols, which keeps that symbol's name.  So the numbers have no gaps: a
+reduced system with :math:`\nu_4` in it has :math:`\nu_1` to :math:`\nu_3` as well.
+
+A column equal to :math:`t` is taken as the clock under every option.
+``dz/dt = c*z**3`` has such an auxiliary,
+and with ``rescale_clock=False`` too its reduced system is :math:`t`, :math:`\xi_1 = z` and
+:math:`\nu_1`.
+
+**A column operation can change the count.**  The count runs in column order, so an
+operation that changes what a column is renumbers the columns of its kind that come after
+it.  The harvested population above is such a case: :math:`b x / a` is untouched by the
+operation, and moves from :math:`\nu_1` to :math:`\nu_2` because :math:`b t` became a
+:math:`\nu` ahead of it.  An option does not do this, since it leaves the columns as they
+are; only an operation on the multiplier changes them.
+
+That is also what makes reducing a reduced system change nothing, as
+:ref:`idempotent` shows.  Rebuilt from its equations, a default reduction's symbols are
+each their own invariant or their own auxiliary, and a symbol's kind and its place among
+its kind give it the name it already has.
+
+**The parameter auxiliaries are the units.**  A default reduction normalises them, so they
+are not symbols of the reduced system, but they are what every value is measured in:
+
+    >>> for row in transl.unit_table()[:3]:
+    ...     print(row['symbol'], row['denotes'], row['role'])
+    mu_1 1/k_2_3 unit
+    mu_2 k_2_3/k_0_1 unit
+    mu_3 k_2_3/k_4_5 unit
+
+A naming scheme changes any of the names, with the keys ``parameters``, ``dependents``,
+``parameter_auxiliaries``, ``auxiliaries``, ``independent`` and ``definitions``; see
+:class:`~desr.ode_translation.ODETranslator`.  Two kinds counted from 1 under one pattern
+would both make its first name, so a pattern given to two of them is refused:
+
+    >>> ODETranslator(harvested, naming_scheme={'auxiliaries': 'kappa'})
+    Traceback (most recent call last):
+        ...
+    ValueError: The naming scheme gives the pattern 'kappa' to both 'parameters' and 'auxiliaries', so both would be numbered kappa_1, kappa_2, ...  Give each its own pattern.
+
+
+Naming symbols when constructing systems
+=============================================
 
 `desr` keeps every name as it is written.  A name is a symbol, and two names are two
 symbols: ``x1`` and ``x_1`` are different symbols, as ``k`` and ``K`` are.  This page
 describes how a name is typeset, which names a reduction makes, and what to take care
 over when naming the symbols of a system.
 
+Silviana tried to go down the road of making ``x1`` be the same as ``x_1``,
+or to typeset ``x1`` into Tex using a subscript. But it was a path of madness, and
+she stopped.  So now, names are literal.
+But, see also ``digits_as_subscripts`` and ``subscripts_as_digits``, to
+help you not get lost in a sea of underscores.
 
-How a name is typeset
----------------------
+Typesetting of symbols into TeX
+*******************************
 
 :meth:`~desr.ode_system.ODESystem.to_tex` writes each name so that
 :meth:`~desr.ode_system.ODESystem.from_tex` reads it back as the same name.
@@ -46,7 +172,7 @@ apart:
 
 
 Square brackets and text in TeX
--------------------------------
+*******************************
 
 :meth:`~desr.ode_system.ODESystem.from_tex` reads square brackets by what is inside them.
 With an operator inside, they group, as parentheses do:
@@ -75,8 +201,8 @@ A name in text mode stands apart from what is around it too, so ``k\textrm{ATP}`
 product.
 
 
-Names a reduction makes
------------------------
+Names of reduced symbols
+************************
 
 A reduction names the symbols it introduces with an index as a subscript, so that the
 reduced equations typeset as they would be written by hand.  Every scheme uses the same
@@ -104,8 +230,8 @@ pattern after an underscore:
     du_2/dtau = u_1*u_2 - u_2
 
 
-Taking care over names
-----------------------
+Advice for symbol names and parsing systems
+*******************************************
 
 **Write the underscore for a subscript.**  ``z_1`` is typeset :math:`z_1`; ``z1`` is
 typeset as the word z1.  The examples from Hubert & Labahn in this documentation are

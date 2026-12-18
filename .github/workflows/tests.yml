@@ -138,7 +138,7 @@ jobs:
       - name: Install desr and the docs toolchain
         run: |
           python -m pip install --upgrade pip
-          python -m pip install . matplotlib sphinx sphinxcontrib-bibtex sphinx-rtd-theme
+          python -m pip install . matplotlib sphinx sphinxcontrib-bibtex furo
 
       - name: Sphinx doctests
         run: python -m sphinx -b doctest docs/source docs/build/doctest
@@ -194,7 +194,7 @@ jobs:
       - name: Install desr, the docs toolchain and coverage
         run: |
           python -m pip install --upgrade pip
-          python -m pip install . matplotlib pytest coverage sphinx sphinxcontrib-bibtex sphinx-rtd-theme
+          python -m pip install . matplotlib pytest coverage sphinx sphinxcontrib-bibtex furo
 
       - name: Coverage from the ${{ matrix.part }}
         run: python -m coverage run --data-file=.coverage.${{ matrix.part }} ${{ matrix.run }}

@@ -1,9 +1,5 @@
 """
-Created on Fri Dec 26 12:35:16 2014
-
 Helper functions to deal with sympy expressions and equations
-
-Author: Richard Tanburn (richard.tanburn@gmail.com)
 """
 
 import fractions

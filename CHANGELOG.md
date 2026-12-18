@@ -286,6 +286,9 @@ replaces it.
     replaces, or one that only what it replaced mentioned.  It dropped every
     parameter nothing mentioned, whatever was substituted, so renaming `t`
     lost a declared parameter the equations did not use.
+  - `from desr.ode_system import *` gives `ConflictingParameterValues`,
+    which the module's `__all__` left out, and a test requires every name
+    the package exports to be in its own module's `__all__`.  (#130)
 
 ### Dimensions
 

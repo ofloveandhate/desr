@@ -14,3 +14,4 @@ Examples
    linear_compartment
    signalling_networks
    cell_cycle
+   chemical_reaction_networks
