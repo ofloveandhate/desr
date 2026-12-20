@@ -1,5 +1,6 @@
 import itertools
 import re
+import warnings
 
 import sympy
 
@@ -9,6 +10,54 @@ from desr.sympy_helper import (CONSISTENCY_TOLERANCE, expressions_to_variables,
                                sympify_expression, to_symbol)
 from desr.tex_tools import (TexParseError, expr_to_tex, tex_to_sympy, _read_tex_line,
                             variable_at_zero)
+
+
+def _same_expression(first, second):
+    '''
+    Whether two expressions are equal as functions.  For rational functions, which is what
+    a system's rates, values and relations are, this is exact: they are equal when their
+    difference cancels to zero over a common denominator.  For others (a root, an
+    exponential) :func:`sympy.simplify` is tried as well, and an expression it cannot show
+    to be zero counts as nonzero, so two equal expressions may be reported unequal but two
+    unequal ones are never reported equal.
+    '''
+    difference = sympy.sympify(first) - sympy.sympify(second)
+    if sympy.cancel(difference) == 0:
+        return True
+    return sympy.simplify(difference) == 0
+
+
+def _same_relation(first, second):
+    '''
+    Whether two equations hold at the same points: whether the numerators of
+    `lhs - rhs`, over a common denominator, are a nonzero constant multiple of each
+    other.  ``a = 2*b`` is ``2*a = 4*b``; ``a**2 = b**4`` is not ``a = b**2``, since the
+    first also holds where ``a = -b**2``.
+    '''
+    numerators = [sympy.fraction(sympy.cancel(equation.lhs - equation.rhs))[0]
+                  for equation in (first, second)]
+    if numerators[1] == 0:
+        return numerators[0] == 0
+    ratio = sympy.cancel(numerators[0] / numerators[1])
+    return ratio.is_number and ratio != 0
+
+
+def _same_requirement(first, second):
+    '''Whether two same-dimension requirements, ``(lhs, rhs)``, relate the same two sides.'''
+    return any(_same_expression(first[0], a) and _same_expression(first[1], b)
+               for a, b in (second, second[::-1]))
+
+
+def _same_collection(first, second, same):
+    '''Whether every item of each has one `same` as it in the other.'''
+    return (all(any(same(a, b) for b in second) for a in first)
+            and all(any(same(a, b) for a in first) for b in second))
+
+
+def _same_mapping(first, second):
+    '''Whether two dicts have the same keys, with values that are the same expression.'''
+    return (set(first) == set(second)
+            and all(_same_expression(first[key], second[key]) for key in first))
 
 
 #: A derivative line of plain equations, ``d<name>/d<name> = rate``, with the two names
@@ -569,41 +618,61 @@ class ODESystem(object):
 
 
     def __eq__(self, other):
+        '''
+        Two systems are equal when they state the same thing: the same symbols and
+        independent variable, the same equations, definitions, constraints, initial
+        conditions, values, same-dimension requirements and declared physical dimensions.
+        Expressions are compared as functions, so a rate written two ways is one rate, and
+        constraints as relations, in any order.  How a reduced system was made is not
+        compared.
+
+        The symbol order is not compared either, but it is the column order of the
+        scaling matrix, so two equal systems in different orders may reduce differently.
+        Equal systems whose orders differ say so with a :class:`UserWarning`.
+
+        >>> one = ODESystem.from_equations(['dx/dt = x/(1 + x)'])
+        >>> one == ODESystem.from_equations(['dx/dt = (x + x**2)/(1 + x)**2'])
+        True
+        >>> constrained = ODESystem.from_equations(['dx/dt = a*x - b*x**2'])
+        >>> constrained.add_constraint('a', 'b')
+        >>> constrained == ODESystem.from_equations(['dx/dt = a*x - b*x**2'])
+        False
+        '''
         if type(self) is not type(other):
             return False
 
-        # Compare symbols
-        self_var = sorted(self.symbols, key=str)
-        other_var = sorted(other.symbols, key=str)
-        if self_var != other_var:
+        if set(self.symbols) != set(other.symbols):
             return False
-
-        # Compare derivatives
-        self_der, other_der = self.derivative_dict, other.derivative_dict
-        for var1, var2 in zip(self_var, other_var):
-            der1 = self_der.get(var1)
-            der2 = other_der.get(var2)
-            if der1 is None:
-                if der2 is not None:
-                    return False
-            else:
-                if der2 is None:
-                    return False
-                if der1.expand() != der2.expand():
-                    return False
-        # Compare independent variables
         if self._indep_var != other._indep_var:
             return False
 
-        # A definition is part of the model: the equations may be written with its name.
-        # Equal as add_definition takes a repeat to be: the same name, an expression that
-        # simplifies to the same thing.
-        if set(self._definitions) != set(other._definitions):
-            return False
-        if any(sympy.simplify(expression - other._definitions[name]) != 0
-               for name, expression in self._definitions.items()):
+        # The equations: a parameter has none.
+        self_der, other_der = self.derivative_dict, other.derivative_dict
+        for symbol in self.symbols:
+            rate, other_rate = self_der.get(symbol), other_der.get(symbol)
+            if (rate is None) != (other_rate is None):
+                return False
+            if rate is not None and not _same_expression(rate, other_rate):
+                return False
+
+        if not (_same_mapping(self._definitions, other._definitions)
+                and _same_mapping(self._initial_conditions, other._initial_conditions)
+                and _same_mapping(self._parameter_values, other._parameter_values)
+                and _same_mapping(self._physical_dimensions, other._physical_dimensions)
+                and _same_collection(self._constraints, other._constraints,
+                                     _same_relation)
+                and _same_collection(self._same_dimension_requirements,
+                                     other._same_dimension_requirements,
+                                     _same_requirement)):
             return False
 
+        if tuple(self.symbols) != tuple(other.symbols):
+            warnings.warn(
+                'These systems are equal, but their symbols are in different orders, {} '
+                'and {}.  The order is the column order of the scaling matrix, so they '
+                'may reduce differently.'.format(
+                    ', '.join(map(str, self.symbols)), ', '.join(map(str, other.symbols))),
+                UserWarning, stacklevel=2)
         return True
 
     def copy(self):
@@ -4311,14 +4380,14 @@ class ODESystem(object):
         '''
         Put the symbols in a new order, and the equations with them.
 
-        The order within the parameters is the one that changes the answer: the parameters
-        placed **first** tend to be the ones normalised to 1, and the rest become the
-        reduced parameters.  "Tend to" rather than "are": :math:`r` of them are normalised,
-        the leading ones are the natural candidates, but the Hermite structure decides which
-        set actually can be, so a parameter that cannot participate is skipped over.  Put
-        the ones you would rather see disappear at the front, then check
-        :meth:`~desr.ode_translation.ODETranslator.substitutions` to see
-        which went.
+        The order within the parameters is the one that changes the answer.  It is the
+        column order of the scaling matrix; the Hermite form and its multiplier are computed
+        in that order, and the normalised auxiliaries are read from the multiplier, so a new
+        order can change which parameters they are made of.  The parameters **first** in the
+        order tend to be among them, but that is how the Hermite form comes out, not a rule:
+        desr does not aim at any parameter, and one early in the order may be left while a
+        later one is normalised.  :meth:`~desr.ode_translation.ODETranslator.substitutions`
+        shows which were.
 
         Args:
             symbols (str, iter):
@@ -4414,14 +4483,13 @@ class ODESystem(object):
         '''
         Reorder the parameters, leaving everything else where it is.
 
-        The order within the parameters is the one that changes the answer -- the leading
-        ones tend to be normalised to 1 -- and this is the way to set it without having to
-        write out the independent variable and the dependents as well.  See
-        :meth:`reorder_symbols` for the "tend to" caveat.
+        The order within the parameters is the one that changes the answer, and this is the
+        way to set it without having to write out the independent variable and the
+        dependents as well.  See :meth:`reorder_symbols` for what the order does.
 
         The list may be partial.  The parameters named come first, in the order given, and
         the rest follow in the order they are already in, so naming one parameter is enough
-        to say "normalise this one if you can".
+        to move it to the front.
 
         Args:
             order (str, iter): The parameters to bring to the front.

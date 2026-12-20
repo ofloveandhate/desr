@@ -75,6 +75,7 @@ class TestODESystemScaling(TestCase):
 
         translated = translator.translate_dep_var()
         answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_1 + 1)\ndnu_1/dt = nu_1*(1 + 1/t)')
+        answer.reorder_symbols(['t', 'xi_1', 'nu_1'])  # the reduction's order, auxiliary first
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
@@ -104,6 +105,7 @@ class TestODESystemScaling(TestCase):
         translator = ODETranslator(system)
         translated = translator.translate_dep_var()
         answer = ODESystem.from_equations('dxi_1/dt = xi_1*(-nu_1 - 1)\ndnu_1/dt = nu_1*(1 + 1/t)')
+        answer.reorder_symbols(['t', 'xi_1', 'nu_1'])
         self.assertEqual(translated, answer)
 
     def test_example_6_6_hub_lab(self):
@@ -132,6 +134,7 @@ class TestODESystemScaling(TestCase):
 
         translated = translator.translate()
         answer = ODESystem.from_equations('dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t\ndnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t\ndnu_2/dt = nu_2*(nu_2 + 1)/t')
+        answer.reorder_symbols(['t', 'xi_1', 'nu_1', 'nu_2'])  # the reduction's order
         self.assertEqual(translated, answer)
 
         ## Check reverse translation
@@ -285,9 +288,8 @@ class TestInitialConditions(TestCase):
         # First, walk through the standard analysis of the reduced MM equations without an initial condition.
         original_system = ODESystem.from_tex(system_tex)
 
-        # Parameters, then the independent variable, then the dependents.  Within the
-        # parameters the leading ones are normalised to 1, so this is the old order's
-        # parameter list reversed -- which keeps the reduction it was chosen to produce.
+        # Parameters, then the independent variable, then the dependents.  The parameters
+        # are in the order that gives the reduction this test was written for.
         variables = ['e_0', 'k_1', 'k_2', 'K', 't', 's', 'c']
         original_system.reorder_symbols(variables)
         self.assertEqual(variables, list(map(str, original_system.symbols)))
@@ -314,8 +316,8 @@ class TestInitialConditions(TestCase):
         self.assertEqual(['e_0', 'k_1', 'k_2', 'K', 's_0', 't', 's', 'c'],
                          list(map(str, original_system.symbols)))
         self.assertEqual(original_system.indep_var_index, original_system.num_parameters)
-        # Moving it to the front is now a choice, not a repair: leading parameters are the
-        # ones the reduction normalises, and the rest of this test wants s_0 normalised.
+        # The rest of this test wants s_0 normalised, and with s_0 first the Hermite form
+        # normalises it.
         original_system.reorder_symbols(['s_0'] + variables)
 
         self.assertEqual(original_system.exponent_matrix(),
@@ -534,13 +536,13 @@ class TestBlockReordering(TestCase):
         self.system.reorder_parameters('k_2')
         self.assertIn('k_2', self.normalised_parameters(self.system))
 
-    def test_leading_position_is_a_preference_and_not_a_guarantee(self):
+    def test_the_leading_position_is_not_a_rule(self):
         '''
-        Exactly `r` parameters are normalised, and the leading ones are only the natural
-        candidates -- the Hermite structure decides which set actually *can* be, and skips
-        one that cannot participate.  Here `k_2` and `k_m1` cannot both go, so asking for
-        both gets `k_2` and then `e_0`, not `k_m1`.  `reorder_parameters`' docstring makes
-        this claim, so it is pinned.
+        Exactly `r` parameters are normalised, and the Hermite form computed in the order
+        decides which.  With `k_2` and `k_m1` first, `k_2` and then `e_0`, third, are
+        normalised, and `k_m1`, second, is not.  `reorder_symbols`' docstring says a
+        parameter early in the order may be left while a later one is normalised, so it is
+        pinned.
         '''
         self.system.reorder_parameters(['k_2', 'k_m1'])
         self.assertEqual(('k_2', 'k_m1', 'e_0', 'k_1'), self.names(self.system.parameters))

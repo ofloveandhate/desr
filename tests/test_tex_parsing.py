@@ -17,6 +17,7 @@ silent:
     constraint, and one giving a symbol a number is a value; a ``=`` line that mentions a
     dependent variable or a new name is refused, pointing to ``:=``.
 '''
+import re
 from unittest import TestCase
 
 import sympy
@@ -1045,6 +1046,15 @@ class TestDotNotation(TestCase):
     def test_a_dot_in_a_rate_is_refused(self):
         with self.assertRaisesRegex(TexParseError, r'\\dot\{y\} is a derivative.*a rate cannot'):
             ODESystem.from_tex(r'\frac{dx}{dt} = -k \dot{y}')
+
+    def test_a_higher_dot_in_a_rate_is_named_as_written(self):
+        # The refusal names the derivative that was written, not a first derivative.
+        for command in (r'\ddot', r'\dddot'):
+            with self.subTest(command=command):
+                with self.assertRaisesRegex(
+                        TexParseError,
+                        '^' + re.escape(command + '{y}') + ' is a derivative.*a rate cannot'):
+                    ODESystem.from_tex(r'\frac{dx}{dt} = -k ' + command + '{y}')
 
 
 class TestEveryCommandIsKnownOrRefused(TestCase):

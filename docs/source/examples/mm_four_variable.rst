@@ -61,7 +61,9 @@ Since the Hermite multiplier and inverse are compatible with the simplest parame
 Changing the symbol order
 -------------------------
 
-Parameters come first in the symbol order, and the leading ones are the ones the algorithm normalises.
+Parameters come first in the symbol order, and the order within them changes the matrices the
+reduction is read from.  The parameters early in the order tend to be the ones normalised; the
+Hermite form computed in that order decides.
 In our previous example the parameter order was :math:`k_1, k_2, k_{-1}`, so :math:`k_1` and :math:`k_2` were
 normalised and the one surviving parameter was the ratio :math:`k_{-1}/k_2`.
 Instead, we can normalise by :math:`k_{-1}` and leave :math:`k_2` in the ratio, by swapping the last two parameters.

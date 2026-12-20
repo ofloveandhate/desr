@@ -92,6 +92,7 @@ Accepted
    0059-one-set-of-default-names-under-every-scheme
    0060-names-are-kept-as-written
    0061-a-same-dimension-requirement-is-one-relation
+   0062-two-systems-are-equal-when-they-state-the-same-thing
 
 Superseded or withdrawn
 -----------------------

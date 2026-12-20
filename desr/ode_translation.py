@@ -695,10 +695,12 @@ class ODETranslator(object):
 
     def set_naming_scheme(self, naming_scheme):
         '''
-        Set the renaming scheme for the reduced system after translation.  See documentation for the constructor for `ODETranslator`.
+        Set the naming scheme: what :meth:`translate` calls the symbols of the reduced system
+        it makes.  The keys are those of the constructor's ``naming_scheme``.
 
-        Only the keys the caller sets are stored, so that the remainder can take whichever
-        reduction scheme's defaults apply when the reduction actually runs.
+        Only the keys given are stored, so :attr:`naming_scheme` shows what was set.  The
+        rest take their values from :data:`DEFAULT_NAMING_SCHEME` when the reduction runs,
+        the same under every reduction scheme.
         '''
         self._naming_scheme = _normalise_naming_scheme(naming_scheme)
 
@@ -3789,10 +3791,8 @@ class ODETranslator(object):
             \\frac{dp}{dt} = s p \\left(1 - \\frac{h p}{n} \\right)
 
         The paper normalises :math:`K`, :math:`h` and :math:`r` away and keeps :math:`d`,
-        :math:`k` and :math:`s` as the reduced parameters.  Ordering those three first is all
-        it takes to reach that choice, since the leading parameters are the ones normalised;
-        this example used to hand-craft a nine by nine Hermite multiplier instead, because
-        desr reported the mirror of the paper's normal form and no ordering could get there.
+        :math:`k` and :math:`s` as the reduced parameters.  With :math:`K`, :math:`h` and
+        :math:`r` first in the order, the Hermite form desr computes gives that choice.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
@@ -3852,6 +3852,7 @@ class ODETranslator(object):
         >>> reduced = translator.translate_dep_var()
         >>> # Check reduction
         >>> answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_1 + 1);dnu_1/dt = nu_1*(1 + 1/t)'.split(';'))
+        >>> answer.reorder_symbols(['t', 'xi_1', 'nu_1'])  # the reduction's order
         >>> reduced == answer
         True
         >>> reduced
@@ -3925,6 +3926,7 @@ class ODETranslator(object):
         >>> answer = ODESystem.from_equations(['dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t',
         ...                                    'dnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t',
         ...                                    'dnu_2/dt = nu_2*(nu_2 + 1)/t'])
+        >>> answer.reorder_symbols(['t', 'xi_1', 'nu_1', 'nu_2'])  # the reduction's order
         >>> reduced == answer
         True
         >>> reduced

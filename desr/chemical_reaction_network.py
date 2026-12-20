@@ -194,9 +194,13 @@ class ChemicalReactionNetwork(object):
         1.x + 1.y -> 1.z
         1.y + 1.z -> 2.z
 
-        We can add reversible reactions like so:
+        A reversible reaction is two reactions, one each way, with a rate constant each.  It
+        can be written as two lines, or as one with a two-way arrow:
 
         >>> ChemicalReactionNetwork.from_diagram('x + y -> z \\n z -> x + y')
+        1.x + 1.y -> 1.z
+        1.z -> 1.x + 1.y
+        >>> ChemicalReactionNetwork.from_diagram('x + y <-> z')
         1.x + 1.y -> 1.z
         1.z -> 1.x + 1.y
         '''
@@ -204,11 +208,17 @@ class ChemicalReactionNetwork(object):
         complexes = []
         reactions = []
         complex0 = Complex({})
-        for reaction in diagram.strip().split('\n'):
-            _complexes = reaction.strip().split('->')
-            if len(_complexes) != 2:
-                raise ValueError('Invalid reaction: {}'.format(reaction))
-
+        lines = []
+        for line in diagram.strip().split('\n'):
+            if line.count('->') != 1:
+                raise ValueError('Invalid reaction: {}.  Write one reaction to a line, with '
+                                 'one arrow, -> or <->.'.format(line.strip()))
+            if '<->' in line:
+                left, right = line.split('<->')
+                lines.extend([(left, right), (right, left)])
+            else:
+                lines.append(tuple(line.split('->')))
+        for _complexes in lines:
             # Process the left hand side.  sympify_expression, not sympy.sympify: a species
             # named E, S, I, N, O, Q or beta is a name like any other, where raw sympify
             # resolves it to a sympy builtin.  `E + S -> E + P` used to die with
