@@ -86,7 +86,7 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
 - `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054)
 
 **`desr/matrix_normal_forms.py`**
-Integer matrix algorithms: Hermite Normal Form (`hnf_row`, `hnf_col`, `normal_hnf_col`, `normal_hnf_row`, `hnf_row_lll`) and Smith Normal Form (`smf`). These are the computational backbone.
+Integer matrix algorithms: Hermite Normal Form (`hnf_row_lll`, `hnf_col_lll`, `normal_hnf_col`, `normal_hnf_row`, `is_normal_hermite_multiplier`), computed by python-flint and reported in Hubert & Labahn's convention, and Smith Normal Form (`smith_normal_form`, which the reduction does not use). These are the computational backbone. (ADR-0022, ADR-0032)
 
 **`desr/chemical_reaction_network.py` — `ChemicalReactionNetwork`**
 Builds `ODESystem` objects from chemical reaction networks specified via `ChemicalSpecies`, `Complex`, and `Reaction` objects.
