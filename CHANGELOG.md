@@ -289,6 +289,11 @@ replaces it.
   - `from desr.ode_system import *` gives `ConflictingParameterValues`,
     which the module's `__all__` left out, and a test requires every name
     the package exports to be in its own module's `__all__`.  (#130)
+  - `ChemicalReactionNetwork.from_diagram` reads a two-way arrow,
+    `A <-> B`, as the two reactions `A -> B` and `B -> A`, each with its
+    own rate constant.  It failed with a SymPy error about `A <`.  A line
+    with no arrow or more than one is refused with a `ValueError` that says
+    how to write it.  (#141)
 
 ### Dimensions
 
@@ -376,6 +381,8 @@ replaces it.
   - `scaling_symmetries` names its factor `lambda`, `lambda_1`, ...,
     typeset as the Greek letter, where it was sympy's spelling `lamda`.
     `lamda` is a name like any other and is typeset as it is spelled.
+  - `\ddot{y}` or `\dddot{y}` in a rate is refused under its own name; the
+    message called it `\dot{y}`.  (#133)
 
 ## 3.0.0
 
