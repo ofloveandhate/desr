@@ -84,7 +84,7 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
   deflated scaling of the dependent-variable scheme only. (ADR-0041, ADR-0014)
 - `invariant_monomials()` — the scaling-invariant monomials (each one becomes a reduced symbol)
 - `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant (ADR-0042)
-- `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen (ADR-0037, ADR-0049, ADR-0057)
+- `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen; column j must be an invariant column, column i may be an auxiliary (ADR-0016, ADR-0037, ADR-0049, ADR-0057)
 - `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054, ADR-0015)
 
 **`desr/matrix_normal_forms.py`**
@@ -117,7 +117,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   `parameters:` line. `to_tex` omits parameters entirely.
 - **The four kinds of statement.** A system is stated by *equations*; *definitions*,
   `name := expression`, a named subexpression; *constraints*, relations among
-  parameters the system already has, which narrow the symmetries; and *values*,
+  parameters the system already has, which narrow the symmetries (ADR-0007); and *values*,
   numbers tracked for a symbol.  A definition in parameters alone gives a *defined
   parameter*: a symbol, with a column, that can be a unit.  A definition involving a
   variable gives an *abbreviation*: not a symbol, but notation the equations keep as
