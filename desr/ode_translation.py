@@ -1915,7 +1915,8 @@ class ODETranslator(object):
             int: The column index, in the same numbering the multiplier operations use.
 
         Raises:
-            ValueError: If nothing matches, listing what the columns are.
+            ValueError: If nothing matches, listing what the columns are, or if what is
+                given is neither a monomial nor a name: an index is what this returns.
 
         **Monomials are tried first**, then names.  A monomial is what the mathematics
         points at, and it needs neither a system nor a scheme to resolve.
@@ -1957,6 +1958,15 @@ class ODETranslator(object):
         5 nu_1 = c/e_0
         6 nu_2 = s/e_0
         '''
+        if isinstance(monomial_or_name, bool) or not isinstance(monomial_or_name,
+                                                                (str, int, sympy.Basic)):
+            raise ValueError(
+                '{!r} is not a column: column_of takes a monomial or a name.'.format(
+                    monomial_or_name))
+        if isinstance(monomial_or_name, int):
+            raise ValueError(
+                '{} is an index, which is what column_of returns: it takes a monomial or a '
+                'name.'.format(monomial_or_name))
         if isinstance(monomial_or_name, str):
             monomial_or_name = sympify_expression(monomial_or_name)
 

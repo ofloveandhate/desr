@@ -223,6 +223,9 @@ replaces it.
     `ValueError` naming the scheme and what it takes; a count another scheme
     takes was dispatched to that scheme, and its error named it.  It returns
     a tuple under every scheme.  (#136)
+  - `column_of` refuses an integer, a bool or anything else that is neither
+    a monomial nor a name with a `ValueError` saying what it takes.  It
+    failed with sympy's `AttributeError`.  (#137)
 
 ### Building a system
 
