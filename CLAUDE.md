@@ -54,7 +54,7 @@ everything finer-grained. The numeric names (`NumericTranslator`,
 `InsufficientKnownValues`, `ConflictingKnownValues`) resolve through a module-level
 `__getattr__` rather than an eager import, because `desr.numerics` loads numpy and
 `import desr` should not pay for it. `desr.symbol_graph` and `desr.figures` resolve the
-same way, for networkx and matplotlib. `tests/test_namespace.py` pins both halves of that.
+same way, for networkx and matplotlib. `tests/test_namespace.py` pins both halves of that. (ADR-0027)
 
 ### Core modules
 
@@ -150,7 +150,7 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   draws it as a chain of systems. Neither computes anything — every matrix, monomial,
   dimension and substitution on either page comes from a getter, so a figure drawn for a
   model desr has never seen is as right as the library is. Keep it that way: if a figure
-  needs a quantity, the library should be the one to work it out.
+  needs a quantity, the library should be the one to work it out. (ADR-0047)
 - The naming scheme controls the names of the reduced symbols. It is a **dict** over the keys
   `parameters`, `independent`, `dependents`, `parameter_auxiliaries`, `auxiliaries`,
   `definitions` (the suffix on a reduced abbreviation's name, `_tilde` by default) and
