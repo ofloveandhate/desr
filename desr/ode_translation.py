@@ -3752,10 +3752,8 @@ class ODETranslator(object):
             \\frac{dp}{dt} = s p \\left(1 - \\frac{h p}{n} \\right)
 
         The paper normalises :math:`K`, :math:`h` and :math:`r` away and keeps :math:`d`,
-        :math:`k` and :math:`s` as the reduced parameters.  Ordering those three first is all
-        it takes to reach that choice, since the leading parameters are the ones normalised;
-        this example used to hand-craft a nine by nine Hermite multiplier instead, because
-        desr reported the mirror of the paper's normal form and no ordering could get there.
+        :math:`k` and :math:`s` as the reduced parameters.  With :math:`K`, :math:`h` and
+        :math:`r` first in the order, the Hermite form desr computes gives that choice.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
