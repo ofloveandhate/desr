@@ -99,6 +99,32 @@ class TestSpeciesNames(TestCase):
         self.assertEqual(0, system.derivative_dict[E])
 
 
+class TestTheTwoWayArrow(TestCase):
+    '''
+    A reversible reaction is two reactions, one each way, each with its own rate constant
+    under mass action.  `A <-> B` is read as those two, the same as writing two lines.
+    '''
+
+    def test_it_is_the_two_reactions(self):
+        one_line = ChemicalReactionNetwork.from_diagram('E + S <-> C\nC -> E + P')
+        two_lines = ChemicalReactionNetwork.from_diagram('E + S -> C\nC -> E + S\nC -> E + P')
+        self.assertEqual(repr(two_lines), repr(one_line))
+        self.assertEqual(two_lines.to_ode_system(), one_line.to_ode_system())
+
+    def test_each_direction_has_its_own_rate_constant(self):
+        system = ChemicalReactionNetwork.from_diagram('A <-> B').to_ode_system()
+        k_ab, k_ba = sympy.symbols('k_0_1 k_1_0')
+        A, B = sympy.symbols('A B')
+        self.assertEqual(set(system.parameters), {k_ab, k_ba})
+        self.assertEqual(0, sympy.expand(system.derivative_dict[A] - (k_ba * B - k_ab * A)))
+
+    def test_a_line_without_one_arrow_is_refused_and_says_how_to_write_it(self):
+        for line in ('A <- B', 'A -> B -> C', 'A <-> B -> C', 'A B'):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(ValueError, 'one arrow, -> or <->'):
+                    ChemicalReactionNetwork.from_diagram(line)
+
+
 class TestBuildingASystemLeavesNoNamesBehind(TestCase):
     '''
     A symbol is made with the library's own `to_symbol`.  It used to be made with

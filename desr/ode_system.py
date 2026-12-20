@@ -4380,14 +4380,14 @@ class ODESystem(object):
         '''
         Put the symbols in a new order, and the equations with them.
 
-        The order within the parameters is the one that changes the answer: the parameters
-        placed **first** tend to be the ones normalised to 1, and the rest become the
-        reduced parameters.  "Tend to" rather than "are": :math:`r` of them are normalised,
-        the leading ones are the natural candidates, but the Hermite structure decides which
-        set actually can be, so a parameter that cannot participate is skipped over.  Put
-        the ones you would rather see disappear at the front, then check
-        :meth:`~desr.ode_translation.ODETranslator.substitutions` to see
-        which went.
+        The order within the parameters is the one that changes the answer.  It is the
+        column order of the scaling matrix; the Hermite form and its multiplier are computed
+        in that order, and the normalised auxiliaries are read from the multiplier, so a new
+        order can change which parameters they are made of.  The parameters **first** in the
+        order tend to be among them, but that is how the Hermite form comes out, not a rule:
+        desr does not aim at any parameter, and one early in the order may be left while a
+        later one is normalised.  :meth:`~desr.ode_translation.ODETranslator.substitutions`
+        shows which were.
 
         Args:
             symbols (str, iter):
@@ -4483,14 +4483,13 @@ class ODESystem(object):
         '''
         Reorder the parameters, leaving everything else where it is.
 
-        The order within the parameters is the one that changes the answer -- the leading
-        ones tend to be normalised to 1 -- and this is the way to set it without having to
-        write out the independent variable and the dependents as well.  See
-        :meth:`reorder_symbols` for the "tend to" caveat.
+        The order within the parameters is the one that changes the answer, and this is the
+        way to set it without having to write out the independent variable and the
+        dependents as well.  See :meth:`reorder_symbols` for what the order does.
 
         The list may be partial.  The parameters named come first, in the order given, and
         the rest follow in the order they are already in, so naming one parameter is enough
-        to say "normalise this one if you can".
+        to move it to the front.
 
         Args:
             order (str, iter): The parameters to bring to the front.
