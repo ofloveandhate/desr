@@ -984,9 +984,10 @@ class _Parser(object):
             numerator, denominator = token.value
             return self.context.parse(numerator) / self.context.parse(denominator)
         if token.kind == 'dot':
-            self.refuse('\\dot{{{}}} is a derivative, which can only be the whole left-hand '
-                        'side of an equation: a rate cannot contain one.'.format(
-                            token.value[1].value))
+            order, name = token.value
+            self.refuse('\\{}dot{{{}}} is a derivative, which can only be the whole '
+                        'left-hand side of an equation: a rate cannot contain one.'.format(
+                            'd' * (order - 1), name.value))
         self.refuse('{!r} is not where a value can be.'.format(token.value))
 
 

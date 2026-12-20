@@ -376,6 +376,8 @@ replaces it.
   - `scaling_symmetries` names its factor `lambda`, `lambda_1`, ...,
     typeset as the Greek letter, where it was sympy's spelling `lamda`.
     `lamda` is a name like any other and is typeset as it is spelled.
+  - `\ddot{y}` or `\dddot{y}` in a rate is refused under its own name; the
+    message called it `\dot{y}`.  (#133)
 
 ## 3.0.0
 
