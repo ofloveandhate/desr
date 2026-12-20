@@ -91,7 +91,7 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
 Integer matrix algorithms: Hermite Normal Form (`hnf_row_lll`, `hnf_col_lll`, `normal_hnf_col`, `normal_hnf_row`, `is_normal_hermite_multiplier`), computed by python-flint and reported in Hubert & Labahn's convention, and Smith Normal Form (`smith_normal_form`, which the reduction does not use). These are the computational backbone, and they are exact: SymPy integer matrices, with numpy used only in `desr.numerics`. The translator's default multiplier is the normal one. (ADR-0022, ADR-0032, ADR-0002, ADR-0005)
 
 **`desr/chemical_reaction_network.py` — `ChemicalReactionNetwork`**
-Builds `ODESystem` objects from chemical reaction networks specified via `ChemicalSpecies`, `Complex`, and `Reaction` objects.
+Builds `ODESystem` objects from chemical reaction networks specified via `ChemicalSpecies`, `Complex`, and `Reaction` objects, with mass-action rates and one rate constant per pair of complexes. (ADR-0008)
 
 **`desr/sympy_helper.py`, `desr/tex_tools.py`**
 Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
@@ -171,8 +171,9 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
 
 `docs/source/adr/NNNN-<the-decision-as-a-claim>.rst` records why desr is the way it is,
 one decision or one connected group of decisions to a record. `docs/source/adr/index.rst`
-gives the fields and sections; `tests/test_adr.py` checks them, and that every test a
-record names exists.
+gives the fields and sections, and lists every record by hand under "Accepted" or
+"Superseded or withdrawn", so a new record needs a line there and a superseded one moves.
+`tests/test_adr.py` checks the form, the lists, and that every test a record names exists.
 
 - A record explains what was decided and why, mathematically or computationally. It
   quotes no one and does not say who decided. It cites only what a reader can follow:
