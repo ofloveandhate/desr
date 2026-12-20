@@ -618,11 +618,11 @@ def dimensionless_lines(system):
     clock = expr_to_tex(system.indep_var)
     lines = []
     for row in system.dimensionless_expressions():
-        drawn = expr_to_tex(row['expression'])
+        drawn = expr_to_tex(row['scale_invariant'])
         if row['kind'] == 'equation':
-            # The expanded terms do not show that they came from a derivative, and
-            # that is the whole reason t is in them.
-            symbol = expr_to_tex(row['of'])
+            # The expanded terms do not show that they came from a derivative.  That is
+            # the whole reason t is in them.
+            symbol = expr_to_tex(row['statement'].lhs.expr)
             drawn = '({}/{})\\,d{}/d{} = {}'.format(clock, symbol, symbol, clock,
                                                     drawn)
         lines.append(_math(drawn))

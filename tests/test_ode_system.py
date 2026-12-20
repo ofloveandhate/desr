@@ -1819,7 +1819,7 @@ class TestDimensionlessExpressions(TestCase):
         # over in the matrix that they never saw.
         for label, system in self.systems():
             with self.subTest(system=label):
-                terms = sum(len(sympy.Add.make_args(row['expression']))
+                terms = sum(len(sympy.Add.make_args(row['scale_invariant']))
                             for row in system.dimensionless_expressions())
                 self.assertEqual(system.exponent_matrix().shape[1], terms)
 
@@ -1830,7 +1830,7 @@ class TestDimensionlessExpressions(TestCase):
             scaling = system.maximal_scaling_matrix()
             symbols = list(system.symbols)
             for row in system.dimensionless_expressions():
-                for term in sympy.Add.make_args(row['expression']):
+                for term in sympy.Add.make_args(row['scale_invariant']):
                     with self.subTest(system=label, term=str(term)):
                         powers = term.as_powers_dict()
                         weights = scaling * sympy.Matrix(
@@ -1845,9 +1845,24 @@ class TestDimensionlessExpressions(TestCase):
 
         self.assertEqual(before + 1, len(rows))
         self.assertEqual('initial condition', rows[-1]['kind'])
-        self.assertEqual(sympy.Symbol('s'), rows[-1]['of'])
+        self.assertEqual(sympy.Eq(sympy.Function('s')(0), sympy.Symbol('s_0')),
+                         rows[-1]['statement'])
         self.assertEqual(sympy.Symbol('s') / sympy.Symbol('s_0'),
-                         rows[-1]['expression'])
+                         rows[-1]['scale_invariant'])
+
+    def test_an_equation_row_holds_its_equation(self):
+        # The scale-invariant quantity is (t/x) dx/dt, with the equation's right-hand
+        # side in place of dx/dt.
+        system = ODESystem.from_equations(self.EQUATIONS)
+        t = system.independent_variable
+        for row in system.dimensionless_expressions():
+            with self.subTest(statement=str(row['statement'])):
+                derivative = row['statement'].lhs
+                symbol = derivative.expr
+                self.assertEqual(sympy.Derivative(symbol, t), derivative)
+                self.assertEqual(system.derivative_dict[symbol], row['statement'].rhs)
+                self.assertEqual(0, sympy.simplify(
+                    row['scale_invariant'] - t * row['statement'].rhs / symbol))
 
     def test_the_equations_come_first(self):
         # The order is the column order of the exponent matrix, and the equations are

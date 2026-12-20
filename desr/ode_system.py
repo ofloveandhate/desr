@@ -3688,34 +3688,41 @@ class ODESystem(object):
         and each adds columns.  Abbreviations are written out, as everywhere the scaling
         is computed.
 
-        An equation contributes :math:`(t/x)\\,dx/dt`, expanded.  :math:`dx/dt` scales
-        the way :math:`x/t` does, so that quantity scales not at all -- which is why
-        :math:`t` appears in rows of :meth:`exponent_matrix` that the equations
-        themselves never mention.
+        Each row is one statement of the system and the quantity it forces every scaling
+        to leave alone.  An equation :math:`dx/dt = F` forces :math:`(t/x)\\,F`, expanded:
+        :math:`dx/dt` scales the way :math:`x/t` does.  That is why :math:`t` appears in
+        rows of :meth:`exponent_matrix` that the equations never mention.  An initial
+        condition :math:`x(0) = x_0` forces :math:`x/x_0`.  A constraint or a definition
+        :math:`a = b` forces :math:`a/b`.
 
         Returns:
             tuple of dict: in column-block order, with keys
 
             ``kind``
-                ``'equation'``, ``'initial condition'``, ``'constraint'``,
-                ``'definition'`` or ``'same dimension'``.
-            ``of``
-                the symbol it belongs to, the constraint itself, or a same-dimension
-                requirement's ``(lhs, rhs)``.
-            ``expression``
-                the quantity a scaling has to leave alone.
+                the kind of statement: ``'equation'``, ``'initial condition'``,
+                ``'constraint'``, ``'definition'`` or ``'same dimension'``.
+            ``statement``
+                the statement, as the system states it.  A :class:`sympy.Eq` for every
+                kind but a same-dimension requirement, which is its ``(lhs, rhs)`` pair.
+                An equation is ``Eq(Derivative(x, t), F)``.  An initial condition is
+                ``Eq(x(0), x_0)``.
+            ``scale_invariant``
+                the quantity the statement forces every scaling to leave alone.
+
+            Every row has the same keys in the same order.  ``pandas.DataFrame(rows)``
+            takes them as they are.
 
         >>> system = ODESystem.from_equations(
         ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
         ...      'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
         >>> for row in system.dimensionless_expressions():
-        ...     print(row['kind'], '|', row['of'], '|', row['expression'])
-        equation | c | -k_1*s*t - k_2*t - k_m1*t + e_0*k_1*s*t/c
-        equation | s | c*k_1*t + c*k_m1*t/s - e_0*k_1*t
+        ...     print(row['kind'], '|', row['statement'], '|', row['scale_invariant'])
+        equation | Eq(Derivative(c, t), -c*k_1*s - c*k_2 - c*k_m1 + e_0*k_1*s) | -k_1*s*t - k_2*t - k_m1*t + e_0*k_1*s*t/c
+        equation | Eq(Derivative(s, t), c*k_1*s + c*k_m1 - e_0*k_1*s) | c*k_1*t + c*k_m1*t/s - e_0*k_1*t
 
         Seven terms between them, and seven columns:
 
-        >>> sum(len(sympy.Add.make_args(row['expression']))
+        >>> sum(len(sympy.Add.make_args(row['scale_invariant']))
         ...     for row in system.dimensionless_expressions())
         7
         >>> system.exponent_matrix().shape[1]
@@ -3724,10 +3731,9 @@ class ODESystem(object):
         An initial condition adds a quantity, and a column with it:
 
         >>> system.update_initial_conditions({'s': 's_0'})
-        >>> system.dimensionless_expressions()[-1]['kind']
-        'initial condition'
-        >>> system.dimensionless_expressions()[-1]['expression']
-        s/s_0
+        >>> row = system.dimensionless_expressions()[-1]
+        >>> row['kind'], row['statement'], row['scale_invariant']
+        ('initial condition', Eq(s(0), s_0), s/s_0)
         >>> system.exponent_matrix().shape[1]
         8
         '''
@@ -3737,25 +3743,29 @@ class ODESystem(object):
         def write_out(expression):
             return expression.subs(written_out, simultaneous=True)
 
-        rows = [{'kind': 'equation', 'of': symbol,
-                 'expression': sympy.expand(clock * write_out(derivative) / symbol)}
+        rows = [{'kind': 'equation',
+                 'statement': sympy.Eq(sympy.Derivative(symbol, clock), derivative,
+                                       evaluate=False),
+                 'scale_invariant': sympy.expand(clock * write_out(derivative) / symbol)}
                 for symbol, derivative in self.derivative_dict.items()
                 if derivative is not None and symbol != clock]
 
-        rows.extend({'kind': 'initial condition', 'of': variable,
-                     'expression': variable / write_out(initial_condition)}
+        rows.extend({'kind': 'initial condition',
+                     'statement': sympy.Eq(sympy.Function(variable.name)(0),
+                                           initial_condition, evaluate=False),
+                     'scale_invariant': variable / write_out(initial_condition)}
                     for variable, initial_condition in self.initial_conditions.items())
 
-        rows.extend({'kind': 'constraint', 'of': constraint,
-                     'expression': constraint.lhs / constraint.rhs}
+        rows.extend({'kind': 'constraint', 'statement': constraint,
+                     'scale_invariant': constraint.lhs / constraint.rhs}
                     for constraint in self.constraints)
 
-        rows.extend({'kind': 'definition', 'of': relation.lhs,
-                     'expression': relation.lhs / relation.rhs}
+        rows.extend({'kind': 'definition', 'statement': relation,
+                     'scale_invariant': relation.lhs / relation.rhs}
                     for relation in self._defined_parameter_relations())
 
-        rows.extend({'kind': 'same dimension', 'of': (lhs, rhs),
-                     'expression': write_out(lhs / rhs)}
+        rows.extend({'kind': 'same dimension', 'statement': (lhs, rhs),
+                     'scale_invariant': write_out(lhs / rhs)}
                     for lhs, rhs in self._same_dimension_requirements)
 
         return tuple(rows)

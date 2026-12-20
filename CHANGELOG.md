@@ -171,6 +171,12 @@ replaces it.
     `unit_monomial` is renamed `measured_in_monomial`.  Its key `role`,
     `'unit'` or `'value'`, is replaced by `is_auxiliary` and
     `is_scale_invariant`.  "Value" names a number given for a symbol.  (#135)
+  - `ODESystem.dimensionless_expressions()` gives each row's statement under
+    `statement`: an equation is `Eq(Derivative(x, t), F)`, an initial
+    condition `Eq(x(0), x_0)`.  The key `of` is removed.  It named an initial
+    condition's variable, which the row's quantity is not a condition of.
+    `expression` is renamed `scale_invariant`: the quantity the statement
+    forces every scaling to leave alone.  (#135)
   - `dimension_table()` measures against part of a system's scaling in desr's
     structural names.  A declared name may name a direction the part does not
     have.  It raised when a declaration did not hold under the part.  (#135)

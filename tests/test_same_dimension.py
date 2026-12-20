@@ -100,11 +100,11 @@ class TestDefinitions(TestCase):
         system.require_same_dimension('w', 'k')
         rows = system.dimensionless_expressions()
         self.assertEqual(system.exponent_matrix().shape[1],
-                         sum(len(sympy.Add.make_args(sympy.expand(row['expression'])))
+                         sum(len(sympy.Add.make_args(sympy.expand(row['scale_invariant'])))
                              for row in rows))
         for row in rows:
-            with self.subTest(row=row['of']):
-                self.assertLessEqual(row['expression'].free_symbols, set(system.symbols))
+            with self.subTest(row=str(row['statement'])):
+                self.assertLessEqual(row['scale_invariant'].free_symbols, set(system.symbols))
 
 
 class TestRefusals(TestCase):
