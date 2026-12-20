@@ -695,10 +695,12 @@ class ODETranslator(object):
 
     def set_naming_scheme(self, naming_scheme):
         '''
-        Set the renaming scheme for the reduced system after translation.  See documentation for the constructor for `ODETranslator`.
+        Set the naming scheme: what :meth:`translate` calls the symbols of the reduced system
+        it makes.  The keys are those of the constructor's ``naming_scheme``.
 
-        Only the keys the caller sets are stored, so that the remainder can take whichever
-        reduction scheme's defaults apply when the reduction actually runs.
+        Only the keys given are stored, so :attr:`naming_scheme` shows what was set.  The
+        rest take their values from :data:`DEFAULT_NAMING_SCHEME` when the reduction runs,
+        the same under every reduction scheme.
         '''
         self._naming_scheme = _normalise_naming_scheme(naming_scheme)
 
