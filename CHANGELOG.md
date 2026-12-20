@@ -152,6 +152,20 @@ replaces it.
     count the reduction removed.  It may be only part of the original's
     maximal scaling, when the translator was given `scaling_matrix=`.
     `desr.numerics` reads the reduction's layout from it.  (#140)
+  - `ODESystem.symbol_table()` gives one row per symbol.  Its columns are
+    `symbol`, `monomial`, `is_parameter`, `is_independent`, `is_dependent`,
+    `is_rate_zero`, `is_scale_invariant`, `is_auxiliary`, `dimension`, `value`,
+    `initial_value`, `initial_value_of` and `definition`.  Kind, role and
+    being an auxiliary are separate columns.  A reduced symbol's role and
+    dimension are measured against `reduction_scaling_matrix`.  An original
+    system's are measured against its maximal scaling.  See the page *Symbols:
+    kind, role and auxiliary*.  (#135)
+  - `scaled_symbols` and `scale_invariant_symbols` filter the table by role.
+    (#135)
+  - `conserved_variables` is renamed `rate_zero_dependents`.  A quantity
+    constant along solutions need not be one symbol.  (#135)
+  - `ODETranslator.is_invariant_expr` is renamed `is_scale_invariant_expr`.
+    (#135)
 
 ### The translator
 

@@ -22,7 +22,7 @@ Orthogonal to the partition, and stored rather than inferred because a reduced s
 cannot re-derive it: `auxiliary_names`.  Derived, and deliberately without an
 accessor: "constant", which is implied for every parameter, impossible for the
 independent variable, and informative only for a dependent -- where it is
-`conserved_variables`.
+`rate_zero_dependents`.
 '''
 from unittest import TestCase
 
@@ -156,7 +156,7 @@ class TestTheIndependentVariableAlias(TestCase):
 
 class TestConservedAndConstant(TestCase):
     '''
-    `conserved_variables` is the dependents whose equation says zero.  "Constant" is the
+    `rate_zero_dependents` is the dependents whose equation says zero.  "Constant" is the
     umbrella for those *and* the parameters, and has no accessor on purpose.
     '''
 
@@ -166,35 +166,35 @@ class TestConservedAndConstant(TestCase):
                                                 'dw/dt = 0'])
 
     def test_a_zero_equation_is_a_conserved_dependent(self):
-        self.assertEqual((sympy.Symbol('w'),), self.system.conserved_variables)
+        self.assertEqual((sympy.Symbol('w'),), self.system.rate_zero_dependents)
         self.assertIn(sympy.Symbol('w'), self.system.dependents)
         self.assertNotIn(sympy.Symbol('w'), self.system.parameters)
 
     def test_conserved_is_a_subset_of_the_dependents(self):
-        self.assertLessEqual(set(self.system.conserved_variables),
+        self.assertLessEqual(set(self.system.rate_zero_dependents),
                              set(self.system.dependents))
 
     def test_a_parameter_is_not_conserved(self):
         ''' A parameter does not vary, but it is not conserved *along* anything. '''
         for parameter in self.system.parameters:
             with self.subTest(parameter=str(parameter)):
-                self.assertNotIn(parameter, self.system.conserved_variables)
+                self.assertNotIn(parameter, self.system.rate_zero_dependents)
 
     def test_a_system_with_nothing_conserved_reports_nothing(self):
         system = ODESystem.from_equations(['dx/dt = a*x'])
-        self.assertEqual((), system.conserved_variables)
+        self.assertEqual((), system.rate_zero_dependents)
 
     def test_make_parameter_moves_a_conserved_dependent_across(self):
         ''' Saying `dw/dt = 0` is a statement; this is how you say the other thing. '''
         self.system.make_parameter('w')
         self.assertIn(sympy.Symbol('w'), self.system.parameters)
         self.assertNotIn(sympy.Symbol('w'), self.system.dependents)
-        self.assertEqual((), self.system.conserved_variables)
+        self.assertEqual((), self.system.rate_zero_dependents)
 
     def test_constant_has_no_accessor(self):
         '''
         Deliberate: it would be implied for every parameter, impossible for the independent
-        variable, and informative only where it coincides with `conserved_variables`.  The
+        variable, and informative only where it coincides with `rate_zero_dependents`.  The
         1.x name meant "parameters", so re-using it would silently answer a wider question.
         '''
         for name in ('constant_variables', 'num_constants', 'non_constant_variables',
@@ -466,7 +466,7 @@ class TestClassificationSurvivesTheReduction(TestCase):
 
     def test_only_the_genuinely_moving_symbols_need_integrating(self):
         reduced = self.translator.translate_general()
-        self.assertEqual((), reduced.conserved_variables)
+        self.assertEqual((), reduced.rate_zero_dependents)
         # Two, not three: the third was the clock invariant, now identified with `t`.
         self.assertEqual(2, len(reduced.dependents))
 
@@ -486,7 +486,7 @@ class TestClassificationSurvivesTheReduction(TestCase):
 
         self.assertIn(symbol, reduced.dependents)
         self.assertNotIn(symbol, reduced.parameters)
-        self.assertIn(symbol, reduced.conserved_variables)
+        self.assertIn(symbol, reduced.rate_zero_dependents)
         self.assertEqual(0, reduced.derivative_dict[symbol])
 
     def test_the_two_zero_rate_cases_are_told_apart(self):
@@ -503,8 +503,8 @@ class TestClassificationSurvivesTheReduction(TestCase):
             'E + S -> E + P \n P -> ').to_ode_system()
         reduced = ODETranslator(catalyst).translate_general(normalise_parameters=False)
         self.assertTrue(reduced.parameters)
-        self.assertTrue(reduced.conserved_variables)
-        self.assertEqual(set(), set(reduced.parameters) & set(reduced.conserved_variables))
+        self.assertTrue(reduced.rate_zero_dependents)
+        self.assertEqual(set(), set(reduced.parameters) & set(reduced.rate_zero_dependents))
 
 
 class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
@@ -722,8 +722,8 @@ class TestTheTwoAxesAreIndependent(TestCase):
         # not a parameter.  The enzyme chain's reduction has two such invariants.
         system = ChemicalReactionNetwork.from_diagram(self.ENZYME_CHAIN).to_ode_system()
         reduced = ODETranslator(system).translate()
-        self.assertTrue(reduced.conserved_variables)
-        for symbol in reduced.conserved_variables:
+        self.assertTrue(reduced.rate_zero_dependents)
+        for symbol in reduced.rate_zero_dependents:
             with self.subTest(symbol=str(symbol)):
                 self.assertIn(symbol, reduced.dependents)
                 self.assertNotIn(symbol, reduced.parameters)

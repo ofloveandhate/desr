@@ -200,7 +200,7 @@ class TestODESystemScaling(TestCase):
         # the auxiliaries, which is a separate fact and recorded separately.
         self.assertEqual(('mu_1', 'mu_2'), tuple(map(str, translated.parameters)))
         self.assertEqual(('mu_1', 'mu_2'), tuple(map(str, translated.auxiliary_names)))
-        self.assertEqual((), translated.conserved_variables)
+        self.assertEqual((), translated.rate_zero_dependents)
         self.assertEqual({'tau': 'tau/t', 'nu_1': 'nu_1*(-nu_1*tau + tau)/t'},
                          {str(v): str(translated.derivative_dict[v])
                           for v in translated.dependents})

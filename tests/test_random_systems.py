@@ -363,7 +363,7 @@ class TestIsolatingTheClock(TestCase):
                 self.assertEqual(translator.herm_form, isolated.herm_form)
                 self.assertEqual(1, abs(isolated.herm_mult.det()))
                 for monomial in isolated.invariant_monomials():
-                    self.assertTrue(translator.is_invariant_expr(monomial))
+                    self.assertTrue(translator.is_scale_invariant_expr(monomial))
                 # V' = V C.  The new invariants are products of the old invariants alone,
                 # by a unimodular block; each new auxiliary is the old one times
                 # invariants, so it scales as it did.

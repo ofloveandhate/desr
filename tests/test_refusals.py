@@ -2,7 +2,7 @@
 Refusals that nothing had ever triggered.
 
 A guard clause that is never reached is untested twice over: that it fires, and that the
-message it builds can be built at all.  `is_invariant_expr` once ended in a line that
+message it builds can be built at all.  `is_scale_invariant_expr` once ended in a line that
 called `.format()` with no arguments, which no test or doctest had run.  Each test here
 provokes one refusal and reads its message.
 '''
@@ -313,7 +313,7 @@ class TestMultiplierAndSystemEdits(TestCase):
         after = list(self.translator.invariant_monomials())
         self.assertEqual(1, sympy.simplify(before[0] * after[0]))
         self.assertEqual(before[1:], after[1:])
-        self.assertTrue(self.translator.is_invariant_expr(after[0]))
+        self.assertTrue(self.translator.is_scale_invariant_expr(after[0]))
 
     def test_a_constraint_against_zero(self):
         s, c = sympy.symbols('s c')

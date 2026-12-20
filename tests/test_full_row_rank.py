@@ -127,7 +127,7 @@ class TestASystemWithNoScalingSymmetry(TestCase):
                 self.assertEqual(set(system.symbols),
                                  set(translator.invariant_monomials()))
                 for symbol in system.symbols:
-                    self.assertTrue(translator.is_invariant_expr(symbol))
+                    self.assertTrue(translator.is_scale_invariant_expr(symbol))
 
     def test_every_symbol_is_dimensionless(self):
         # A structural dimension is a weight under the scaling, and there is no scaling.

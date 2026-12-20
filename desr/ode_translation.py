@@ -5924,15 +5924,15 @@ class ODETranslator(object):
 
         return sympy.Matrix(columns).T
 
-    def is_invariant_expr(self, expr):
+    def is_scale_invariant_expr(self, expr):
         '''
         Whether an expression is left unchanged by the scaling action.
 
         Each symbol is multiplied by its weight in every row of the scaling matrix --
-        :math:`z_j \\mapsto \\lambda_1^{A_{1j}} \\cdots \\lambda_r^{A_{rj}} z_j` -- and the
-        expression is invariant when that changes nothing.  The test is made on the
-        expression itself, so it holds for any rational expression and not only for a
-        monomial: a sum is invariant exactly when the :math:`\\lambda` cancel from it.
+        :math:`z_j \\mapsto \\lambda_1^{A_{1j}} \\cdots \\lambda_r^{A_{rj}} z_j`.  The
+        expression is scale-invariant when that changes nothing.  The test is made on the
+        expression itself.  It holds for any rational expression, not only for a
+        monomial: a sum is scale-invariant exactly when the :math:`\\lambda` cancel from it.
 
         Args:
             expr (sympy.Expr or str): The expression to test.  A string is parsed with
@@ -5953,22 +5953,22 @@ class ODETranslator(object):
         The invariants the reduction finds are invariant, and a bare symbol the scaling
         moves is not:
 
-        >>> all(translator.is_invariant_expr(m) for m in translator.invariant_monomials())
+        >>> all(translator.is_scale_invariant_expr(m) for m in translator.invariant_monomials())
         True
-        >>> translator.is_invariant_expr('s')
+        >>> translator.is_scale_invariant_expr('s')
         False
 
         A sum can be invariant without being a monomial.  The two concentrations scale
         together, so their sum scales with them, and dividing by a third undoes it:
 
-        >>> translator.is_invariant_expr('c + s')
+        >>> translator.is_scale_invariant_expr('c + s')
         False
-        >>> translator.is_invariant_expr('(c + s)/e_0')
+        >>> translator.is_scale_invariant_expr('(c + s)/e_0')
         True
 
         A symbol the scaling knows nothing about is refused rather than guessed at:
 
-        >>> translator.is_invariant_expr('s/q')
+        >>> translator.is_scale_invariant_expr('s/q')
         Traceback (most recent call last):
             ...
         ValueError: The scaling does not act on q, so whether s/q is invariant is not something it can say.  It acts on e_0, k_1, k_2, k_m1, t, c, s.

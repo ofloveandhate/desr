@@ -123,7 +123,7 @@ class TestRewriteRulesAndTheMovingFrame(TestCase):
                     rewritten = invariant.subs(rules, simultaneous=True)
                     self.assertEqual(0, sympy.simplify(rewritten - invariant))
                 for image in rules.values():
-                    self.assertTrue(translator.is_invariant_expr(image))
+                    self.assertTrue(translator.is_scale_invariant_expr(image))
 
     def test_the_moving_frame_undoes_the_scaling(self):
         # Scaling z by lambda^A scales z^(-V_i) by lambda^(-A V_i) = lambda^(-H), with H

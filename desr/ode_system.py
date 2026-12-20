@@ -858,27 +858,26 @@ class ODESystem(object):
         return 1 + self.num_dependents
 
     @property
-    def conserved_variables(self):
+    def rate_zero_dependents(self):
         '''
-        The dependents whose equation says zero.
+        The dependents whose equation says zero: the rows of :meth:`symbol_table` with
+        ``is_rate_zero`` true.
 
-        *Conserved* is the right word only for a dependent: a quantity that does not change
-        along the trajectory.  A parameter does not change either, but it is not conserved
-        *along* anything -- it has no equation at all, and is fixed by the model.  A
-        conserved dependent is constant along each solution, with a value that can differ
-        from one solution to the next.
+        Such a dependent is constant along each solution.  Its value can differ from one
+        solution to the next.  A parameter has no equation at all.  The two look alike in
+        a printed system.  :attr:`~parameters` and :attr:`~symbol_kinds` tell them apart.
 
-        A conserved dependent and a parameter both print as `0` or are absent from the
-        equations, so nothing in the printed system tells them apart.  What does is the
-        classification: see :attr:`~parameters` and :attr:`~symbol_kinds`.
+        A quantity that is constant along solutions need not be a single symbol.  In
+        Michaelis-Menten written with the free enzyme :math:`e` as a variable, :math:`e + c`
+        is one.  This lists only the symbols whose own rate is zero.
 
         Returns:
-            tuple: The conserved dependents, in symbol order.
+            tuple: The dependents whose rate is zero, in symbol order.
 
         >>> system = ODESystem.from_equations(['dx/dt = a*x - b*x*y',
         ...                                    'dy/dt = b*x*y - c*y',
         ...                                    'dw/dt = 0'])
-        >>> system.conserved_variables
+        >>> system.rate_zero_dependents
         (w,)
         >>> system.parameters
         (a, b, c)
@@ -985,17 +984,16 @@ class ODESystem(object):
         Empty for an original system, and for one reduced by the parameter scheme, which
         normalises its auxiliaries to 1 and discards them.
 
-        **Orthogonal to the classification, not a fourth kind.**  An auxiliary is a
-        parameter or a dependent like any other symbol.  Auxiliary-ness says you may choose
-        the value; the kind says whether it varies.
+        Being an auxiliary is not a kind.  An auxiliary is a parameter or a dependent, as
+        :attr:`symbol_kinds` says.  Being an auxiliary says the value may be chosen.  The
+        kind says whether it varies.
 
-        **A surviving auxiliary is one that moves.**  An auxiliary that is a monomial in
-        the original parameters alone cannot vary, so a reduction normalises it to 1 and it
-        is not among these -- :attr:`normalisations` records it instead.  Prey-predator's
-        general reduction keeps none of its three for exactly that reason, while Hubert &
-        Labahn 6.6's auxiliary :math:`t z_1^2` involves a dependent, evolves, and is kept.
-        So both kinds of auxiliary exist, but only one kind is ever listed here, unless the
-        reduction was asked not to normalise.
+        By default every auxiliary listed here is a dependent.  An auxiliary that is a
+        monomial in the original parameters alone cannot vary.  A reduction normalises it
+        to 1 and :attr:`normalisations` records it.  Prey-predator's general reduction keeps
+        none of its three auxiliaries for that reason.  Hubert & Labahn 6.6's auxiliary
+        :math:`t z_1^2` involves a dependent and is kept.  With
+        ``normalise_parameters=False`` the parameter auxiliaries are kept too.
 
         Returns:
             tuple: The auxiliaries, in symbol order.
@@ -1146,16 +1144,15 @@ class ODESystem(object):
         '''
         The kind of each symbol: ``'parameter'``, ``'independent'`` or ``'dependent'``.
 
-        Every symbol of every system has exactly one kind, read from what the system
-        states about it: the independent variable is ``'independent'``, a symbol with no
-        equation is a ``'parameter'``, and a symbol with an equation is a ``'dependent'``,
-        including one whose equation says 0.
+        Every symbol of every system has exactly one kind.  It is read from what the
+        system states about the symbol.  The independent variable is ``'independent'``.  A
+        symbol with no equation is a ``'parameter'``.  A symbol with an equation is a
+        ``'dependent'``.  That includes a symbol whose equation says 0.
 
         Being an auxiliary is not a kind.  An auxiliary of a reduction is a parameter or a
-        dependent like any other symbol, and :attr:`auxiliary_names` says which symbols are
-        auxiliaries.  A reduction decides each reduced symbol's kind from its monomial, and
-        writes the reduced system so that its statements say so: a reduced parameter has no
-        equation.
+        dependent.  :attr:`auxiliary_names` says which symbols are auxiliaries.  A reduction
+        decides each reduced symbol's kind from its monomial.  It writes the reduced system
+        to match: a reduced parameter has no equation.
 
         Returns:
             dict: ``{symbol: kind}``, in this system's symbol order.
@@ -1179,6 +1176,171 @@ class ODESystem(object):
         return {symbol: ('independent' if symbol == self.independent_variable
                          else 'parameter' if derivative is None else 'dependent')
                 for symbol, derivative in zip(self.symbols, self.derivatives)}
+
+    def symbol_table(self):
+        '''
+        One row per symbol, with a column for each thing known about it.
+
+        Kind, role and being an auxiliary are separate properties.  Each is relative to
+        something different.  A kind is relative to this system.  A role, scaled or
+        scale-invariant, is relative to a scaling.  Being an auxiliary is relative to a
+        reduction.  The table keeps one column for each, so no property hides another.
+        See :doc:`/explanations/symbol_kinds`.
+
+        Returns:
+            list of dict: in symbol order, with keys
+
+            ``symbol``
+                the symbol.
+            ``monomial``
+                for a reduced system, the Laurent monomial in the original symbols that
+                this symbol stands for.  :const:`None` on a system that is not a
+                reduction, and for a symbol a substitution introduced.
+            ``is_parameter``, ``is_independent``, ``is_dependent``
+                its kind, as :attr:`symbol_kinds` gives it.  Exactly one is true.
+            ``is_rate_zero``
+                for a dependent, whether its equation says 0.  False for the independent
+                variable, whose rate is 1.  :const:`None` for a parameter, which has no
+                equation.
+            ``is_scale_invariant``
+                whether the scaling leaves it alone.  On a system that is not a
+                reduction, the scaling is the system's :meth:`maximal_scaling_matrix`.  On a
+                reduced system it is :attr:`reduction_scaling_matrix`, applied to the
+                symbol's monomial.  :const:`None` where there is no monomial.
+            ``is_auxiliary``
+                whether it is one of the reduction's auxiliaries, as
+                :attr:`auxiliary_names` gives them.  False on a system that is not a
+                reduction.
+            ``dimension``
+                its dimension, relative to the same scaling as ``is_scale_invariant``.
+                1 exactly when it is scale-invariant.  :const:`None` where there is no
+                monomial.  It is in the names :meth:`set_dimension` declared where they
+                reach, and in desr's structural names elsewhere.  A reduction by part of
+                the original's scaling gives structural names throughout: a declared
+                name may name a direction that part does not have.
+            ``value``
+                the value given for it with :meth:`update_parameter_values`, or
+                :const:`None`.
+            ``initial_value``
+                for a dependent, its initial condition, or :const:`None`.
+            ``initial_value_of``
+                the dependents whose initial condition is this symbol, as a tuple.
+                Empty when there are none.
+            ``definition``
+                for a defined parameter, the expression it is defined as, or
+                :const:`None`.
+
+        The table satisfies these rules: exactly one kind per row; an auxiliary is never
+        scale-invariant; ``is_rate_zero`` is :const:`None` exactly for the parameters.
+
+        >>> from desr.ode_translation import ODETranslator
+        >>> hl66 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+        ...                                  'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        >>> reduced = ODETranslator(hl66).translate()
+        >>> for row in reduced.symbol_table():
+        ...     print(row['symbol'], row['monomial'], row['is_dependent'],
+        ...           row['is_scale_invariant'], row['is_auxiliary'], row['dimension'])
+        t t False False False [z_1]**(-3)
+        xi_1 t*z_1**2 True False True 1/[z_1]
+        nu_1 t*z_1**3 True True False 1
+        nu_2 z_1**2*z_2/t True True False 1
+        '''
+        kinds = self.symbol_kinds
+        monomials, scaling, over = self._symbol_table_scaling()
+        dimensions = None if over is None else over._dimensions_against(scaling)
+        initial = self.initial_conditions
+        starts = {}
+        for variable, start in initial.items():
+            if isinstance(start, sympy.Symbol):
+                starts.setdefault(start, []).append(variable)
+        values = self.parameter_values
+        definitions = self.definitions
+        auxiliaries = set(self.auxiliary_names)
+
+        rows = []
+        for symbol, derivative in zip(self.symbols, self.derivatives):
+            kind = kinds[symbol]
+            monomial = monomials.get(symbol)
+            if monomial is None:
+                scale_invariant = dimension = None
+            else:
+                powers = monomial.as_powers_dict()
+                dimension = sympy.simplify(sympy.prod(
+                    [dimensions[s] ** powers[s] for s in over.symbols if powers.get(s, 0)]))
+                exponents = sympy.Matrix([powers.get(s, 0) for s in over.symbols])
+                scale_invariant = (scaling * exponents).is_zero_matrix
+            rows.append({
+                'symbol': symbol,
+                'monomial': None if self._named_symbols is None
+                            else self._named_symbols.get(symbol),
+                'is_parameter': kind == 'parameter',
+                'is_independent': kind == 'independent',
+                'is_dependent': kind == 'dependent',
+                'is_rate_zero': (None if kind == 'parameter'
+                                 else kind == 'dependent' and derivative == 0),
+                'is_scale_invariant': scale_invariant,
+                'is_auxiliary': symbol in auxiliaries,
+                'dimension': dimension,
+                'value': values.get(symbol),
+                'initial_value': initial.get(symbol),
+                'initial_value_of': tuple(starts.get(symbol, ())),
+                'definition': definitions.get(symbol),
+            })
+        return rows
+
+    def _symbol_table_scaling(self):
+        '''
+        What :meth:`symbol_table` measures roles and dimensions against.
+
+        Returns ``(monomials, scaling, over)``: each symbol's monomial in the symbols of
+        `over`, and the scaling matrix over those symbols.  A system that is not a
+        reduction measures its own symbols against its maximal scaling.  A reduced system
+        measures each symbol's recorded monomial against the scaling the reduction used.
+        A reduced system with no such record has nothing to measure against: ``({}, None,
+        None)``.
+        '''
+        if self._reduction_scaling_matrix is not None and self._original_system is not None:
+            return (dict(self._named_symbols or {}), self._reduction_scaling_matrix,
+                    self._original_system)
+        if self.is_reduced:
+            return {}, None, None
+        return ({symbol: symbol for symbol in self.symbols}, self.maximal_scaling_matrix(),
+                self)
+
+    @property
+    def scaled_symbols(self):
+        '''
+        The symbols the scaling moves, in symbol order.  :meth:`symbol_table` says which
+        scaling: a system's own maximal one, or the one its reduction used.
+
+        :rtype: tuple of sympy.Symbol
+        '''
+        return tuple(row['symbol'] for row in self.symbol_table()
+                     if row['is_scale_invariant'] is False)
+
+    @property
+    def scale_invariant_symbols(self):
+        '''
+        The symbols the scaling leaves alone, in symbol order.  :meth:`symbol_table` says
+        which scaling: a system's own maximal one, or the one its reduction used.
+
+        :rtype: tuple of sympy.Symbol
+
+        Michaelis-Menten reduced by its concentration scaling alone keeps `k_2`, `k_m1`
+        and `t` as they were.  That scaling leaves them alone:
+
+        >>> from desr.ode_translation import ODETranslator
+        >>> mm = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...                                'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        >>> mm.scale_invariant_symbols
+        ()
+        >>> concentration = mm.maximal_scaling_matrix()[1:, :]
+        >>> reduced = ODETranslator(mm, scaling_matrix=concentration).translate()
+        >>> reduced.scale_invariant_symbols
+        (k_2, k_m1, kappa_1, t, nu_1, nu_2)
+        '''
+        return tuple(row['symbol'] for row in self.symbol_table()
+                     if row['is_scale_invariant'] is True)
 
     @property
     def named_symbols(self):
@@ -4385,6 +4547,25 @@ class ODESystem(object):
                 monomial *= dimension ** power
             physical[symbol] = sympy.powsimp(sympy.simplify(monomial))
         return physical
+
+    def _dimensions_against(self, scaling_matrix):
+        '''
+        Each symbol's dimension relative to `scaling_matrix`, which is a reduction's.
+
+        In the names :meth:`set_dimension` declared when `scaling_matrix` is this system's
+        whole scaling: the same row space as :meth:`maximal_scaling_matrix`.  In desr's
+        structural names when it is only part of it.  A declared name names a direction of
+        the whole scaling, which a part may not have: a declaration ``[t] = time`` cannot
+        hold under a scaling that leaves `t` alone.
+
+        :rtype: dict
+        '''
+        maximal = self.maximal_scaling_matrix()
+        whole = (scaling_matrix.rank() == maximal.rank()
+                 == maximal.col_join(scaling_matrix).rank())
+        if whole:
+            return self.physical_dimensions_of(scaling_matrix)
+        return self.dimensions_of(scaling_matrix)
 
     def scaling_symmetries(self, scaling_matrix=None, factor='lambda'):
         """
