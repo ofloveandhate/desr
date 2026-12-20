@@ -45,7 +45,9 @@ installs it and runs again, and nobody goes back to reinstall desr with an extra
 
 ## Architecture
 
-The reduction pipeline flows: `ODESystem` → `ODETranslator` → reduced `ODESystem`.
+The reduction pipeline flows: `ODESystem` → `ODETranslator` → reduced `ODESystem`. The
+system computes its own exponent and scaling matrices; the translator holds the
+multiplier and every choice that makes a reduction. (ADR-0001, ADR-0012)
 
 The public names are exported from the package, so a whole workflow is one import:
 `from desr import ODESystem, ODETranslator`. `desr/__init__.py` holds the list in
@@ -83,10 +85,10 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
 - `invariant_monomials()` — the scaling-invariant monomials (each one becomes a reduced symbol)
 - `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant (ADR-0042)
 - `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen (ADR-0037, ADR-0049, ADR-0057)
-- `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054)
+- `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054, ADR-0015)
 
 **`desr/matrix_normal_forms.py`**
-Integer matrix algorithms: Hermite Normal Form (`hnf_row_lll`, `hnf_col_lll`, `normal_hnf_col`, `normal_hnf_row`, `is_normal_hermite_multiplier`), computed by python-flint and reported in Hubert & Labahn's convention, and Smith Normal Form (`smith_normal_form`, which the reduction does not use). These are the computational backbone. (ADR-0022, ADR-0032)
+Integer matrix algorithms: Hermite Normal Form (`hnf_row_lll`, `hnf_col_lll`, `normal_hnf_col`, `normal_hnf_row`, `is_normal_hermite_multiplier`), computed by python-flint and reported in Hubert & Labahn's convention, and Smith Normal Form (`smith_normal_form`, which the reduction does not use). These are the computational backbone, and they are exact: SymPy integer matrices, with numpy used only in `desr.numerics`. The translator's default multiplier is the normal one. (ADR-0022, ADR-0032, ADR-0002, ADR-0005)
 
 **`desr/chemical_reaction_network.py` — `ChemicalReactionNetwork`**
 Builds `ODESystem` objects from chemical reaction networks specified via `ChemicalSpecies`, `Complex`, and `Reaction` objects.
