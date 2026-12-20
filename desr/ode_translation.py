@@ -3675,19 +3675,23 @@ class ODETranslator(object):
         """
         Given the solutions of a reduced system, reverse translate them into solutions of the original system.
 
-        Note:
-            This *doesn't* reverse translate the parameter reduction scheme.
-
-            It *only* guesses between :meth:`~desr.ode_translation.ODETranslator.reverse_translate_general`
-            and :meth:`~desr.ode_translation.ODETranslator.reverse_translate_dep_var`,
-            by the number of values given: :math:`n + 1` of them, the independent variable
-            first, means the general scheme; :math:`n` or :math:`n - 1` means the dependent
-            variable scheme.
+        The reverse is that of the scheme :meth:`translate` reduces this translator's system
+        by, :meth:`scheme`, as for every report: :meth:`reverse_translate_parameter`,
+        :meth:`reverse_translate_dep_var` or :meth:`reverse_translate_general`.  Each takes
+        its own values, and a number of values that scheme's reverse does not take is
+        refused, naming the scheme and what it takes.  A reduction made with options that
+        send it to another scheme is reversed by that scheme's method.
 
         Args:
-            variables (iter of sympy.Expression): The solution auxiliaries :math:`x(t)` and solution invariants
-                :math:`y(t)` of the reduced system.
-                Ordered as auxiliaries followed by invariants.
+            variables (iter of sympy.Expression): Values of the reduced symbols, as the
+                scheme's reverse takes them:
+
+                - parameter scheme: all :math:`n`, in the order of
+                  :meth:`forward_monomials`, auxiliaries first;
+                - dependent-variable scheme: the :math:`n - 1` other than the
+                  independent variable, auxiliaries first, or all :math:`n`;
+                - general scheme: :math:`n + 1`, the independent variable first, then
+                  the :math:`n` in the order of :meth:`forward_monomials`.
 
         :rtype: tuple
 
@@ -3722,15 +3726,38 @@ class ODETranslator(object):
         ...          sympy.sympify('t/(c1 - t)'))
         >>> translator.reverse_translate(exact) == translator.reverse_translate_general(exact)
         True
+
+        The parameter scheme, on Michaelis-Menten, takes a value for every column:
+
+        >>> mm = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...                                'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        >>> translator = ODETranslator(mm)
+        >>> translator.reverse_translate(translator.column_names())
+        (mu_2, 1/(mu_1*mu_2), kappa_1/mu_1, kappa_2/mu_1, mu_1*tau, mu_2*nu_1, mu_2*nu_2)
         """
-        if len(variables) == self.scaling_matrix.shape[1]:
-            return self.reverse_translate_dep_var(variables)
-        elif len(variables) == self.scaling_matrix.shape[1] - 1:
-            return self.reverse_translate_dep_var(variables)
-        elif len(variables) == self.scaling_matrix.shape[1] + 1:
-            return self.reverse_translate_general(variables)
+        scheme = self.scheme()
+        n = self.scaling_matrix.shape[1]
+        variables = tuple(variables)
+        if scheme == ReductionScheme.PARAMETER:
+            name = 'parameter'
+            takes = {n: 'all {} values, in the order of forward_monomials()'.format(n)}
+            reverse = self.reverse_translate_parameter
+        elif scheme == ReductionScheme.DEP_VAR:
+            name = 'dependent-variable'
+            takes = {n - 1: '{} values, those other than the independent variable'.format(n - 1),
+                     n: 'all {}'.format(n)}
+            reverse = self.reverse_translate_dep_var
         else:
-            raise ValueError('Incorrect number of values for reverse translation')
+            name = 'general'
+            takes = {n + 1: '{} values, the independent variable first and then the {} '
+                            'in the order of forward_monomials()'.format(n + 1, n)}
+            reverse = self.reverse_translate_general
+        if len(variables) not in takes:
+            raise ValueError(
+                'This translator reduces by the {} scheme, whose reverse takes {}; {} {} '
+                'given.'.format(name, ' or '.join(takes.values()), len(variables),
+                                'was' if len(variables) == 1 else 'were'))
+        return tuple(reverse(variables))
 
     def reverse_translate_parameter(self, variables):
         '''

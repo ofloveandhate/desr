@@ -236,12 +236,18 @@ class TestMoreTranslatorRefusals(TestCase):
         system = ODESystem.from_equations(HL_6_6)
         translator = ODETranslator(system)
         one = sympy.symbols('a:1')
-        for reverse in (lambda: translator.reverse_translate(one),
-                        lambda: translator.reverse_translate_general(one),
+        for reverse in (lambda: translator.reverse_translate_general(one),
                         lambda: translator.reverse_translate_dep_var(one)):
             with self.assertRaises(ValueError) as caught:
                 reverse()
             self.assertIn('Incorrect number of values', str(caught.exception))
+        # reverse_translate says which scheme it reverses, what that takes, and what came.
+        with self.assertRaises(ValueError) as caught:
+            translator.reverse_translate(one)
+        message = str(caught.exception)
+        self.assertIn('the general scheme', message)
+        self.assertIn('takes 4 values', message)
+        self.assertIn('1 was given', message)
 
 class TestMoreNumericRefusals(TestCase):
 
