@@ -3815,6 +3815,7 @@ class ODETranslator(object):
         >>> reduced = translator.translate_dep_var()
         >>> # Check reduction
         >>> answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_1 + 1);dnu_1/dt = nu_1*(1 + 1/t)'.split(';'))
+        >>> answer.reorder_symbols(['t', 'xi_1', 'nu_1'])  # the reduction's order
         >>> reduced == answer
         True
         >>> reduced
@@ -3888,6 +3889,7 @@ class ODETranslator(object):
         >>> answer = ODESystem.from_equations(['dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t',
         ...                                    'dnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t',
         ...                                    'dnu_2/dt = nu_2*(nu_2 + 1)/t'])
+        >>> answer.reorder_symbols(['t', 'xi_1', 'nu_1', 'nu_2'])  # the reduction's order
         >>> reduced == answer
         True
         >>> reduced

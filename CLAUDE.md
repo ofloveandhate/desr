@@ -113,6 +113,12 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   afterwards, discards such an equation and makes the symbol a parameter. Say
   "parameter", never "constant"; `constant_variables`, `num_constants` and
   `non_constant_variables` were removed in 2.0 without aliases. (ADR-0025, ADR-0010)
+- **Equality.** Two systems are equal when they state the same thing: the same symbols
+  and every statement, expressions compared as functions (exact for rational ones),
+  constraints as relations.  How a reduced system was made is not compared; the symbol
+  order is not either, but equal systems in different orders give a `UserWarning`, so a
+  test comparing a reduction with a hand-written system writes it in the reduction's
+  order. (ADR-0062)
 - `repr` lists only variables that have equations, then names the parameters on a
   `parameters:` line. `to_tex` omits parameters entirely.
 - **The four kinds of statement.** A system is stated by *equations*; *definitions*,

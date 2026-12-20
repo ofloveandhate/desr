@@ -294,6 +294,17 @@ replaces it.
     own rate constant.  It failed with a SymPy error about `A <`.  A line
     with no arrow or more than one is refused with a `ValueError` that says
     how to write it.  (#141)
+  - Two systems are equal when they state the same thing.  `==` compares
+    the constraints, initial conditions, values, same-dimension requirements
+    and declared physical dimensions as well as the symbols, equations and
+    definitions; it ignored them, so a system with a constraint was equal to
+    the same system without it, though the two reduce differently.  Rates
+    and the other expressions are compared as functions, so a rate written
+    two ways is one rate (`expand()` missed `x/(1 + x)` against
+    `(x + x**2)/(1 + x)**2`), and constraints as relations, in any order.
+    How a reduced system was made is not compared.  Nor is the symbol order,
+    but two equal systems in different orders may reduce differently, and
+    `==` says so with a `UserWarning`.  (#139)
 
 ### Dimensions
 

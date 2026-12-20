@@ -75,6 +75,7 @@ class TestODESystemScaling(TestCase):
 
         translated = translator.translate_dep_var()
         answer = ODESystem.from_equations('dxi_1/dt = xi_1*(nu_1 + 1)\ndnu_1/dt = nu_1*(1 + 1/t)')
+        answer.reorder_symbols(['t', 'xi_1', 'nu_1'])  # the reduction's order, auxiliary first
         self.assertEqual(translated, answer)
         self.assertEqual(translator.translate_dep_var(), translator.translate())
 
@@ -104,6 +105,7 @@ class TestODESystemScaling(TestCase):
         translator = ODETranslator(system)
         translated = translator.translate_dep_var()
         answer = ODESystem.from_equations('dxi_1/dt = xi_1*(-nu_1 - 1)\ndnu_1/dt = nu_1*(1 + 1/t)')
+        answer.reorder_symbols(['t', 'xi_1', 'nu_1'])
         self.assertEqual(translated, answer)
 
     def test_example_6_6_hub_lab(self):
@@ -132,6 +134,7 @@ class TestODESystemScaling(TestCase):
 
         translated = translator.translate()
         answer = ODESystem.from_equations('dxi_1/dt = xi_1*(2*nu_1*nu_2/3 - 1/3)/t\ndnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t\ndnu_2/dt = nu_2*(nu_2 + 1)/t')
+        answer.reorder_symbols(['t', 'xi_1', 'nu_1', 'nu_2'])  # the reduction's order
         self.assertEqual(translated, answer)
 
         ## Check reverse translation
