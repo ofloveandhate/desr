@@ -7,7 +7,7 @@ grey, because the steps do not divide the way the symbols do.  Black is for what
 neither kind: an expression, a dimension, a count.
 """
 
-UNIT_COLOUR, VALUE_COLOUR = '#8a4500', '#1f5c86'
+UNIT_COLOUR, SCALE_INVARIANT_COLOUR = '#8a4500', '#1f5c86'
 
 #: Black for a statement, grey for a label about the figure rather than about the
 #: system, and the palest grey for a step that does nothing.

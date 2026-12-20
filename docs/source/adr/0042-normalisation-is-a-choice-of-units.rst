@@ -65,7 +65,7 @@ Enforced by
 - ``tests/test_scheme_equivalence.py::TestWithBothStepsOffItIsHubertAndLabahn::test_example_6_6``
 - ``tests/test_scheme_equivalence.py::TestTheGeneralSchemeWithBothStepsIsTheParameterScheme::test_they_are_the_same_system_up_to_names``
 - ``tests/test_scheme_equivalence.py::TestTheGeneralSchemeWithBothStepsIsTheParameterScheme::test_with_a_step_declined_they_differ``
-- ``tests/test_ode_translation.py::TestUnitTable::test_the_units_are_the_auxiliaries_and_the_values_the_invariants``
+- ``tests/test_ode_translation.py::TestDimensionTable::test_the_units_are_the_auxiliaries_and_the_rest_are_scale_invariant``
 - ``tests/test_random_systems.py::TestTheClockAndTheParametersOfAGeneralReduction``
 - ``tests/test_vocabulary.py::TestStoredProvenance::test_the_parameter_scheme_records_itself``
 

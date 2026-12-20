@@ -166,6 +166,14 @@ replaces it.
     constant along solutions need not be one symbol.  (#135)
   - `ODETranslator.is_invariant_expr` is renamed `is_scale_invariant_expr`.
     (#135)
+  - `ODETranslator.unit_table()` is renamed `dimension_table()`.  Its key
+    `denotes` is renamed `monomial`, `of` is renamed `measures`, and
+    `unit_monomial` is renamed `measured_in_monomial`.  Its key `role`,
+    `'unit'` or `'value'`, is replaced by `is_auxiliary` and
+    `is_scale_invariant`.  "Value" names a number given for a symbol.  (#135)
+  - `dimension_table()` measures against part of a system's scaling in desr's
+    structural names.  A declared name may name a direction the part does not
+    have.  It raised when a declaration did not hold under the part.  (#135)
 
 ### The translator
 

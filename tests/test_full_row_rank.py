@@ -169,8 +169,8 @@ class TestASystemWithNoScalingSymmetry(TestCase):
         system = WITHOUT_SYMMETRY['two variables']()
         translator = ODETranslator(system)
         reduced = translator.translate()
-        self.assertEqual(len(system.symbols), len(translator.unit_table()))
-        self.assertEqual({'value'}, {row['role'] for row in translator.unit_table()})
+        self.assertEqual(len(system.symbols), len(translator.dimension_table()))
+        self.assertEqual({True}, {row['is_scale_invariant'] for row in translator.dimension_table()})
         self.assertEqual(0, translator.num_units_and_dimensions()['units'])
         self.assertEqual(set(system.symbols),
                          {image.free_symbols.pop() and symbol

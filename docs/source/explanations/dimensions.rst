@@ -131,9 +131,9 @@ symbol ever depends on an auxiliary.   Instead, an auxiliary **is** a unit, and 
 is 1.  Setting :math:`1/(e_0 k_1)` to 1 says "measure time in units of
 :math:`1/(e_0 k_1)`", which merely is a choice of ruler.  This is what normalization is: a choosing of units.
 
-Desr offers ways to compute around this: :meth:`~desr.ode_translation.ODETranslator.unit_table` is a way to inspect the bookkeeping, with one
-row per symbol the reduction produces.  Each row carries what the symbol ``denotes`` as
-a monomial, its ``role``, what it is ``of``, what it is ``measured_in``, and its
+Desr offers ways to compute around this: :meth:`~desr.ode_translation.ODETranslator.dimension_table` is a way to inspect the bookkeeping, with one
+row per column of the reduction.  Each row carries the column's ``monomial``, whether it
+``is_auxiliary``, what it ``measures``, what it is ``measured_in``, and its
 ``dimension``.
 
 Here it is with **nothing declared**, which is all `desr` needs:
@@ -141,24 +141,28 @@ Here it is with **nothing declared**, which is all `desr` needs:
     >>> bare = ODESystem.from_equations(
     ...     ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
     ...      'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+    >>> line = '{:<7} {:<14} {!s:<12} {!s:<8} {!s:<11} {}'
     >>> def print_table(translator):
-    ...     for row in translator.unit_table():
-    ...         print('{:<7} {:<14} {:<5} {!s:<5} {!s:<6} {}'.format(
-    ...             str(row['symbol']), str(row['denotes']), row['role'],
-    ...             row['of'], row['measured_in'], row['dimension']))
+    ...     print(line.format('symbol', 'monomial', 'is_auxiliary', 'measures',
+    ...                       'measured_in', 'dimension'))
+    ...     for row in translator.dimension_table():
+    ...         print(line.format(str(row['symbol']), str(row['monomial']),
+    ...                           row['is_auxiliary'], row['measures'], row['measured_in'],
+    ...                           row['dimension']))
     >>> print_table(ODETranslator(bare))
-    mu_1    1/(e_0*k_1)    unit  None  None   [t]
-    mu_2    e_0            unit  None  None   [e_0]
-    kappa_1 k_2/(e_0*k_1)  value k_2   1/mu_1 1
-    kappa_2 k_m1/(e_0*k_1) value k_m1  1/mu_1 1
-    tau     e_0*k_1*t      value t     mu_1   1
-    nu_1    c/e_0          value c     mu_2   1
-    nu_2    s/e_0          value s     mu_2   1
+    symbol  monomial       is_auxiliary measures measured_in dimension
+    mu_1    1/(e_0*k_1)    True         None     None        [t]
+    mu_2    e_0            True         None     None        [e_0]
+    kappa_1 k_2/(e_0*k_1)  False        k_2      1/mu_1      1
+    kappa_2 k_m1/(e_0*k_1) False        k_m1     1/mu_1      1
+    tau     e_0*k_1*t      False        t        mu_1        1
+    nu_1    c/e_0          False        c        mu_2        1
+    nu_2    s/e_0          False        s        mu_2        1
 
-The two auxiliaries are the units, and the table already knows one measures whatever
-:math:`t` is measured in and the other whatever :math:`e_0` is.  Everything else is a
-value — a quantity divided by the unit it is measured in — and every value's dimension
-is 1, which is what makes the reduced system dimensionless.
+The two auxiliaries are the units.  The table knows one measures whatever :math:`t` is
+measured in.  The other measures whatever :math:`e_0` is.  Every other row is
+scale-invariant: a quantity divided by the unit it is measured in.  Its dimension is 1.
+That is what makes the reduced system dimensionless.
 Aside from Silviana: this is SUPER cool.  We never had to name the dimensions or units of any symbol,
 just sensibly name our symbols, and the system itself contains the structure that
 time and concentration are the two dimensions in this system.  Amazing.
@@ -166,17 +170,17 @@ time and concentration are the two dimensions in this system.  Amazing.
 Now the **same table with two declarations**:
 
     >>> print_table(ODETranslator(sys_w_declared_dimensions))
-    mu_1    1/(e_0*k_1)    unit  None  None   time
-    mu_2    e_0            unit  None  None   concentration
-    kappa_1 k_2/(e_0*k_1)  value k_2   1/mu_1 1
-    kappa_2 k_m1/(e_0*k_1) value k_m1  1/mu_1 1
-    tau     e_0*k_1*t      value t     mu_1   1
-    nu_1    c/e_0          value c     mu_2   1
-    nu_2    s/e_0          value s     mu_2   1
+    symbol  monomial       is_auxiliary measures measured_in dimension
+    mu_1    1/(e_0*k_1)    True         None     None        time
+    mu_2    e_0            True         None     None        concentration
+    kappa_1 k_2/(e_0*k_1)  False        k_2      1/mu_1      1
+    kappa_2 k_m1/(e_0*k_1) False        k_m1     1/mu_1      1
+    tau     e_0*k_1*t      False        t        mu_1        1
+    nu_1    c/e_0          False        c        mu_2        1
+    nu_2    s/e_0          False        s        mu_2        1
 
 Only the last column changed, from `desr`'s own names for the dimensions to yours.
-That is the overlay in one picture: every monomial, every role and every pairing is the
-same, because declaring a dimension changes no matrix.
+Every monomial and every pairing is the same.  Declaring a dimension changes no matrix.
 
 The counts differ, though, and that is the one thing a declaration buys:
 

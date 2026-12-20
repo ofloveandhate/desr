@@ -91,6 +91,17 @@ class TestTheRulesTheTableSatisfies(TestCase):
                 with self.subTest(table=label, symbol=str(row['symbol'])):
                     self.assertEqual(row['is_scale_invariant'], row['dimension'] == 1)
 
+    def test_every_row_has_the_same_keys_in_the_same_order(self):
+        # What pandas.DataFrame takes as records: one column per key.
+        for label, table in every_table():
+            with self.subTest(table=label):
+                self.assertEqual(1, len({tuple(row) for row in table}))
+        for label, options, system, _ in reductions():
+            with self.subTest(dimension_table=label, **options):
+                translator = ODETranslator(system)
+                table = translator.dimension_table()
+                self.assertEqual(1, len({tuple(row) for row in table}))
+
     def test_one_row_per_symbol_in_symbol_order(self):
         for label, system in originals().items():
             with self.subTest(system=label):

@@ -1302,93 +1302,98 @@ class ODETranslator(object):
                 return candidate, unit
         return None, None
 
-    def unit_table(self):
+    def dimension_table(self):
         """
-        One row per column of the multiplier: what it denotes, and what it is for.
+        One row per column of the multiplier: its monomial, its dimension, and what it
+        measures.
 
-        Every symbol a reduction introduces is one of two things -- a **unit**, or the
-        **value** of one of the caller's quantities measured in those units.  The
-        auxiliaries are the units; the invariants are the values.  The table says which
-        is which and names the quantity each value belongs to.
+        The auxiliaries are the units the reduction chooses.  Each scale-invariant column
+        measures one of the caller's quantities in those units.  The table gives each
+        column's dimension.  For a scale-invariant column it also names the quantity
+        measured and the unit it is measured in.
 
-        Dimensions are the physical ones where any have been declared with
-        :meth:`~desr.ode_system.ODESystem.set_dimension`, and the structural ones
-        otherwise.
+        Dimensions are measured against this translator's :attr:`scaling_matrix`.  They
+        are in the names :meth:`~desr.ode_system.ODESystem.set_dimension` declared where
+        the scaling is the system's whole one.  Under part of it they are in desr's
+        structural names, since a declared name may name a direction the part does not
+        have.
 
         Returns:
             list of dict: in column order, with keys
 
             ``symbol``
                 the reduced system's name for this column.
-            ``denotes``
-                the quantity, as a monomial in the original symbols.
+            ``monomial``
+                the column as a monomial in the original symbols.
             ``dimension``
-                of that quantity; 1 for every invariant, and :const:`None` where the
-                declarations do not determine it.
-            ``role``
-                ``'unit'`` or ``'value'``.
-            ``of``
-                for a value, the original symbol it measures, or :const:`None` when the
-                invariant is a combination rather than one symbol's value.
+                of that monomial.  1 for every scale-invariant column.
+            ``is_auxiliary``
+                whether the column is an auxiliary: one of the units.
+            ``is_scale_invariant``
+                whether the scaling leaves the column alone.  Exactly the columns that
+                are not auxiliaries.
+            ``measures``
+                for a scale-invariant column, the original symbol it measures.
+                :const:`None` when the column is a combination of several symbols, and
+                for an auxiliary.
             ``measured_in``
-                for a value, the unit it is measured in, as a monomial in the
-                auxiliaries: ``nu_1`` is ``e`` measured in ``mu_2``, and ``nu_1 == e / mu_2``
-                says the whole of it.  :const:`None` alongside an ``of`` of
-                :const:`None`, and for a unit row.
-            ``unit_monomial``
-                that same unit as a monomial in the caller's own symbols, so that a
-                reader who has only the original system can see what it is.
-                :const:`None` wherever ``measured_in`` is.
+                for a scale-invariant column, the unit it is measured in, as a monomial
+                in the auxiliaries.  ``nu_1`` measures ``e``, measured in ``mu_2``:
+                ``nu_1 == e / mu_2``.  :const:`None` wherever ``measures`` is.
+            ``measured_in_monomial``
+                the same unit as a monomial in the caller's own symbols.  A reader who
+                has only the original system can see what it is.  :const:`None`
+                wherever ``measured_in`` is.
             ``adopted``
-                where ``denotes`` goes once the normalisation is applied.  Equal to
-                ``denotes`` on a row the normalisation does not reach, which is how
-                the quadrature and the values measured in it tell themselves apart
-                from the rest.
+                where ``monomial`` goes once the normalisation is applied.  Equal to
+                ``monomial`` on a row the normalisation does not reach.  Those rows are
+                the quadrature and the columns measured in it.
+
+            Every row has the same keys in the same order.  ``pandas.DataFrame(table)``
+            takes it as it is, with one column per key.
 
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
         ...     'x + e -> y + e\\ny -> z\\nz + f -> x + f').to_ode_system()
         >>> enzyme.set_dimensions({'t': 'time', 'e': 'concentration',
         ...                        'f': 'concentration', 'x': 'concentration'})
-        >>> table = ODETranslator(enzyme).unit_table()
+        >>> table = ODETranslator(enzyme).dimension_table()
         >>> for row in table[:2]:
-        ...     print(row['symbol'], row['denotes'], row['dimension'], row['role'])
-        mu_1 1/k_2_3 time unit
-        mu_2 k_2_3/k_0_1 concentration unit
+        ...     print(row['symbol'], row['monomial'], row['dimension'], row['is_auxiliary'])
+        mu_1 1/k_2_3 time True
+        mu_2 k_2_3/k_0_1 concentration True
 
-        The reduction coins three units of concentration, because the equations never
-        force the three branches to share a scale:
+        The reduction makes three units of concentration.  The equations never force the
+        three branches to share a scale:
 
-        >>> sorted(str(row['dimension']) for row in table if row['role'] == 'unit')
+        >>> sorted(str(row['dimension']) for row in table if row['is_auxiliary'])
         ['concentration', 'concentration', 'concentration', 'time']
 
-        A value is its symbol divided by its unit, which is the sentence the two halves
-        of the table make together:
-
-        The unit a value is measured in, in the caller's own symbols, and where the
-        monomial goes once that unit is adopted:
+        A scale-invariant column is the quantity it measures divided by its unit.  Here is
+        the unit in the caller's own symbols, and where the monomial goes once that unit is
+        adopted:
 
         >>> for row in table[4:6]:
         ...     print('{} = {} = {} * {}  |-> {}'.format(
-        ...         row['symbol'], row['denotes'], row['of'],
-        ...         1 / row['unit_monomial'], row['adopted']))
+        ...         row['symbol'], row['monomial'], row['measures'],
+        ...         1 / row['measured_in_monomial'], row['adopted']))
         tau = k_2_3*t = t * k_2_3  |-> t
         nu_1 = e*k_0_1/k_2_3 = e * k_0_1/k_2_3  |-> e
 
-        A row the normalisation never reaches keeps its monomial, and those rows are
-        the quadrature and the values measured in it:
+        A row the normalisation never reaches keeps its monomial.  Those rows are the
+        quadrature and the columns measured in it:
 
-        >>> [str(row['symbol']) for row in table if row['adopted'] == row['denotes']]
+        >>> [str(row['symbol']) for row in table if row['adopted'] == row['monomial']]
         ['xi_1', 'nu_3', 'nu_4']
 
         >>> for row in table[4:6]:
         ...     print('{} = {} = {} / {}'.format(
-        ...         row['symbol'], row['denotes'], row['of'], row['measured_in']))
+        ...         row['symbol'], row['monomial'], row['measures'], row['measured_in']))
         tau = k_2_3*t = t / mu_1
         nu_1 = e*k_0_1/k_2_3 = e / mu_2
         """
         system = self._own_system()
-        dimensions = system.physical_dimensions_of(self.scaling_matrix)
+        dimensions = system._dimensions_against(self.scaling_matrix)
 
         names = self.column_names()
         monomials = self.forward_monomials()
@@ -1398,9 +1403,9 @@ class ODETranslator(object):
         rows = []
         for index, name in enumerate(names):
             monomial = monomials[index]
-            # Where this monomial goes once the units are adopted.  Equal to `denotes`
-            # on a row the normalisation does not reach, which is how a reader tells
-            # the quadrature and what it measures from everything else.
+            # Where this monomial goes once the units are adopted.  Equal to `monomial`
+            # on a row the normalisation does not reach.  That is how a reader tells the
+            # quadrature and what it measures from everything else.
             adopted = sympy.simplify(
                 monomial.subs(normalisations, simultaneous=True))
             powers = monomial.as_powers_dict()
@@ -1409,21 +1414,22 @@ class ODETranslator(object):
             dimension = sympy.simplify(sympy.prod(
                 [dimension ** power for dimension, power in carried]))
             if index < self.r:
-                rows.append({'symbol': name, 'denotes': monomial,
-                             'dimension': dimension, 'role': 'unit',
-                             'of': None, 'measured_in': None,
-                             'unit_monomial': None, 'adopted': adopted})
+                rows.append({'symbol': name, 'monomial': monomial,
+                             'dimension': dimension,
+                             'is_auxiliary': True, 'is_scale_invariant': False,
+                             'measures': None, 'measured_in': None,
+                             'measured_in_monomial': None, 'adopted': adopted})
             else:
                 measures, unit = self._measured_in(monomial, system)
                 # The same unit `measured_in` names, as a monomial in the caller's own
-                # symbols.  A reader who has only the original system can see it; and
-                # it saves anyone dividing `denotes` by `of` to find out.
-                unit_monomial = (None if unit is None else
-                                 sympy.simplify(unit.subs(in_originals)))
-                rows.append({'symbol': name, 'denotes': monomial,
-                             'dimension': dimension, 'role': 'value',
-                             'of': measures, 'measured_in': unit,
-                             'unit_monomial': unit_monomial, 'adopted': adopted})
+                # symbols.  A reader who has only the original system can see it.
+                in_own_symbols = (None if unit is None else
+                                  sympy.simplify(unit.subs(in_originals)))
+                rows.append({'symbol': name, 'monomial': monomial,
+                             'dimension': dimension,
+                             'is_auxiliary': False, 'is_scale_invariant': True,
+                             'measures': measures, 'measured_in': unit,
+                             'measured_in_monomial': in_own_symbols, 'adopted': adopted})
         return rows
 
     def num_units_and_dimensions(self):
@@ -1437,7 +1443,7 @@ class ODETranslator(object):
         reaches further than nondimensionalising by hand: by hand you pick one unit per
         dimension, and the equations will let you pick more.
 
-        :meth:`unit_table` has the units themselves, one row each; this counts them.
+        :meth:`dimension_table` has the units themselves, one row each; this counts them.
 
         Returns:
             dict: ``units``, the number of auxiliaries, and ``dimensions``, how many
@@ -4379,7 +4385,7 @@ class ODETranslator(object):
         self._refuse_repeated_names(reduced_system.symbols)
 
         # A column the reduction does not keep is still named -- a normalised auxiliary is
-        # a unit in `unit_table`, and `substitutions` sets it to 1 by that name -- so a
+        # a unit in `dimension_table`, and `substitutions` sets it to 1 by that name -- so a
         # name given to two columns is one spelling for two quantities even when only one
         # of them reaches the reduced system.
         columns = list(self.column_names())
@@ -4389,7 +4395,7 @@ class ODETranslator(object):
             raise ValueError(
                 'The reduction would give the name{} {} to two columns of the '
                 'multiplier.  Every column is named, kept or not -- a normalised auxiliary '
-                'is a unit in unit_table -- so pass a naming_scheme that avoids {}.'.format(
+                'is a unit in dimension_table -- so pass a naming_scheme that avoids {}.'.format(
                     '' if len(twice) == 1 else 's', named, named))
 
         denotes = reduced_system.named_symbols or {}
@@ -4398,7 +4404,7 @@ class ODETranslator(object):
                   if denotes.get(symbol) != symbol}
         # The same for every name the translator's reports give a column, which include
         # columns the reduction does not keep -- the auxiliaries it normalises, above
-        # all, which name the units in unit_table.
+        # all, which name the units in dimension_table.
         originals = set(system.symbols)
         shared |= {name for name, monomial in zip(self.column_names(),
                                                    self.forward_monomials())

@@ -1233,6 +1233,9 @@ class ODESystem(object):
         The table satisfies these rules: exactly one kind per row; an auxiliary is never
         scale-invariant; ``is_rate_zero`` is :const:`None` exactly for the parameters.
 
+        Every row has the same keys in the same order.  ``pandas.DataFrame(table)`` takes
+        it as it is, with one column per key.
+
         >>> from desr.ode_translation import ODETranslator
         >>> hl66 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
         ...                                  'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
@@ -4306,7 +4309,7 @@ class ODESystem(object):
 
         Declaring a dimension changes nothing else -- not the scaling matrix, the
         multiplier, the structural dimensions, or the reduction.  It adds a reading, in
-        which :meth:`~desr.ode_translation.ODETranslator.unit_table` names the units a
+        which :meth:`~desr.ode_translation.ODETranslator.dimension_table` names the units a
         reduction coins and
         :meth:`~desr.ode_translation.ODETranslator.num_units_and_dimensions` says how many
         dimensions those units measure.

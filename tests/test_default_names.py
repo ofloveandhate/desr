@@ -286,7 +286,7 @@ class TestTheDependentVariableSchemesClockColumn(TestCase):
     def test_the_unit_table_pairs_each_name_with_its_column(self):
         translator = ODETranslator(ODESystem.from_equations(self.EQUATIONS))
         self.assertEqual(ReductionScheme.DEP_VAR, translator.scheme())
-        rows = {row['symbol']: row['denotes'] for row in translator.unit_table()}
+        rows = {row['symbol']: row['monomial'] for row in translator.dimension_table()}
         self.assertEqual(dict(zip(translator.column_names(),
                                   translator.forward_monomials())), rows)
         self.assertEqual(sympy.sympify('z_1*z_2'), rows[S('nu_1')])

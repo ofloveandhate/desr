@@ -2269,7 +2269,7 @@ class TestTheTranslatorRemembersItsSystem(TestCase):
         self.assertTrue(named <= set(reduced.original_system.symbols))
 
 
-class TestUnitTable(TestCase):
+class TestDimensionTable(TestCase):
     '''
     Every symbol a reduction introduces is a unit, or the value of one of the caller's
     quantities measured in those units.  The table says which, so that a reader never
@@ -2293,18 +2293,24 @@ class TestUnitTable(TestCase):
         return system
 
     def table(self, system):
-        return ODETranslator(system).unit_table()
+        return ODETranslator(system).dimension_table()
 
-    def test_the_units_are_the_auxiliaries_and_the_values_the_invariants(self):
+    def test_the_units_are_the_auxiliaries_and_the_rest_are_scale_invariant(self):
         system = self.enzyme()
         translator = ODETranslator(system)
-        table = translator.unit_table()
+        table = translator.dimension_table()
 
         self.assertEqual(len(system.symbols), len(table))
-        roles = [row['role'] for row in table]
-        self.assertEqual(['unit'] * translator.r, roles[:translator.r])
-        self.assertEqual(['value'] * (len(table) - translator.r),
-                         roles[translator.r:])
+        self.assertEqual([True] * translator.r + [False] * (len(table) - translator.r),
+                         [row['is_auxiliary'] for row in table])
+        # Scale-invariant means A e = 0 for the column's exponents e.
+        for row in table:
+            with self.subTest(symbol=str(row['symbol'])):
+                exponents = sympy.Matrix(
+                    monomial_to_powers(row['monomial'], list(system.symbols)))
+                self.assertEqual((translator.scaling_matrix * exponents).is_zero_matrix,
+                                 row['is_scale_invariant'])
+                self.assertNotEqual(row['is_auxiliary'], row['is_scale_invariant'])
 
     def test_a_row_denotes_a_monomial_in_the_callers_symbols(self):
         # Never a substituted number.  y1 = e*k_0_1/k_2_3 is dimensionless; y1 = e is
@@ -2313,16 +2319,16 @@ class TestUnitTable(TestCase):
         for row in self.table(system):
             with self.subTest(symbol=str(row['symbol'])):
                 self.assertTrue(
-                    row['denotes'].free_symbols <= set(system.symbols))
-                self.assertNotIn(row['symbol'], row['denotes'].free_symbols)
+                    row['monomial'].free_symbols <= set(system.symbols))
+                self.assertNotIn(row['symbol'], row['monomial'].free_symbols)
 
-    def test_every_value_is_dimensionless(self):
+    def test_every_scale_invariant_column_is_dimensionless(self):
         # An invariant is invariant under the changes of unit too, so it carries no
         # dimension.  That is what makes it a number a reader can quote.
         for declare in (True, False):
             system = self.enzyme(declare=declare)
             for row in self.table(system):
-                if row['role'] == 'value':
+                if row['is_scale_invariant']:
                     with self.subTest(declared=declare, symbol=str(row['symbol'])):
                         self.assertEqual(1, row['dimension'])
 
@@ -2330,43 +2336,43 @@ class TestUnitTable(TestCase):
         # Three concentration units, one concentration dimension: the equations never
         # force the three branches of the chain to share a scale.
         system = self.enzyme()
-        units = [row for row in self.table(system) if row['role'] == 'unit']
+        units = [row for row in self.table(system) if row['is_auxiliary']]
         concentration = sympy.Symbol('concentration')
         self.assertEqual(3, sum(row['dimension'] == concentration for row in units))
         self.assertEqual(
             {'units': 4, 'dimensions': 2},
             ODETranslator(system).num_units_and_dimensions())
 
-    def test_a_value_names_the_symbol_it_measures(self):
+    def test_a_scale_invariant_column_names_the_symbol_it_measures(self):
         system = self.enzyme()
-        measured = {str(row['symbol']): row['of'] for row in self.table(system)
-                    if row['role'] == 'value'}
+        measured = {str(row['symbol']): row['measures'] for row in self.table(system)
+                    if row['is_scale_invariant']}
         self.assertEqual(sympy.Symbol('t'), measured['tau'])
         self.assertEqual(sympy.Symbol('e'), measured['nu_1'])
 
-    def test_a_value_is_its_symbol_divided_by_its_unit(self):
+    def test_a_scale_invariant_column_is_its_symbol_divided_by_its_unit(self):
         # The sentence the two halves of the table make together, checked as algebra.
         # Substituting what each auxiliary denotes turns y1 = e / x1 into an identity,
         # which is what makes "e, measured in x1" a statement rather than a gloss.
         system = self.enzyme()
         table = self.table(system)
-        denotes = {row['symbol']: row['denotes'] for row in table}
+        denotes = {row['symbol']: row['monomial'] for row in table}
         for row in table:
-            if row['role'] == 'value' and row['of'] is not None:
+            if row['is_scale_invariant'] and row['measures'] is not None:
                 with self.subTest(symbol=str(row['symbol'])):
                     unit = row['measured_in'].subs(denotes, simultaneous=True)
                     self.assertEqual(
-                        0, sympy.simplify(row['denotes'] - row['of'] / unit))
+                        0, sympy.simplify(row['monomial'] - row['measures'] / unit))
 
-    def test_a_value_that_is_no_single_symbols_measure_says_none(self):
+    def test_a_column_that_is_no_single_symbols_measure_says_none(self):
         # Hubert & Labahn 6.6 has one auxiliary and two invariants, so there are too few
         # units to go round and one invariant is nobody's value.  Guessing would be
         # worse than saying so.
         system = ODESystem.from_equations(
             ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
-        values = [row for row in self.table(system) if row['role'] == 'value']
-        orphans = [row for row in values if row['of'] is None]
+        values = [row for row in self.table(system) if row['is_scale_invariant']]
+        orphans = [row for row in values if row['measures'] is None]
         self.assertTrue(orphans)
         self.assertTrue(all(row['measured_in'] is None for row in orphans))
 
@@ -2374,7 +2380,7 @@ class TestUnitTable(TestCase):
         # Nothing declared is not a claim that there are none, so the table falls back
         # to the dimensions the equations alone give.
         system = self.enzyme(declare=False)
-        units = [row for row in self.table(system) if row['role'] == 'unit']
+        units = [row for row in self.table(system) if row['is_auxiliary']]
         self.assertEqual({sympy.Symbol('[t]'), sympy.Symbol('[e]'),
                           sympy.Symbol('[f]'), sympy.Symbol('[x]')},
                          {row['dimension'] for row in units})
@@ -2405,15 +2411,30 @@ class TestUnitTable(TestCase):
             ODETranslator(system).num_units_and_dimensions())
 
     def test_declaring_dimensions_changes_no_row_but_the_dimension(self):
-        # Physical dimensions are an overlay.  The symbols, what they denote and their
-        # roles are the reduction's, and naming cannot touch them.
+        # Physical dimensions are an overlay.  The symbols, their monomials and which are
+        # auxiliaries are the reduction's.  Naming cannot touch them.
         plain, named = self.enzyme(declare=False), self.enzyme()
         for row, other in zip(self.table(plain), self.table(named)):
             with self.subTest(symbol=str(row['symbol'])):
                 self.assertEqual(row['symbol'], other['symbol'])
-                self.assertEqual(row['denotes'], other['denotes'])
-                self.assertEqual(row['role'], other['role'])
-                self.assertEqual(row['of'], other['of'])
+                self.assertEqual(row['monomial'], other['monomial'])
+                self.assertEqual(row['is_auxiliary'], other['is_auxiliary'])
+                self.assertEqual(row['measures'], other['measures'])
+
+    def test_part_of_the_scaling_gives_structural_names(self):
+        # `[t] = time` names a direction the concentration scaling does not have: that
+        # scaling leaves t alone.  The table measures against the part, in desr's names.
+        system = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+                                           'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        system.set_dimensions({'t': 'time', 'e_0': 'concentration'})
+        concentration = system.maximal_scaling_matrix()[1:, :]
+        table = ODETranslator(system, scaling_matrix=concentration).dimension_table()
+        names = set().union(*(sympy.sympify(row['dimension']).free_symbols for row in table))
+        self.assertNotIn(sympy.Symbol('time'), names)
+        self.assertNotIn(sympy.Symbol('concentration'), names)
+        for row in table:
+            with self.subTest(symbol=str(row['symbol'])):
+                self.assertEqual(row['is_scale_invariant'], row['dimension'] == 1)
 
 
 class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
