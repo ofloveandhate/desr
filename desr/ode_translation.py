@@ -1037,10 +1037,12 @@ class ODETranslator(object):
         under a name that says what it counts.
 
         Returns:
-            int: the number of scaling symmetries, which is the number of rows of
-            :attr:`scaling_matrix` and the number of auxiliaries the reduction coins.
-            It is what :attr:`~desr.ode_system.ODESystem.num_scaling_symmetries`
-            reports of a system this translator has reduced.
+            int: the number of scaling symmetries the translator reduces by.  It is the
+            number of rows of :attr:`scaling_matrix` and the number of auxiliaries the
+            reduction makes.  A reduced system records the matrix as
+            :attr:`~desr.ode_system.ODESystem.reduction_scaling_matrix`.  Its own
+            :attr:`~desr.ode_system.ODESystem.num_scaling_symmetries` counts the
+            symmetries the reduced system has.
         '''
         return self.r
 
@@ -2915,7 +2917,7 @@ class ODETranslator(object):
         reduced_system = ODESystem._from_variables(new_variables, new_derivatives, indep_var=new_indep,
                                    is_reduced=True,
                                    scheme=ReductionScheme.PARAMETER,
-                                   num_scaling_symmetries=self.r,
+                                   reduction_scaling_matrix=self.scaling_matrix,
                                    normalisations=self._normalisations_made(),
                                    named_symbols=self._named_symbols_for(
                                        system, ReductionScheme.PARAMETER),
@@ -3149,7 +3151,7 @@ class ODETranslator(object):
         reduced = ODESystem._from_variables(new_variables, new_derivatives,
                             indep_var=system.independent_variable, is_reduced=True,
                             scheme=ReductionScheme.DEP_VAR,
-                            num_scaling_symmetries=self.r,
+                            reduction_scaling_matrix=self.scaling_matrix,
                             auxiliary_names=kept_auxiliaries,
                             normalisations=applied,
                             named_symbols=self._named_symbols_for(
@@ -3296,7 +3298,7 @@ class ODETranslator(object):
         >>> reduced = translator.translate_general(normalise_parameters=False)
         >>> reduced.auxiliary_names
         (mu_1, mu_2, mu_3)
-        >>> reduced.scheme, reduced.num_scaling_symmetries
+        >>> reduced.scheme, reduced.reduction_scaling_matrix.rows
         (ReductionScheme.GENERAL, 3)
 
         With initial conditions, each reduced dependent starts at the value of its
@@ -3442,7 +3444,7 @@ class ODETranslator(object):
         reduced = ODESystem._from_variables(new_variables, new_derivatives,
                             indep_var=system.independent_variable, is_reduced=True,
                             scheme=ReductionScheme.GENERAL,
-                            num_scaling_symmetries=self.r,
+                            reduction_scaling_matrix=self.scaling_matrix,
                             auxiliary_names=kept_auxiliaries,
                             normalisations=applied,
                             named_symbols=self._named_symbols_for(

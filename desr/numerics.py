@@ -163,7 +163,8 @@ class NumericTranslator(object):
     '''
 
     def __init__(self, reduced):
-        if reduced.forward_monomials is None or reduced.original_system is None:
+        if (reduced.forward_monomials is None or reduced.original_system is None
+                or reduced.reduction_scaling_matrix is None):
             raise ValueError(
                 'This reduced system carries no record of how it was made, so there is '
                 'nothing to translate against.  A system that `translate` produced carries '
@@ -189,7 +190,10 @@ class NumericTranslator(object):
         # that could have moved on in the meantime.
         multiplier = sympy.Matrix(
             [monomial_to_powers(monomial, self._acted) for monomial in monomials]).T
-        r = reduced.num_scaling_symmetries
+        # The auxiliary block has one column per scaling the reduction removed.  The
+        # dependent-variable scheme takes out the clock's row and column of the multiplier.
+        # The clock's column of that scaling is zero, so the scaling keeps all its rows.
+        r = reduced.reduction_scaling_matrix.rows
         self._herm_mult_i = multiplier[:, :r]
         self._herm_mult_n = multiplier[:, r:]
         self._inv_herm_mult = _int_inv(multiplier)

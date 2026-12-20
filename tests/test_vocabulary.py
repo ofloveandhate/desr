@@ -279,7 +279,7 @@ class TestMonomialsVersusNames(TestCase):
 class TestStoredProvenance(TestCase):
     '''
     What a reduced system cannot re-derive about itself, and so carries: which scheme made
-    it, how many symmetries went, and which of its symbols are auxiliaries.
+    it, the scaling it removed, and which of its symbols are auxiliaries.
     '''
 
     def setUp(self):
@@ -289,13 +289,13 @@ class TestStoredProvenance(TestCase):
 
     def test_an_original_system_has_no_provenance(self):
         self.assertIsNone(self.system.scheme)
-        self.assertIsNone(self.system.num_scaling_symmetries)
+        self.assertIsNone(self.system.reduction_scaling_matrix)
         self.assertEqual((), self.system.auxiliary_names)
 
     def test_the_parameter_scheme_records_itself(self):
         reduced = self.translator.translate_parameter()
         self.assertEqual(ReductionScheme.PARAMETER, reduced.scheme)
-        self.assertEqual(self.translator.r, reduced.num_scaling_symmetries)
+        self.assertEqual(self.translator.scaling_matrix, reduced.reduction_scaling_matrix)
 
     def test_the_parameter_scheme_has_no_auxiliaries(self):
         ''' It normalises them to 1 and discards them, so there are none to record. '''
@@ -305,7 +305,7 @@ class TestStoredProvenance(TestCase):
     def test_the_general_scheme_records_itself_and_its_auxiliaries(self):
         reduced = self.translator.translate_general(normalise_parameters=False)
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
-        self.assertEqual(self.translator.r, reduced.num_scaling_symmetries)
+        self.assertEqual(self.translator.scaling_matrix, reduced.reduction_scaling_matrix)
         self.assertEqual(('mu_1', 'mu_2', 'mu_3'),
                          tuple(map(str, reduced.auxiliary_names)))
 
@@ -320,7 +320,7 @@ class TestStoredProvenance(TestCase):
         translator = ODETranslator(system)
         reduced = translator.translate_dep_var()
         self.assertEqual(ReductionScheme.DEP_VAR, reduced.scheme)
-        self.assertEqual(translator.r, reduced.num_scaling_symmetries)
+        self.assertEqual(translator.scaling_matrix, reduced.reduction_scaling_matrix)
 
     def test_is_auxiliary_takes_a_string_or_a_symbol(self):
         reduced = self.translator.translate_general(normalise_parameters=False)
@@ -332,16 +332,16 @@ class TestStoredProvenance(TestCase):
         reduced = self.translator.translate_general()
         duplicate = reduced.copy()
         self.assertEqual(reduced.scheme, duplicate.scheme)
-        self.assertEqual(reduced.num_scaling_symmetries,
-                         duplicate.num_scaling_symmetries)
+        self.assertEqual(reduced.reduction_scaling_matrix,
+                         duplicate.reduction_scaling_matrix)
         self.assertEqual(reduced.auxiliary_names, duplicate.auxiliary_names)
 
     def test_the_provenance_survives_a_substitution(self):
         reduced = self.translator.translate_general()
         substituted = reduced.subs({'nu_1': 'Y'})
         self.assertEqual(reduced.scheme, substituted.scheme)
-        self.assertEqual(reduced.num_scaling_symmetries,
-                         substituted.num_scaling_symmetries)
+        self.assertEqual(reduced.reduction_scaling_matrix,
+                         substituted.reduction_scaling_matrix)
         self.assertEqual(reduced.auxiliary_names, substituted.auxiliary_names)
 
     def test_an_auxiliary_is_not_pruned_for_having_no_equation(self):

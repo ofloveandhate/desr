@@ -466,8 +466,9 @@ class ODESystem(object):
                 it.  **Stored, not inferred**: a reduced system handed on by itself cannot work
                 out where it came from, and inferring is only right when
                 :meth:`~desr.ode_translation.ODETranslator.translate` did the choosing.
-            num_scaling_symmetries (int, optional): For a reduced system, the :math:`r` scaling
-                symmetries that were reduced away.
+            reduction_scaling_matrix (sympy.Matrix, optional): For a reduced system, the
+                scaling matrix the reduction used, over the original system's symbols.  It
+                may be only part of the original system's maximal scaling.
             auxiliary_names (iter of sympy.Symbol, optional): For a reduced system, which of
                 its symbols are auxiliaries -- normalised directions, free to be set to
                 anything.  Also stored rather than inferred: auxiliary-ness is a fact about
@@ -548,7 +549,7 @@ class ODESystem(object):
                     told=(', one made with the assumptions {}'.format(', '.join(assumptions))
                           if assumptions else '')))
 
-    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_dimensions=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, original_system=None,
+    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_dimensions=None, constraints=None, is_reduced=False, parameters=None, scheme=None, reduction_scaling_matrix=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, original_system=None,
                forward_monomials=None, physical_dimensions=None, definitions=None):
         self._variables = tuple(variables)
         self._derivatives = tuple(derivatives)
@@ -568,7 +569,8 @@ class ODESystem(object):
 
         # What a reduced system cannot re-derive about itself, and so must carry.
         self._scheme = scheme
-        self._num_scaling_symmetries = num_scaling_symmetries
+        self._reduction_scaling_matrix = (None if reduction_scaling_matrix is None
+                                          else sympy.Matrix(reduction_scaling_matrix))
         self._auxiliary_names = tuple(auxiliary_names or ())
         self._normalisations = dict(normalisations or {})
         self._named_symbols = None if named_symbols is None else dict(named_symbols)
@@ -679,7 +681,7 @@ class ODESystem(object):
                            is_reduced=self.is_reduced,
                            same_dimensions=self._same_dimension_requirements,
                            scheme=self._scheme,
-                           num_scaling_symmetries=self._num_scaling_symmetries,
+                           reduction_scaling_matrix=self._reduction_scaling_matrix,
                            auxiliary_names=self._auxiliary_names,
                            normalisations=self._normalisations,
                            named_symbols=self._named_symbols,
@@ -901,11 +903,79 @@ class ODESystem(object):
     @property
     def num_scaling_symmetries(self):
         '''
-        The :math:`r` scaling symmetries reduced away, or :const:`None` for an original system.
+        The number of scaling symmetries this system has: the rows of
+        :meth:`maximal_scaling_matrix`.
 
-        :rtype: int or None
+        The same on every system, original or reduced.  A reduced system can have
+        symmetries of its own.  The count a reduction removed is the number of rows of
+        :attr:`reduction_scaling_matrix`.
+
+        Returns:
+            int
+
+        Michaelis-Menten has two.  Its reduction has none:
+
+        >>> from desr.ode_translation import ODETranslator
+        >>> mm = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...                                'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        >>> mm.num_scaling_symmetries
+        2
+        >>> ODETranslator(mm).translate().num_scaling_symmetries
+        0
+
+        Hubert & Labahn 6.6 has one.  Its general reduction keeps `t` and the auxiliary
+        :math:`t z_1^2` as symbols, and each can be scaled alone:
+
+        >>> hl66 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+        ...                                  'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        >>> hl66.num_scaling_symmetries
+        1
+        >>> reduced = ODETranslator(hl66).translate()
+        >>> reduced.num_scaling_symmetries
+        2
+        >>> reduced.reduction_scaling_matrix.rows
+        1
         '''
-        return self._num_scaling_symmetries
+        return self.maximal_scaling_matrix().rows
+
+    @property
+    def reduction_scaling_matrix(self):
+        '''
+        The scaling matrix the reduction used, or :const:`None` if this is not a reduction.
+
+        Its columns are the **original** system's symbols, in that system's order.  Its
+        rows are the scalings the reduction removed, so their number is the reduction's
+        :math:`r`.  It is a copy of the translator's
+        :attr:`~desr.ode_translation.ODETranslator.scaling_matrix` when it translated.
+
+        **It may be only part of the original system's maximal scaling.**  A translator
+        built with ``scaling_matrix=`` reduces by the scaling it is given.
+        ``original_system.maximal_scaling_matrix()`` is then a different matrix.  A reduced
+        symbol is scale-invariant, and has a dimension, relative to this one.
+
+        :rtype: sympy.Matrix or None
+
+        Michaelis-Menten reduced by its concentration scaling alone keeps `k_2`.  Under
+        that scaling `k_2` is scale-invariant.  Under the original's maximal scaling it is
+        not, since it has dimension 1/time:
+
+        >>> from desr.ode_translation import ODETranslator
+        >>> mm = ODESystem.from_equations(['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+        ...                                'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c'])
+        >>> mm.symbols
+        (e_0, k_1, k_2, k_m1, t, c, s)
+        >>> mm.maximal_scaling_matrix()
+        Matrix([
+        [0, -1, -1, -1, 1, 0, 0],
+        [1, -1,  0,  0, 0, 1, 1]])
+        >>> reduced = ODETranslator(mm, scaling_matrix=mm.maximal_scaling_matrix()[1:, :]).translate()
+        >>> reduced.reduction_scaling_matrix
+        Matrix([[1, -1, 0, 0, 0, 1, 1]])
+        >>> reduced.symbols
+        (k_2, k_m1, kappa_1, t, nu_1, nu_2)
+        '''
+        return (None if self._reduction_scaling_matrix is None
+                else self._reduction_scaling_matrix.copy())
 
     @property
     def auxiliary_names(self):
@@ -958,6 +1028,9 @@ class ODESystem(object):
         It also tells a reduction this library produced from one assembled by hand, which
         a reader of :attr:`named_symbols` needs, since :const:`None` there could otherwise
         mean either.
+
+        Its :meth:`maximal_scaling_matrix` need not be the scaling the reduction used:
+        that is :attr:`reduction_scaling_matrix`.
 
         Returns:
             ODESystem or None
@@ -1122,7 +1195,7 @@ class ODESystem(object):
         to be told apart, because a reader that cannot distinguish "no record" from "an
         empty record" falls back to guessing the layout by counting, and a wrong guess
         there is silently wrong numbers.  :attr:`scheme` and
-        :attr:`num_scaling_symmetries` are :const:`None` for the same reason, while
+        :attr:`reduction_scaling_matrix` are :const:`None` for the same reason, while
         :attr:`auxiliary_names` and :attr:`normalisations` are empty for the opposite one:
         those ask something a non-reduction can truthfully answer with *none*.
 
@@ -2428,7 +2501,7 @@ class ODESystem(object):
                                 constraints=constraints,
                                 is_reduced = self.is_reduced,
                                 scheme=self._scheme,
-                                num_scaling_symmetries=self._num_scaling_symmetries,
+                                reduction_scaling_matrix=self._reduction_scaling_matrix,
                                 auxiliary_names=[aux for aux in auxiliaries if aux in present],
                                 # Keyed by the *original* system's symbols, which a
                                 # substitution on the reduced system does not mention, so
@@ -3625,6 +3698,9 @@ class ODESystem(object):
         '''
         Determine the maximal scaling matrix leaving this system invariant.
 
+        On a reduced system this is the reduced system's own scaling.  The scaling the
+        reduction used is :attr:`reduction_scaling_matrix`, over the original symbols.
+
         Returns:
             sympy.Matrix: Maximal scaling matrix.
 
@@ -3740,7 +3816,7 @@ class ODESystem(object):
             physical_dimensions=self._physical_dimensions,
             # A reduced system's records describe its symbols, which this keeps.
             scheme=self._scheme,
-            num_scaling_symmetries=self._num_scaling_symmetries,
+            reduction_scaling_matrix=self._reduction_scaling_matrix,
             auxiliary_names=self._auxiliary_names,
             normalisations=self._normalisations,
             named_symbols=self._named_symbols,

@@ -142,6 +142,16 @@ replaces it.
     could not be paired with `auxiliary_names` by position.  (#135)
   - The symbol graph's node attributes `auxiliary` and `normalised` are
     renamed `is_auxiliary` and `is_normalised`.  (#135)
+  - `ODESystem.num_scaling_symmetries` is the number of scaling symmetries the
+    system has: the rows of its `maximal_scaling_matrix()`.  It was `None` on
+    an original system.  On a reduced system it was the number the reduction
+    removed.  A reduced system can have symmetries of its own: Hubert &
+    Labahn 6.6's general reduction has two.  (#140)
+  - A reduced system records `reduction_scaling_matrix`, the scaling the
+    reduction used, over the original symbols.  Its number of rows is the
+    count the reduction removed.  It may be only part of the original's
+    maximal scaling, when the translator was given `scaling_matrix=`.
+    `desr.numerics` reads the reduction's layout from it.  (#140)
 
 ### The translator
 
