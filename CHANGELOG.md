@@ -289,6 +289,17 @@ replaces it.
   - `from desr.ode_system import *` gives `ConflictingParameterValues`,
     which the module's `__all__` left out, and a test requires every name
     the package exports to be in its own module's `__all__`.  (#130)
+  - Two systems are equal when they state the same thing.  `==` compares
+    the constraints, initial conditions, values, same-dimension requirements
+    and declared physical dimensions as well as the symbols, equations and
+    definitions; it ignored them, so a system with a constraint was equal to
+    the same system without it, though the two reduce differently.  Rates
+    and the other expressions are compared as functions, so a rate written
+    two ways is one rate (`expand()` missed `x/(1 + x)` against
+    `(x + x**2)/(1 + x)**2`), and constraints as relations, in any order.
+    How a reduced system was made is not compared.  Nor is the symbol order,
+    but two equal systems in different orders may reduce differently, and
+    `==` says so with a `UserWarning`.  (#139)
 
 ### Dimensions
 
