@@ -548,7 +548,7 @@ class ODETranslator(object):
               either way, and so is anything an explicit list of names covers.  The clock
               is not affected: it keeps its name while it still denotes the original.
 
-            Each kind is numbered on its own, by the role its columns have under the
+            Each pattern is numbered on its own, by what its columns are under the
             default reduction; see :meth:`_names_by_column`.  No two patterns may be the
             same.  A positional tuple is refused; see :func:`_normalise_naming_scheme`.
         new_indices_start_at (int): Where the indices for the new symbols start.  Default
@@ -868,7 +868,7 @@ class ODETranslator(object):
         A name for every column of the multiplier `scheme` reduces with: the one place
         a reduction's names are made, which every reduction and every report reads.
 
-        **A column is named by its role under the default reduction** -- parameters
+        **A column is named by what it is under the default reduction** -- parameters
         normalised, clock rescaled -- so that no name changes when an option does.  An
         auxiliary in the parameters alone is ``parameter_auxiliaries`` (:math:`\\mu_i`), any
         other auxiliary ``auxiliaries`` (:math:`\\xi_i`); an invariant in the parameters
@@ -885,8 +885,8 @@ class ODETranslator(object):
         is the common case, and every symbol of a system with no scaling symmetry the
         limiting one -- which is what makes reducing a reduced system change nothing.
         ``rename_unchanged_symbols`` gives these generated names too.  An auxiliary is
-        always given a new name, even when its monomial is a single symbol, because being
-        an auxiliary is a role that symbol did not have in the original system.
+        always given a new name, even when its monomial is a single symbol, because no
+        symbol of the original system is an auxiliary.
 
         The options say which reduction the names are for, and matter in one case only.
         A column the default reduction takes as the clock but this one keeps would share
@@ -1772,7 +1772,7 @@ class ODETranslator(object):
         A name for every column of :attr:`~desr.ode_translation.ODETranslator.herm_mult`,
         in the same order as :meth:`forward_monomials`.
 
-        **Every** column is named, whatever the reduction does with it, by the role it has
+        **Every** column is named, whatever the reduction does with it, by what it is
         in the default reduction; see :meth:`_names_by_column`.  The auxiliaries are named
         even under the parameter scheme, which keeps none of them -- they are the units --
         and the invariant a reduction takes as its clock is named after the clock: the
@@ -1830,24 +1830,19 @@ class ODETranslator(object):
         '''
         return self._clock_column_of_its_own()
 
-    def column_kinds(self):
+    def _column_kinds(self):
         '''
-        What kind of thing every column is, in the same order as :meth:`forward_monomials`.
+        The kind of every column, in the same order as :meth:`forward_monomials`.
 
-        The third of the ``column_*`` family, and like the others it covers **every**
-        column whatever the reduction does with it -- a normalised auxiliary and an
-        invariant identified with the independent variable are both still columns.
-        :meth:`symbol_kinds` is the other question, keyed by the symbols a reduction kept,
-        and is shorter wherever it kept fewer.
+        Like :meth:`column_names` it covers **every** column whatever the reduction does
+        with it -- a normalised auxiliary and an invariant identified with the independent
+        variable are both still columns.  :meth:`symbol_kinds` is the public question,
+        keyed by the symbols a reduction keeps.
 
-        An auxiliary column is reported as ``'auxiliary'``, as :meth:`symbol_kinds` does,
-        and for the same reason: which block of the multiplier a column came from is a fact
-        about the scaling.  Whether that auxiliary is a parameter or a dependent is the
-        orthogonal question, answered by whether its monomial moves.
-
-        The column the default reduction takes as its clock is ``'independent'``, from
-        either block: an auxiliary that is `t` itself is the reduced system's clock, as
-        an invariant like :math:`k t` is.
+        A column is ``'parameter'`` when its monomial is in the parameters alone and
+        ``'dependent'`` otherwise, auxiliary or not.  The column the default reduction
+        takes as its clock is ``'independent'``, from either block: an auxiliary that is
+        `t` itself is the reduced system's clock, as an invariant like :math:`k t` is.
 
         Returns:
             tuple of str
@@ -1858,36 +1853,45 @@ class ODETranslator(object):
         >>> translator = ODETranslator(system)
         >>> translator.column_names()
         (mu_1, mu_2, kappa_1, kappa_2, tau, nu_1, nu_2)
-        >>> translator.column_kinds()
-        ('auxiliary', 'auxiliary', 'parameter', 'parameter', 'independent', 'dependent', 'dependent')
+        >>> translator._column_kinds()
+        ('parameter', 'parameter', 'parameter', 'parameter', 'independent', 'dependent', 'dependent')
 
         Under the dependent-variable scheme the clock's column is the clock itself:
 
         >>> dep_var = ODESystem.from_equations(
         ...     ['dz_1/dt = z_1*(1+z_1*z_2)', 'dz_2/dt = z_2*(1/t - z_1*z_2)'])
-        >>> ODETranslator(dep_var).column_kinds()
-        ('auxiliary', 'independent', 'dependent')
+        >>> ODETranslator(dep_var)._column_kinds()
+        ('dependent', 'independent', 'dependent')
         '''
         system = self._own_system()
         scheme = self.scheme()
+        auxiliaries, invariants = self._kinds_by_block(system, scheme)
+        kinds = list(auxiliaries) + list(invariants)
+        if scheme == ReductionScheme.DEP_VAR:
+            kinds.insert(self._dep_var_clock_column(system), 'independent')
+        return tuple(kinds)
+
+    def _kinds_by_block(self, system, scheme):
+        '''
+        The kind of every column of the multiplier `scheme` reduces with, as two lists:
+        the auxiliary block and the invariant block, in the order :meth:`_names_by_column`
+        names them.
+
+        :rtype: tuple(list of str, list of str)
+        '''
         auxiliary_monomials, invariant_monomials = self._blocks(system, scheme)
         clock_invariants, clock_auxiliaries, _ = self._clock_columns(system, scheme)
         parameters = set(system.parameters)
 
-        def kind(column, monomial):
-            if column in clock_invariants:
-                return 'independent'
+        def kind(monomial):
             if monomial.free_symbols and monomial.free_symbols <= parameters:
                 return 'parameter'
             return 'dependent'
 
-        kinds = ([('independent' if column in clock_auxiliaries else 'auxiliary')
-                  for column in range(len(auxiliary_monomials))]
-                 + [kind(column, monomial)
-                    for column, monomial in enumerate(invariant_monomials)])
-        if scheme == ReductionScheme.DEP_VAR:
-            kinds.insert(self._dep_var_clock_column(system), 'independent')
-        return tuple(kinds)
+        return ([('independent' if column in clock_auxiliaries else kind(monomial))
+                 for column, monomial in enumerate(auxiliary_monomials)],
+                [('independent' if column in clock_invariants else kind(monomial))
+                 for column, monomial in enumerate(invariant_monomials)])
 
     def column_of(self, monomial_or_name):
         '''
@@ -2915,8 +2919,6 @@ class ODETranslator(object):
                                    normalisations=self._normalisations_made(),
                                    named_symbols=self._named_symbols_for(
                                        system, ReductionScheme.PARAMETER),
-                                   symbol_kinds=self._symbol_kinds_for(
-                                       system, ReductionScheme.PARAMETER),
                                    original_system=system.copy(),
                                    forward_monomials=forward_monomials)
         # Before the symbols are ordered, which assumes their names are distinct.
@@ -3151,9 +3153,6 @@ class ODETranslator(object):
                             auxiliary_names=kept_auxiliaries,
                             normalisations=applied,
                             named_symbols=self._named_symbols_for(
-                                system, ReductionScheme.DEP_VAR,
-                                normalise_parameters=normalise_parameters),
-                            symbol_kinds=self._symbol_kinds_for(
                                 system, ReductionScheme.DEP_VAR,
                                 normalise_parameters=normalise_parameters),
                             original_system=system.copy(),
@@ -3447,9 +3446,6 @@ class ODETranslator(object):
                             auxiliary_names=kept_auxiliaries,
                             normalisations=applied,
                             named_symbols=self._named_symbols_for(
-                                system, ReductionScheme.GENERAL, include_auxiliaries,
-                                normalise_parameters, rescale_clock),
-                            symbol_kinds=self._symbol_kinds_for(
                                 system, ReductionScheme.GENERAL, include_auxiliaries,
                                 normalise_parameters, rescale_clock),
                             original_system=system.copy(),
@@ -4811,7 +4807,8 @@ class ODETranslator(object):
 
     def auxiliary_kinds(self):
         '''
-        Whether each auxiliary sits still or has to be integrated, in column order.
+        The kind of each auxiliary column, keyed by its name: whether it sits still or has
+        to be integrated.
 
         Hubert & Labahn's auxiliary system is :math:`dx/dt = x \\star F(y^{W_d})
         \\cdot V_i`, and they call it a quadrature: given the reduced system's solution,
@@ -4833,9 +4830,15 @@ class ODETranslator(object):
         auxiliaries are monomials in rate constants and sit still, while the fourth is
         a species and moves.
 
+        **Every auxiliary column is here**, keyed by the name :meth:`column_names` gives
+        it, including one the reduction normalises away and so never becomes a symbol of
+        the reduced system.  :meth:`auxiliary_names` is the shorter list of the ones a
+        reduction keeps.  Keyed by name, a kind cannot be paired with the wrong one.
+
         Returns:
-            tuple of str: ``'parameter'`` where the quadrature is trivial,
-            ``'dependent'`` where it is not, one per auxiliary.
+            dict: ``{column name: kind}``, in column order: ``'parameter'`` where the
+            quadrature is trivial, ``'dependent'`` where it is not, and ``'independent'``
+            for an auxiliary the reduction takes as its clock.
 
         >>> from desr.chemical_reaction_network import ChemicalReactionNetwork
         >>> enzyme = ChemicalReactionNetwork.from_diagram(
@@ -4844,11 +4847,15 @@ class ODETranslator(object):
         >>> translator.auxiliary_monomials()
         Matrix([[1/k_2_3, k_2_3/k_0_1, k_2_3/k_4_5, x]])
         >>> translator.auxiliary_kinds()
-        ('parameter', 'parameter', 'parameter', 'dependent')
+        {mu_1: 'parameter', mu_2: 'parameter', mu_3: 'parameter', xi_1: 'dependent'}
+        >>> translator.auxiliary_names()
+        (xi_1,)
         '''
-        constant = set(self.parameter_auxiliaries())
-        return tuple('parameter' if monomial in constant else 'dependent'
-                     for monomial in self.auxiliary_monomials())
+        system = self._own_system()
+        scheme = self.scheme()
+        names, _ = self._names_by_column(system, scheme)
+        kinds, _ = self._kinds_by_block(system, scheme)
+        return dict(zip(names, kinds))
 
     def parameter_auxiliaries(self):
         '''
@@ -4957,19 +4964,27 @@ class ODETranslator(object):
 
     def symbol_kinds(self):
         '''
-        The kind of each symbol of the reduction :meth:`translate` performs.
+        The kind of each symbol of the reduction :meth:`translate` performs:
+        ``'parameter'``, ``'independent'`` or ``'dependent'``.
 
         Takes no options, for the reason :meth:`named_symbols` gives.  A reduction run
         another way is asked directly: :attr:`~desr.ode_system.ODESystem.symbol_kinds`.
+        An auxiliary has a kind like any other symbol; which symbols are auxiliaries is
+        :meth:`auxiliary_names`.
 
         >>> equations = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )','dp/dt = s*p*(1 - h*p / n)']
         >>> system = ODESystem.from_equations(equations)
         >>> translator = ODETranslator(system)
         >>> translator.symbol_kinds()
         {kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', tau: 'independent', nu_1: 'dependent', nu_2: 'dependent'}
-        >>> translator.translate_general(
-        ... normalise_parameters=False).symbol_kinds
-        {tau: 'independent', mu_1: 'auxiliary', mu_2: 'auxiliary', mu_3: 'auxiliary', kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', nu_1: 'dependent', nu_2: 'dependent'}
+
+        Kept, the three auxiliaries are parameters, being monomials in the parameters:
+
+        >>> reduced = translator.translate_general(normalise_parameters=False)
+        >>> reduced.symbol_kinds
+        {tau: 'independent', mu_1: 'parameter', mu_2: 'parameter', mu_3: 'parameter', kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', nu_1: 'dependent', nu_2: 'dependent'}
+        >>> reduced.auxiliary_names
+        (mu_1, mu_2, mu_3)
         '''
         return self._symbol_kinds_for(self._own_system())
 
@@ -4978,7 +4993,7 @@ class ODETranslator(object):
         '''
         The kind of each symbol of the reduced system.
 
-        A dict over **every** symbol the reduction produces, mapping it to one of four
+        A dict over **every** symbol the reduction produces, mapping it to one of three
         kinds.  The keys are the same as :meth:`named_symbols`', so the two join: one
         says what a symbol *means*, the other says what it *is*.
 
@@ -4989,16 +5004,14 @@ class ODETranslator(object):
           identified an invariant with it, when it is a rescaled clock too and is named
           :math:`\\tau` for the same reason.
         - ``'dependent'``   -- a variable of the reduced system with an equation.
-        - ``'parameter'``   -- an invariant that is a monomial in the original parameters
-          alone, so it does not change.
-        - ``'auxiliary'``   -- a normalised direction, from
-          :attr:`~desr.ode_translation.ODETranslator.herm_mult_i`.  Only the general and
-          dependent-variable schemes produce any, and only when they are kept.
+        - ``'parameter'``   -- an invariant or auxiliary that is a monomial in the original
+          parameters alone, so it does not change.
 
-        The distinction the kinds exist for is between the first three: a parameter and a
-        conserved dependent both have rate zero, and only the structure tells them apart.
+        An auxiliary is a parameter or a dependent by the same rule as an invariant; being
+        an auxiliary is not a kind.  A parameter and a dependent whose rate is zero both
+        have rate zero, and only the monomial tells them apart.
 
-        A kind is the symbol's **role in the reduced system**, which is not quite the same
+        A kind is the symbol's **kind in the reduced system**, which is not quite the same
         as the structure of its monomial.  Under the general scheme an invariant can be a
         rescaled clock -- :math:`k t / h` -- and still be a ``'dependent'`` here, because
         it has an equation and evolves while :math:`t` is what the system is integrated
@@ -5029,7 +5042,7 @@ class ODETranslator(object):
         >>> translator._symbol_kinds_for(system, scheme='general',
         ...                              normalise_parameters=False,
         ...                              rescale_clock=False)
-        {t: 'independent', mu_1: 'auxiliary', mu_2: 'auxiliary', mu_3: 'auxiliary', kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', tau: 'dependent', nu_1: 'dependent', nu_2: 'dependent'}
+        {t: 'independent', mu_1: 'parameter', mu_2: 'parameter', mu_3: 'parameter', kappa_1: 'parameter', kappa_2: 'parameter', kappa_3: 'parameter', tau: 'dependent', nu_1: 'dependent', nu_2: 'dependent'}
 
         By default all three are normalised, and `tau` is identified with the clock, so
         `t` is not a symbol of the reduced system any more.  It integrates against `tau`:
@@ -5049,7 +5062,7 @@ class ODETranslator(object):
         ...                                  'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         >>> hl = ODETranslator(hl66)
         >>> hl.symbol_kinds()
-        {t: 'independent', xi_1: 'auxiliary', nu_1: 'dependent', nu_2: 'dependent'}
+        {t: 'independent', xi_1: 'dependent', nu_1: 'dependent', nu_2: 'dependent'}
         >>> hl.indep_var_invariants()
         ()
         '''
@@ -5072,7 +5085,7 @@ class ODETranslator(object):
 
         if scheme == ReductionScheme.PARAMETER:
             # The clock invariant *becomes* the reduced system's independent variable, so
-            # the structural kinds are already the roles.
+            # the kinds read off the monomials are already the reduced system's.
             return invariant_kinds
 
         normalised, identified, clock_auxiliaries = self._dropped_columns(
@@ -5086,7 +5099,7 @@ class ODETranslator(object):
         # either way, and it is the reduced system's own independent variable.
         #
         # Unless that clock invariant has been identified *with* the independent variable,
-        # in which case it is not a separate variable to give a role to at all; the one
+        # in which case it is not a separate variable to give a kind to at all; the one
         # 'independent' below covers it.  An auxiliary identified with the clock goes the
         # same way, and for the same reason.
         #
@@ -5096,16 +5109,20 @@ class ODETranslator(object):
         # with the wrong symbols there.
         auxiliary_monomials, invariant_monomials = self._blocks(system, scheme)
         parameters = set(system.parameters)
+
+        def kind(monomial):
+            # A monomial in the parameters alone does not vary: its reduced symbol is a
+            # parameter.  Anything touching a variable is a dependent.
+            return ('parameter' if monomial.free_symbols
+                    and monomial.free_symbols <= parameters else 'dependent')
+
         dropped_auxiliaries = normalised | clock_auxiliaries
-        auxiliaries = ['auxiliary'] * (
-            len([column for column in range(len(auxiliary_monomials))
-                 if column not in dropped_auxiliaries])
-            if include_auxiliaries else 0)
-        roles = ['parameter' if monomial.free_symbols
-                 and monomial.free_symbols <= parameters else 'dependent'
-                 for column, monomial in enumerate(invariant_monomials)
-                 if column not in identified]
-        return ['independent'] + auxiliaries + roles
+        auxiliaries = ([kind(monomial) for column, monomial in enumerate(auxiliary_monomials)
+                        if column not in dropped_auxiliaries]
+                       if include_auxiliaries else [])
+        invariants = [kind(monomial) for column, monomial in enumerate(invariant_monomials)
+                      if column not in identified]
+        return ['independent'] + auxiliaries + invariants
 
     def _invariants_by_kind(self, system):
         '''

@@ -381,8 +381,7 @@ class ODESystem(object):
     :math:`w` is *conserved*, which is a fact about a dependent; to say instead that it does
     not vary at all, name it in `parameters` or call
     :meth:`~desr.ode_system.ODESystem.make_parameter`.  Both print as `0`, so only the
-    classification tells them apart -- see
-    :meth:`~desr.ode_translation.ODETranslator.symbol_kinds`.
+    classification tells them apart -- see :attr:`~desr.ode_system.ODESystem.symbol_kinds`.
 
     Build one from a form that says which derivative belongs to which symbol:
 
@@ -489,9 +488,6 @@ class ODESystem(object):
                 has no entry there, and the change of variables is one column short of
                 square.  With this it is square, and a reduced system is enough on its own
                 to carry numbers across the reduction in either direction.
-            symbol_kinds (dict, optional): For a reduced system, what kind of thing each of
-                its symbols is.  Recorded for the same reason as `named_symbols`, and keyed
-                alike so the two join.
             named_symbols (dict, optional): For a reduced system, what each of its symbols
                 stands for: a map to the Laurent monomial in the *original* system's symbols
                 that it denotes.  Stored rather than asked of a translator afterwards, because
@@ -552,7 +548,7 @@ class ODESystem(object):
                     told=(', one made with the assumptions {}'.format(', '.join(assumptions))
                           if assumptions else '')))
 
-    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_dimensions=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, symbol_kinds=None, original_system=None,
+    def _setup(self, variables, derivatives, indep_var=None, initial_conditions=None, same_dimensions=None, constraints=None, is_reduced=False, parameters=None, scheme=None, num_scaling_symmetries=None, auxiliary_names=None, parameter_values=None, normalisations=None, named_symbols=None, original_system=None,
                forward_monomials=None, physical_dimensions=None, definitions=None):
         self._variables = tuple(variables)
         self._derivatives = tuple(derivatives)
@@ -577,7 +573,6 @@ class ODESystem(object):
         self._normalisations = dict(normalisations or {})
         self._named_symbols = None if named_symbols is None else dict(named_symbols)
         self._physical_dimensions = dict(physical_dimensions or {})
-        self._symbol_kinds = None if symbol_kinds is None else dict(symbol_kinds)
         self._forward_monomials = (None if forward_monomials is None
                                   else tuple(forward_monomials))
         self._original_system = original_system
@@ -688,7 +683,6 @@ class ODESystem(object):
                            auxiliary_names=self._auxiliary_names,
                            normalisations=self._normalisations,
                            named_symbols=self._named_symbols,
-                           symbol_kinds=self._symbol_kinds,
                            original_system=self._original_system,
                            forward_monomials=self._forward_monomials,
                            physical_dimensions=self._physical_dimensions,
@@ -874,8 +868,7 @@ class ODESystem(object):
 
         A conserved dependent and a parameter both print as `0` or are absent from the
         equations, so nothing in the printed system tells them apart.  What does is the
-        classification: see :attr:`~parameters` and
-        :meth:`~desr.ode_translation.ODETranslator.symbol_kinds`.
+        classification: see :attr:`~parameters` and :attr:`~symbol_kinds`.
 
         Returns:
             tuple: The conserved dependents, in symbol order.
@@ -1078,23 +1071,41 @@ class ODESystem(object):
     @property
     def symbol_kinds(self):
         '''
-        What kind of thing each symbol of this reduced system is.
+        The kind of each symbol: ``'parameter'``, ``'independent'`` or ``'dependent'``.
 
-        A dict over every symbol, mapping it to ``'independent'``, ``'dependent'``,
-        ``'parameter'`` or ``'auxiliary'``, keyed the same way as :attr:`named_symbols` so
-        that the two join: one says what a symbol *means*, the other what it *is*.
-        :const:`None` when this is not a reduction, for the reason :attr:`named_symbols`
-        gives.
+        Every symbol of every system has exactly one kind, read from what the system
+        states about it: the independent variable is ``'independent'``, a symbol with no
+        equation is a ``'parameter'``, and a symbol with an equation is a ``'dependent'``,
+        including one whose equation says 0.
 
-        Recorded by the translation, not asked of a translator afterwards, and not
-        recomputed from options a caller has to restate.  Two reports of one reduction that
-        are derived separately can disagree, and when they disagree about which symbol goes
-        with which column the result is a plausible wrong answer rather than an error.
+        Being an auxiliary is not a kind.  An auxiliary of a reduction is a parameter or a
+        dependent like any other symbol, and :attr:`auxiliary_names` says which symbols are
+        auxiliaries.  A reduction decides each reduced symbol's kind from its monomial, and
+        writes the reduced system so that its statements say so: a reduced parameter has no
+        equation.
 
         Returns:
-            dict or None: ``{symbol: kind}``, in this system's symbol order.
+            dict: ``{symbol: kind}``, in this system's symbol order.
+
+        >>> system = ODESystem.from_equations(['dx/dt = a*x - b*w', 'dw/dt = 0'])
+        >>> system.symbol_kinds
+        {a: 'parameter', b: 'parameter', t: 'independent', w: 'dependent', x: 'dependent'}
+
+        Hubert & Labahn 6.6's general reduction keeps its auxiliary :math:`t z_1^2`, which
+        varies, so it is a dependent:
+
+        >>> from desr.ode_translation import ODETranslator
+        >>> hl66 = ODESystem.from_equations(['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+        ...                                  'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
+        >>> reduced = ODETranslator(hl66).translate()
+        >>> reduced.symbol_kinds
+        {t: 'independent', xi_1: 'dependent', nu_1: 'dependent', nu_2: 'dependent'}
+        >>> reduced.auxiliary_names
+        (xi_1,)
         '''
-        return None if self._symbol_kinds is None else dict(self._symbol_kinds)
+        return {symbol: ('independent' if symbol == self.independent_variable
+                         else 'parameter' if derivative is None else 'dependent')
+                for symbol, derivative in zip(self.symbols, self.derivatives)}
 
     @property
     def named_symbols(self):
@@ -2405,20 +2416,6 @@ class ODESystem(object):
             return {renames.get(name, name): entry for name, entry in record.items()
                     if name not in replaced and renames.get(name, name) in present}
 
-        symbol_kinds = None
-        if self._symbol_kinds is not None:
-            # Every symbol has a kind.  One the substitution introduced, or rewrote, is
-            # what the new system says it is.
-            known = carried(self._symbol_kinds)
-            symbol_kinds = {}
-            for symbol, derivative in zip(new_symbols, new_derivatives):
-                if symbol in known:
-                    symbol_kinds[symbol] = known[symbol]
-                elif symbol == indep_var:
-                    symbol_kinds[symbol] = 'independent'
-                else:
-                    symbol_kinds[symbol] = 'parameter' if derivative is None else 'dependent'
-
         # A substitution renames and rewrites; it does not change where the system came from,
         # so the stored provenance travels with it.
         subs_system = ODESystem._from_variables(new_symbols, new_derivatives,
@@ -2442,7 +2439,6 @@ class ODESystem(object):
                                 # no monomial of the original system, so it has no entry.
                                 named_symbols=None if self._named_symbols is None
                                 else carried(self._named_symbols),
-                                symbol_kinds=symbol_kinds,
                                 original_system=self._original_system,
                                 # In the *original* system's symbols, so a
                                 # substitution on this one leaves them alone.
@@ -3748,7 +3744,6 @@ class ODESystem(object):
             auxiliary_names=self._auxiliary_names,
             normalisations=self._normalisations,
             named_symbols=self._named_symbols,
-            symbol_kinds=self._symbol_kinds,
             original_system=self._original_system,
             forward_monomials=self._forward_monomials)
 

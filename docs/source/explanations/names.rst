@@ -75,7 +75,7 @@ enzyme-catalysed chain of :ref:`symbol-kinds`:
     >>> transl.column_of('nu_2')
     6
 
-**A column is counted by the role it has in the default reduction** -- parameter
+**A column is counted by what it is in the default reduction** -- parameter
 auxiliaries normalised, the clock rescaled.  An option that keeps a column the default
 reduction drops keeps the name the default reduction gives it: the auxiliaries kept by
 ``normalise_parameters=False`` are the :math:`\mu_i` the default reduction set to 1, and

@@ -581,12 +581,15 @@ class TestInvariantClassification(TestCase):
             with self.subTest(variables=tuple(map(str, system.symbols))):
                 translator = ODETranslator(system)
                 n, r = len(system.symbols), translator.r
-                kinds = translator.translate_general(**faithful).symbol_kinds
+                reduced = translator.translate_general(**faithful)
+                kinds = reduced.symbol_kinds
                 tally = {kind: list(kinds.values()).count(kind)
                          for kind in set(kinds.values())}
                 self.assertEqual(1, tally['independent'])
-                self.assertEqual(r, tally.get('auxiliary', 0))
-                self.assertEqual(n - r, tally.get('parameter', 0) + tally.get('dependent', 0))
+                self.assertEqual(r, len(reduced.auxiliary_names))
+                # The r auxiliaries and the n - r invariants, each a parameter or a
+                # dependent.
+                self.assertEqual(n, tally.get('parameter', 0) + tally.get('dependent', 0))
                 self.assertEqual(n + 1, len(kinds))
                 self.assertEqual(n + 1, translator.expected_symbol_count(scheme='general', **faithful))
 
@@ -611,15 +614,17 @@ class TestInvariantClassification(TestCase):
                 self.assertEqual(len(reduced.symbols),
                                  translator.expected_symbol_count(scheme='general'))
 
-    def test_auxiliaries_are_their_own_kind(self):
+    def test_an_auxiliary_is_not_a_kind(self):
+        # Prey-predator's three auxiliaries are monomials in its parameters, so kept, they
+        # are parameters.
         translator = ODETranslator(self.prey_predator)
-        kinds = translator.translate_general(normalise_parameters=False).symbol_kinds
-        auxiliaries = [name for name, kind in kinds.items() if kind == 'auxiliary']
-        self.assertEqual(translator.r, len(auxiliaries))
-        self.assertEqual(('mu_1', 'mu_2', 'mu_3'), tuple(map(str, auxiliaries)))
-        # And the parameter scheme, this system's, makes none.
-        self.assertEqual(ReductionScheme.PARAMETER, translator.scheme())
-        self.assertNotIn('auxiliary', translator.symbol_kinds().values())
+        reduced = translator.translate_general(normalise_parameters=False)
+        self.assertEqual(('mu_1', 'mu_2', 'mu_3'), tuple(map(str, reduced.auxiliary_names)))
+        self.assertEqual(translator.r, len(reduced.auxiliary_names))
+        for name in reduced.auxiliary_names:
+            self.assertEqual('parameter', reduced.symbol_kinds[name])
+        self.assertEqual({'parameter', 'independent', 'dependent'},
+                         set(reduced.symbol_kinds.values()))
 
     def test_a_surviving_auxiliary_is_always_one_that_moves(self):
         '''
@@ -632,18 +637,16 @@ class TestInvariantClassification(TestCase):
         for system, surviving in ((self.prey_predator, ()), (self.hl66, ('xi_1',))):
             with self.subTest(variables=tuple(map(str, system.symbols))):
                 translator = ODETranslator(system)
-                kinds = translator.translate_general().symbol_kinds
-                auxiliaries = [name for name, kind in kinds.items()
-                               if kind == 'auxiliary']
-                self.assertEqual(surviving, tuple(map(str, auxiliaries)))
-                self.assertEqual(surviving,
-                                 tuple(map(str, translator.translate_general().auxiliary_names)))
+                reduced = translator.translate_general()
+                self.assertEqual(surviving, tuple(map(str, reduced.auxiliary_names)))
+                for name in reduced.auxiliary_names:
+                    self.assertEqual('dependent', reduced.symbol_kinds[name])
 
     def test_dropping_the_auxiliaries_drops_them_from_both_maps(self):
         translator = ODETranslator(self.prey_predator)
         reduced = translator.translate_general(include_auxiliaries=False)
         self.assertEqual(tuple(reduced.symbols), tuple(reduced.named_symbols))
-        self.assertNotIn('auxiliary', reduced.symbol_kinds.values())
+        self.assertEqual((), reduced.auxiliary_names)
 
     def test_the_general_scheme_pairs_hubert_labahns_monomials_with_desrs_names(self):
         # Their x, y_1, y_2 are the same monomials, under desr's names.
@@ -2450,7 +2453,7 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
                 self.assertEqual(translator.herm_mult.shape[1],
                                  len(translator.column_names()))
                 self.assertEqual(translator.herm_mult.shape[1],
-                                 len(translator.column_kinds()))
+                                 len(translator._column_kinds()))
 
     def test_the_column_put_back_is_the_one_that_is_the_clock(self):
         system = ODESystem.from_equations(self.DEP_VAR)
@@ -2461,7 +2464,7 @@ class TestNamingTheColumnsWhenTheClockIsKept(TestCase):
         self.assertEqual((sympy.Symbol('xi_1'), sympy.Symbol('t'),
                           sympy.Symbol('nu_1')), names)
         self.assertEqual(system.independent_variable, monomials[1])
-        self.assertEqual('independent', translator.column_kinds()[1])
+        self.assertEqual('independent', translator._column_kinds()[1])
 
     def test_a_column_is_found_by_its_name_as_by_its_monomial(self):
         # #93: the lookup by name read a list with no entry for the clock, so every
@@ -2674,7 +2677,7 @@ class TestSubstitutionsNameOnlySymbolsTheReducedSystemHas(TestCase):
         clock_column = translator.column_of('k_2_3*t')
         self.assertEqual(reduced.independent_variable,
                          translator.column_names()[clock_column])
-        self.assertEqual('independent', translator.column_kinds()[clock_column])
+        self.assertEqual('independent', translator._column_kinds()[clock_column])
 
     def test_without_an_identification_the_clock_is_an_ordinary_monomial(self):
         # The other side of it, and not the same as "the clock maps to itself".  HL 6.6

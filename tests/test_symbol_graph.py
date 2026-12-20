@@ -218,7 +218,7 @@ class TestWhatTheNodesCarry(TestCase):
 
     def test_the_first_r_columns_are_the_auxiliaries(self):
         names = list(self.translator.column_names())
-        flags = [self.graph.nodes[(REDUCED, name)]['auxiliary'] for name in names]
+        flags = [self.graph.nodes[(REDUCED, name)]['is_auxiliary'] for name in names]
         self.assertEqual(flags, [True] * self.translator.r
                          + [False] * (self.translator.n - self.translator.r))
 
@@ -318,7 +318,7 @@ class TestWhatTheNodesCarry(TestCase):
         self.assertEqual(len(edges), 1)
         (_, target, exponent), = edges
         self.assertGreater(exponent, 0)
-        self.assertFalse(self.graph.nodes[target]['auxiliary'])
+        self.assertFalse(self.graph.nodes[target]['is_auxiliary'])
         self.assertFalse(self.graph.nodes[c_0]['must_not_be_zero'])
 
 
@@ -336,11 +336,11 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         graph = symbol_graph(translator)
 
         auxiliaries = [data for _, data in graph.nodes(data=True)
-                       if data['auxiliary']]
+                       if data['is_auxiliary']]
         self.assertEqual(len(auxiliaries), translator.r)
         for data in auxiliaries:
             with self.subTest(symbol=str(data['symbol'])):
-                self.assertTrue(data['normalised'])
+                self.assertTrue(data['is_normalised'])
                 self.assertFalse(data['must_be_supplied'])
 
     def test_the_normalisation_lands_on_the_callers_own_symbols(self):
@@ -353,7 +353,7 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         graph = symbol_graph(translator)
 
         marked = {data['symbol'] for (layer, _), data in graph.nodes(data=True)
-                  if layer == ORIGINAL and data['normalised']}
+                  if layer == ORIGINAL and data['is_normalised']}
         substitutions = translator.substitutions()
         self.assertEqual(marked,
                          {symbol for symbol, replacement in substitutions.items()
@@ -367,7 +367,7 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         translator = ODETranslator(system)
         graph = symbol_graph(translator)
         s_0 = graph.nodes[(ORIGINAL, sympy.Symbol('s_0'))]
-        self.assertTrue(s_0['normalised'])
+        self.assertTrue(s_0['is_normalised'])
         self.assertEqual(_node_label(s_0, latex=False), 's_0 = s(0) |-> 1')
 
     def test_the_general_scheme_normalises_the_auxiliaries_it_can(self):
@@ -380,17 +380,17 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         graph = symbol_graph(translator)
 
         normalised = sorted(str(data['symbol']) for _, data in graph.nodes(data=True)
-                            if data['auxiliary'] and data['normalised'])
+                            if data['is_auxiliary'] and data['is_normalised'])
         self.assertEqual(['mu_1', 'mu_2', 'mu_3'], normalised)
         kept = sorted(str(data['symbol']) for _, data in graph.nodes(data=True)
-                      if data['auxiliary'] and not data['normalised'])
+                      if data['is_auxiliary'] and not data['is_normalised'])
         self.assertEqual(['xi_1'], kept)
 
         # and on the original layer, the symbols that pays for
         self.assertEqual(
             ['k_0_1', 'k_2_3', 'k_4_5'],
             sorted(str(data['symbol']) for (layer, _), data in graph.nodes(data=True)
-                   if layer == ORIGINAL and data['normalised']))
+                   if layer == ORIGINAL and data['is_normalised']))
 
     def test_a_normalised_auxiliary_is_never_given_the_value_one(self):
         # The reduction reaches that 1 by choosing a group element, which rescales the
@@ -403,7 +403,7 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         for direction in ('forward', 'reverse'):
             graph = symbol_graph(translator, direction=direction)
             for _, data in graph.nodes(data=True):
-                if data['normalised']:
+                if data['is_normalised']:
                     with self.subTest(direction=direction,
                                       symbol=str(data['symbol'])):
                         self.assertNotIn('value', data)
@@ -419,11 +419,11 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         graph = symbol_graph(translator, direction='reverse')
 
         auxiliaries = [data for _, data in graph.nodes(data=True)
-                       if data['auxiliary']]
+                       if data['is_auxiliary']]
         self.assertEqual(len(auxiliaries), translator.r)
         for data in auxiliaries:
             with self.subTest(symbol=str(data['symbol'])):
-                self.assertTrue(data['normalised'])
+                self.assertTrue(data['is_normalised'])
                 self.assertTrue(data['must_be_supplied'])
                 self.assertNotIn('value', data)
 
@@ -464,11 +464,11 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         graph = symbol_graph(translator)
 
         auxiliaries = [data for _, data in graph.nodes(data=True)
-                       if data['auxiliary']]
+                       if data['is_auxiliary']]
         self.assertTrue(auxiliaries)
         for data in auxiliaries:
             with self.subTest(symbol=str(data['symbol'])):
-                self.assertFalse(data['normalised'])
+                self.assertFalse(data['is_normalised'])
         # And they really are variables of the reduction, which is why.
         reduced = translator.translate()
         for data in auxiliaries:
@@ -484,7 +484,7 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
 
         marked = {ORIGINAL: set(), REDUCED: set()}
         for (layer, symbol), data in graph.nodes(data=True):
-            if data['normalised']:
+            if data['is_normalised']:
                 marked[layer].add(symbol)
 
         self.assertEqual(len(marked[REDUCED]), translator.r)
@@ -492,7 +492,7 @@ class TestWhatBecomesOfTheAuxiliaries(TestCase):
         # On the reduced side it is exactly the auxiliaries, and nothing else.
         for symbol in marked[REDUCED]:
             with self.subTest(symbol=str(symbol)):
-                self.assertTrue(graph.nodes[(REDUCED, symbol)]['auxiliary'])
+                self.assertTrue(graph.nodes[(REDUCED, symbol)]['is_auxiliary'])
         # On the original side it is the symbols those auxiliaries are built from.
         self.assertEqual(
             marked[ORIGINAL],
@@ -557,21 +557,21 @@ class TestTheSchemeIsAFeatureOfTheMultiplier(TestCase):
         # invariant changes the scheme here, and leaves that answer alone, because it does
         # not change what the auxiliary columns are made of.
         before = symbol_graph(self.translator)
-        self.assertTrue(all(data['normalised'] for _, data in before.nodes(data=True)
-                            if data['auxiliary']))
+        self.assertTrue(all(data['is_normalised'] for _, data in before.nodes(data=True)
+                            if data['is_auxiliary']))
 
         self.move_the_clock_invariant()
         after = symbol_graph(self.translator)
-        auxiliaries = [data for _, data in after.nodes(data=True) if data['auxiliary']]
+        auxiliaries = [data for _, data in after.nodes(data=True) if data['is_auxiliary']]
         self.assertTrue(auxiliaries)
-        self.assertTrue(all(data['normalised'] for data in auxiliaries))
+        self.assertTrue(all(data['is_normalised'] for data in auxiliaries))
 
 
 class TestAnAuxiliaryIsAParameterOrADependent(TestCase):
     '''
     Being an auxiliary says the scaling moves the symbol.  It says nothing about whether
-    the symbol evolves, and the two get confused because `symbol_kinds` reports
-    `'auxiliary'` in the slot where the other answer would go.
+    the symbol evolves, and the two are carried as separate attributes, `kind` and
+    `is_auxiliary`.
 
     Each auxiliary's equation is a
     quadrature whose integrand is the logarithmic derivatives of the original symbols
@@ -596,7 +596,7 @@ class TestAnAuxiliaryIsAParameterOrADependent(TestCase):
         translator = ODETranslator(system)
         graph = symbol_graph(translator)
         kinds = {str(data['symbol']): data['kind']
-                 for _, data in graph.nodes(data=True) if data['auxiliary']}
+                 for _, data in graph.nodes(data=True) if data['is_auxiliary']}
         self.assertEqual(kinds, {'mu_1': 'parameter', 'mu_2': 'parameter',
                                  'mu_3': 'parameter', 'xi_1': 'dependent'})
 
@@ -618,7 +618,7 @@ class TestAnAuxiliaryIsAParameterOrADependent(TestCase):
             # about every node.  A default reduction has nothing to say about `x0`.
             reduced = translator.translate_general(normalise_parameters=False)
             for _, data in graph.nodes(data=True):
-                if not data['auxiliary']:
+                if not data['is_auxiliary']:
                     continue
                 symbol = data['symbol']
                 with self.subTest(system=label, symbol=str(symbol)):
@@ -635,7 +635,7 @@ class TestAnAuxiliaryIsAParameterOrADependent(TestCase):
         reduced = translator.translate_general()
         graph = symbol_graph(translator)
         for _, data in graph.nodes(data=True):
-            if data['auxiliary'] and data['kind'] == 'parameter':
+            if data['is_auxiliary'] and data['kind'] == 'parameter':
                 with self.subTest(symbol=str(data['symbol'])):
                     self.assertNotIn(data['symbol'], reduced.derivative_dict)
                     self.assertFalse(data['monomial'].free_symbols
@@ -653,7 +653,7 @@ class TestAnAuxiliaryIsAParameterOrADependent(TestCase):
             self.assertEqual(translator.scheme(), ReductionScheme.PARAMETER)
             graph = symbol_graph(translator)
             for _, data in graph.nodes(data=True):
-                if data['auxiliary']:
+                if data['is_auxiliary']:
                     with self.subTest(system=label, symbol=str(data['symbol'])):
                         self.assertEqual(data['kind'], 'parameter')
 
@@ -804,7 +804,7 @@ class TestTheGraphAsTheNarrativePageShowsIt(TestCase):
         self.assertEqual(edges, [((ORIGINAL, sympy.Symbol('c_0')),
                                   (REDUCED, sympy.Symbol('kappa_5')), 1)])
         self.assertFalse(
-            self.graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))]['auxiliary'])
+            self.graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))]['is_auxiliary'])
 
     def test_the_invariant_it_feeds_is_zero(self):
         kappa4 = self.graph.nodes[(REDUCED, sympy.Symbol('kappa_5'))]

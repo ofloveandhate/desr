@@ -225,7 +225,7 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
         reduced = translator.translate()
         by_monomial = {monomial: (name, kind) for monomial, name, kind in zip(
             translator.forward_monomials(), translator.column_names(),
-            translator.column_kinds())}
+            translator._column_kinds())}
         for name, monomial in reduced.named_symbols.items():
             if monomial not in by_monomial:
                 # The general scheme can keep its own `t` with no column of it, as in
@@ -234,16 +234,13 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
                 continue
             column_name, column_kind = by_monomial[monomial]
             self.assertEqual(column_name, name)
-            # An auxiliary column's kind says which block it is in; the symbol's kind
-            # is the role it has.
-            if column_kind != 'auxiliary':
-                self.assertEqual(reduced.symbol_kinds[name], column_kind)
+            self.assertEqual(reduced.symbol_kinds[name], column_kind)
         # The column called 'independent' is exactly the one the reduced clock denotes,
         # from either block.
         clock = reduced.independent_variable
         self.assertEqual(
             [name for name, kind in zip(translator.column_names(),
-                                        translator.column_kinds())
+                                        translator._column_kinds())
              if kind == 'independent'],
             [name for name, monomial in zip(translator.column_names(),
                                             translator.forward_monomials())
@@ -252,8 +249,9 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
     def test_an_auxiliary_that_is_the_clock(self):
         translator = ODETranslator(ODESystem.from_equations(['dz/dt = c*z**3']))
         self.assertEqual((S('t'), S('xi_1'), S('nu_1')), translator.column_names())
-        self.assertEqual(('independent', 'auxiliary', 'dependent'),
-                         translator.column_kinds())
+        # The auxiliary `xi_1` is `z`, a variable.
+        self.assertEqual(('independent', 'dependent', 'dependent'),
+                         translator._column_kinds())
         self.assert_agree(translator)
 
     def test_the_reproducer_with_a_clock_invariant(self):
@@ -263,8 +261,9 @@ class TestTheColumnReportsDescribeTheReduction(TestCase):
         self.assertEqual(ReductionScheme.GENERAL, translator.scheme())
         self.assertEqual((S('mu_1'), S('mu_2'), S('nu_1'), S('tau')),
                          translator.column_names())
-        self.assertEqual(('auxiliary', 'auxiliary', 'dependent', 'independent'),
-                         translator.column_kinds())
+        # The auxiliaries `mu_1` and `mu_2` are `a` and `b`, parameters.
+        self.assertEqual(('parameter', 'parameter', 'dependent', 'independent'),
+                         translator._column_kinds())
         self.assert_agree(translator)
 
     def test_the_reproducer_with_a_column_operation(self):

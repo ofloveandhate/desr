@@ -90,27 +90,16 @@ def _reduced_kinds(translator, system):
     '''
     What each column is, in column order.
 
-    The invariants take the role they have in the reduction
-    :meth:`~desr.ode_translation.ODETranslator.translate` performs, as
-    :meth:`~desr.ode_translation.ODETranslator.column_kinds` reports it: the column the
+    Each column has the kind it has in the reduction
+    :meth:`~desr.ode_translation.ODETranslator.translate` performs: the column the
     reduction takes as its clock -- the enzyme chain's :math:`k_{23} t`, named
     :math:`\\tau` -- is ``'independent'``, and so is the system's own :math:`t` where the
     dependent-variable scheme keeps it.  There is one of them, as the reduced system has.
-
-    The auxiliaries cannot come from there: :meth:`symbol_kinds` reports every one of them
-    as ``'auxiliary'``, which is a fact about the scaling rather than about what the symbol
-    does, and under the parameter scheme it does not report them at all.  Being an
-    auxiliary is orthogonal to being a parameter or a dependent -- the reduced system says
-    so itself, listing the enzyme chain's ``mu_1``, ``mu_2`` and ``mu_3`` among its parameters --
-    so the two are carried separately here and
-    :meth:`~desr.ode_translation.ODETranslator.auxiliary_kinds` decides the second.
+    Every other column, auxiliary or not, is a parameter or a dependent by its monomial:
+    the enzyme chain's ``mu_1``, ``mu_2`` and ``mu_3`` are parameters.  Being an auxiliary
+    is a separate property, which the nodes carry as ``is_auxiliary``.
     '''
-    roles = translator.column_kinds()
-    auxiliaries = translator.auxiliary_kinds()
-    # An auxiliary taken as the clock is the clock, whatever its monomial.
-    return [auxiliaries[column] if column < translator.r and role != 'independent'
-            else role
-            for column, role in enumerate(roles)]
+    return list(translator._column_kinds())
 
 
 def symbol_graph(translator, direction=FORWARD):
@@ -153,10 +142,9 @@ def symbol_graph(translator, direction=FORWARD):
             its position within its layer: the symbol order on the original side, the
             column order on the reduced side.  What a deterministic layout is drawn from.
         ``kind``
-            ``'independent'``, ``'dependent'`` or ``'parameter'`` on the original side; the
-            the same three on the reduced side.  **Not** a place where ``'auxiliary'``
-            appears: being an auxiliary is orthogonal to this, and has its own flag.
-        ``auxiliary``
+            ``'independent'``, ``'dependent'`` or ``'parameter'``, on either side.  Being
+            an auxiliary is not a kind, and has its own flag.
+        ``is_auxiliary``
             whether the scaling moves this symbol -- whether its exponent vector is a
             column of :math:`V_i` rather than of :math:`V_n`.  That is a fact about the
             group action and says nothing about whether the symbol evolves, which is what
@@ -164,7 +152,7 @@ def symbol_graph(translator, direction=FORWARD):
             parameters alone is constant whether or not the scaling moves it, so an
             auxiliary with ``kind`` ``'parameter'`` yields a constant of integration where
             one with ``kind`` ``'dependent'`` yields a quadrature.
-        ``normalised``
+        ``is_normalised``
             whether the reduction sets this one to 1 and discards it.  True for an
             auxiliary column whose monomial is in the original parameters alone, under
             every scheme; under the parameter scheme that is every auxiliary column.
@@ -354,8 +342,8 @@ def symbol_graph(translator, direction=FORWARD):
             'index': index,
             'kind': original_kinds[symbol],
             'monomial': recoveries[index],
-            'auxiliary': False,
-            'normalised': symbol in sent_to_one,
+            'is_auxiliary': False,
+            'is_normalised': symbol in sent_to_one,
             'must_be_supplied': False,
             'must_not_be_zero': (direction == FORWARD
                                  and symbol in divides_by[ORIGINAL]),
@@ -379,8 +367,8 @@ def symbol_graph(translator, direction=FORWARD):
             'index': index,
             'kind': reduced_kinds[index],
             'monomial': monomials[index],
-            'auxiliary': auxiliary,
-            'normalised': normalised,
+            'is_auxiliary': auxiliary,
+            'is_normalised': normalised,
             'must_not_be_zero': (direction == REVERSE
                                  and symbol in divides_by[REDUCED]),
             'must_not_be_zero_round_trip': symbol in round_trip[REDUCED],
@@ -393,7 +381,7 @@ def symbol_graph(translator, direction=FORWARD):
         # statement holds of the rescaled coordinates and not of the caller's.  Labelled
         # `mu_1 = 1/(k_1 s_0) = 1` it reads as a constraint on `k_1` and `s_0`, which are
         # the caller's to choose and are under no such constraint.  What is true of it --
-        # that the reduction is free to normalise it away -- is said by `normalised`, and
+        # that the reduction is free to normalise it away -- is said by `is_normalised`, and
         # shown by the hatch rather than by an equation.
         if not normalised and symbol in reduced_values:
             attributes['value'] = reduced_values[symbol]
@@ -498,7 +486,7 @@ def _node_label(data, with_monomial=False, latex=True, show_normalisation=True):
     if 'value' in data:
         parts.append(data['value'])
 
-    normalised = data['normalised'] and show_normalisation
+    normalised = data['is_normalised'] and show_normalisation
     # A start that is a parameter is written on that parameter's node.
     own_line = ('initial_value' in data
                 and not isinstance(data['initial_value'], sympy.Symbol))
@@ -540,10 +528,10 @@ def _node_label_lines(data, with_monomial=False, latex=True, show_normalisation=
         rest.append(data['monomial'])
     if 'value' in data:
         rest.append(data['value'])
-    if not whose or not rest or data['auxiliary']:
+    if not whose or not rest or data['is_auxiliary']:
         return None
     starts = [sympy.Function(str(variable))(0) for variable in whose]
-    normalised = data['normalised'] and show_normalisation
+    normalised = data['is_normalised'] and show_normalisation
     if latex:
         def line(parts, arrow=False):
             return '$= {}{}$'.format(
@@ -755,7 +743,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
                 for gone in (False, True):
                     nodes = [node for node, data in graph.nodes(data=True)
                              if data['layer'] == layer and data['kind'] == kind
-                             and data['auxiliary'] == auxiliary
+                             and data['is_auxiliary'] == auxiliary
                              and (node in faded) == gone]
                     if not nodes:
                         continue
@@ -813,7 +801,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
         box = ({'boxstyle': 'round,pad=0.3', 'facecolor': _AUXILIARY_FILL,
                 'edgecolor': _BORDER, 'linewidth': 0.8,
                 'hatch': _AUXILIARY_LABEL_HATCH}
-               if data['auxiliary'] else None)
+               if data['is_auxiliary'] else None)
         anchor = (x + (-padding if on_the_left else padding), y)
         with_monomial = label_expressions and data['layer'] == target_layer
         alpha = _GONE_ALPHA if node in faded else None
@@ -930,7 +918,7 @@ def draw_symbol_graph(graph, ax=None, label_edges=True, label_expressions=True,
             handles.append(handle)
             labels.append('must not be zero, round trip')
 
-        auxiliaries = [data for _, data in graph.nodes(data=True) if data['auxiliary']]
+        auxiliaries = [data for _, data in graph.nodes(data=True) if data['is_auxiliary']]
         if auxiliaries:
             def hatched(kind, text):
                 '''One key entry, drawn in the shape the figure gives that kind.'''

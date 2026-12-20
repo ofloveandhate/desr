@@ -527,12 +527,14 @@ class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
                          {s for s, kind in kinds.items() if kind == 'independent'})
 
     def test_the_auxiliaries_agree_under_the_general_scheme(self):
-        # A reduction other than `translate()` is read off its result, whose records agree.
+        # Kept, each auxiliary has the name its column has, and the kind the translator
+        # gives that column.
         reduced = self.translator.translate_general(normalise_parameters=False)
         self.assertTrue(reduced.auxiliary_names)
-        self.assertEqual(set(reduced.auxiliary_names),
-                         {s for s, kind in reduced.symbol_kinds.items()
-                          if kind == 'auxiliary'})
+        by_column = self.translator.auxiliary_kinds()
+        self.assertEqual(tuple(by_column), reduced.auxiliary_names)
+        for name in reduced.auxiliary_names:
+            self.assertEqual(by_column[name], reduced.symbol_kinds[name])
 
     def test_the_expected_count_matches_what_comes_out(self):
         for scheme, include in (('parameter', True), ('general', True), ('general', False)):

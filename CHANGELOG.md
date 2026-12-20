@@ -125,8 +125,23 @@ replaces it.
     scheme, as every name given twice is.
   - `include_aux_vars` is renamed `include_auxiliaries`, in `translate`,
     `translate_general`, `expected_symbol_count` and
-    `reduce_scaling_symmetries`.  An auxiliary may be a parameter, so it is
-    not an "auxiliary variable".  (#131)
+    `reduce_scaling_symmetries`.  An auxiliary may be a parameter.  (#131)
+  - A symbol's kind is `'parameter'`, `'independent'` or `'dependent'`.
+    Being an auxiliary is not a kind.  `symbol_kinds`, on a reduced system and
+    on the translator, gives an auxiliary's kind.  It gave `'auxiliary'`.
+    `auxiliary_names` says which symbols are auxiliaries.
+    `ODESystem.symbol_kinds` is read from the system's own statements.  It is
+    a dict on every system.  It was `None` on a system that is not a
+    reduction.  (#135)
+  - `ODETranslator.column_kinds` is removed from the public interface.  The
+    columns are the multiplier's machinery.  `symbol_kinds` answers for the
+    symbols.  `column_names` and `column_of` stay.  (#135)
+  - `ODETranslator.auxiliary_kinds()` returns a dict keyed by each auxiliary
+    column's name.  It returned a tuple in column order.  The tuple covered
+    every auxiliary column, including those a reduction normalises away.  It
+    could not be paired with `auxiliary_names` by position.  (#135)
+  - The symbol graph's node attributes `auxiliary` and `normalised` are
+    renamed `is_auxiliary` and `is_normalised`.  (#135)
 
 ### The translator
 
