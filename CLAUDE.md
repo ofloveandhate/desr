@@ -82,7 +82,7 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
   deflated scaling of the dependent-variable scheme only. (ADR-0041, ADR-0014)
 - `invariant_monomials()` — the scaling-invariant monomials (each one becomes a reduced symbol)
 - `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant (ADR-0042)
-- `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen
+- `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen (ADR-0037, ADR-0049, ADR-0057)
 - `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054)
 
 **`desr/matrix_normal_forms.py`**
