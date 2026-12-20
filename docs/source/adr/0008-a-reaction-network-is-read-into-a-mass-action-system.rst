@@ -41,9 +41,9 @@ Consequences
 ------------
 
 Every rate is a polynomial in the species and the rate constants, and the equation of a
-species has one term for each reaction that changes its amount.  Two reactions between the same two complexes share
-a rate constant, since the name is the pair.  A reversible reaction is two reactions, so
-each direction has a rate constant of its own.
+species has one term for each reaction that changes its amount.  Two reactions between
+the same two complexes share a rate constant, since the name is the pair.  A reversible
+reaction is two reactions, so each direction has a rate constant of its own.
 
 Enforced by
 -----------
