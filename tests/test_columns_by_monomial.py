@@ -145,6 +145,16 @@ class TestColumnsByMonomial(TestCase):
         with self.assertRaises(ValueError):
             self.translator().multiplier_negate_column(True)
 
+    def test_column_of_refuses_an_index_or_a_bool_and_says_what_it_takes(self):
+        # It returns an index; given one, or a bool, or anything else that is neither a
+        # monomial nor a name, it says so rather than failing inside sympy.
+        translator = self.translator()
+        for argument in (1, True, None, 1.5):
+            with self.subTest(argument=argument):
+                with self.assertRaises(ValueError) as caught:
+                    translator.column_of(argument)
+                self.assertIn('takes a monomial or a name', str(caught.exception))
+
     def test_an_auxiliary_column_still_cannot_be_added(self):
         # Naming it by its monomial does not make it admissible.
         translator = self.translator()

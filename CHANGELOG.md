@@ -216,6 +216,16 @@ replaces it.
     describe the translator as it stands, under the scheme `scheme()` gives,
     as every other report of the columns does.  With one set of names the
     argument changed at most the clock column's name.
+  - `reverse_translate` reverses by the scheme `scheme()` gives, all three
+    of them, where it guessed between the general and dependent-variable
+    schemes by the number of values and never reached the parameter scheme.
+    A number of values that scheme's reverse does not take is refused with a
+    `ValueError` naming the scheme and what it takes; a count another scheme
+    takes was dispatched to that scheme, and its error named it.  It returns
+    a tuple under every scheme.  (#136)
+  - `column_of` refuses an integer, a bool or anything else that is neither
+    a monomial nor a name with a `ValueError` saying what it takes.  It
+    failed with sympy's `AttributeError`.  (#137)
 
 ### Building a system
 

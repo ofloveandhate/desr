@@ -116,7 +116,7 @@ class TestODETranslatorTraps(TestCase):
             with self.subTest(symbol=symbol):
                 self.assertEqual(sympy.simplify(value.subs(ones) - substitutions[symbol]), 0)
 
-    def test_reverse_translate_dispatches_by_count(self):
+    def test_reverse_translate_dispatches_by_scheme(self):
         hl_6_4 = ODESystem.from_equations(['dz_1/dt = z_1*(1+z_1*z_2)',
                                            'dz_2/dt = z_2*(1/t - z_1*z_2)'])
         translator = ODETranslator(hl_6_4, scaling_matrix=sympy.Matrix([[0, 1, -1]]),
@@ -139,6 +139,38 @@ class TestODETranslatorTraps(TestCase):
                  sympy.sympify('t/(c_1 - t)'))
         self.assertEqual(general.reverse_translate(exact),
                          general.reverse_translate_general(exact))
+
+    MM = ['ds/dt = -k_1*e_0*s + k_1*c*s + k_m1*c',
+          'dc/dt = k_1*e_0*s - k_1*c*s - k_m1*c - k_2*c']
+    HL_6_6 = ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
+              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)']
+
+    def test_reverse_translate_reverses_the_parameter_scheme(self):
+        translator = ODETranslator(ODESystem.from_equations(self.MM))
+        self.assertEqual(ReductionScheme.PARAMETER, translator.scheme())
+        names = translator.column_names()
+        self.assertEqual(translator.reverse_translate(names),
+                         tuple(translator.reverse_translate_parameter(names)))
+        # Going out and coming back is the identity.
+        back = translator.reverse_translate(translator.forward_monomials())
+        self.assertEqual([sympy.simplify(value) for value in back],
+                         list(translator.symbols_domain))
+
+    def test_a_count_another_scheme_takes_is_refused_by_this_one(self):
+        # The count does not choose the scheme: a number of values some other scheme's
+        # reverse takes is refused, and the message names the translator's own scheme.
+        for equations, scheme, wrong in ((self.MM, 'parameter', (-1, 1)),
+                                         (self.HL_6_6, 'general', (-1, 0))):
+            translator = ODETranslator(ODESystem.from_equations(equations))
+            n = translator.scaling_matrix.cols
+            for offset in wrong:
+                with self.subTest(scheme=scheme, count=n + offset):
+                    values = sympy.symbols('v_1:{}'.format(n + offset + 1))
+                    with self.assertRaises(ValueError) as caught:
+                        translator.reverse_translate(values)
+                    message = str(caught.exception)
+                    self.assertIn('the {} scheme'.format(scheme), message)
+                    self.assertNotIn('dependent-variable', message)
 
 
 class TestATranslatorIsBuiltFromItsSystem(TestCase):
