@@ -72,6 +72,8 @@ Stores a system of ODEs as parallel tuples of `symbols` and `derivatives`. The i
 - `maximal_scaling_matrix()` — compute the scaling matrix `A` from the system
 - `reorder_symbols(order)` — the symbol order affects which parameters get normalised out (ADR-0031)
 - `update_initial_conditions(...)`, `add_definition('name := expr')`, `add_constraint(lhs, rhs)` — enrich the system before reduction
+- `symbol_table()` — one row per symbol: kind, role, being an auxiliary, dimension, value, initial value, definition (ADR-0063)
+- `reduction_scaling_matrix` — on a reduced system, the scaling the reduction used, over the original symbols; `num_scaling_symmetries` counts the rows of a system's own `maximal_scaling_matrix()` (ADR-0063)
 
 **`desr/ode_translation.py` — `ODETranslator`**
 The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, columns = variables) and its column Hermite normal form multiplier `V`. Key methods:
@@ -104,11 +106,20 @@ Utilities: SymPy expression manipulation, LaTeX parsing/rendering.
   independent variable and the dependent variables. Say "symbols" whenever parameters are
   included — "the symbol order", "n symbols" — and "auxiliaries", never "auxiliary
   variables", since an auxiliary may be a parameter. (ADR-0033)
+- **Kind, role and auxiliary.** Three properties of a symbol, each relative to something
+  different. A *kind* (parameter, independent, dependent) is relative to a system and read
+  from what it states. A *role* (scaled, scale-invariant) is relative to a scaling: an
+  original system's maximal one, or `reduction_scaling_matrix` for a reduced system. Being
+  an *auxiliary* is relative to a reduction: the first `r` columns of its multiplier. An
+  auxiliary is not a kind. Say "scale-invariant", never bare "invariant" in new prose.
+  `symbol_table()` gives each its own column. (ADR-0034, ADR-0063)
+- **True-or-false names.** A fact is named `is_`: a table column, a graph node attribute,
+  a yes-or-no method. A requirement is named `must_`. An option takes neither. (ADR-0063)
 - **Parameters versus dependent variables.** A symbol with no equation is a *parameter*
   (`system.parameters`); it is stored as `None` in `system.derivatives`. A symbol other than
   the independent variable with an equation is a *dependent variable*
-  (`system.dependents`), and that includes a conserved variable whose equation
-  says `0` — writing `dw/dt = 0` is a deliberate statement, not a way of declaring a
+  (`system.dependents`), and that includes a dependent whose equation says `0`
+  (`system.rate_zero_dependents`) — writing `dw/dt = 0` is a deliberate statement, not a way of declaring a
   parameter. `parameters=[...]` at construction, or `system.make_parameter(name)`
   afterwards, discards such an equation and makes the symbol a parameter. Say
   "parameter", never "constant"; `constant_variables`, `num_constants` and
@@ -193,6 +204,10 @@ gives the fields and sections, and lists every record by hand under "Accepted" o
   old one, whose status becomes `Superseded by` the new one. A superseded record is
   written only for a choice that was in a tagged release; a form that changed before any
   release goes in the Rejected section of the record that stands.
+- An accepted record is not rewritten. A later decision that changes part of it without
+  undoing it is a new record whose `Amends` names the old one. The old one stays
+  Accepted and gains `Amended by`. Only typos, links and references to renamed tests are
+  corrected in place. A renamed function or keyword is not edited into an older record.
 - Records are numbered in the order the decisions were made. Records of Richard Tanburn's
   2016-2018 work are reconstructed from the code and its history, and say `Reconstructed`
   in place of a date.

@@ -3,6 +3,7 @@
 
 :Status: Accepted
 :Decided: 2026-10-30
+:Amended by: :doc:`0063-kind-role-and-auxiliary-are-separate-columns-of-a-symbol-table`
 
 Context
 -------
