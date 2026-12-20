@@ -77,13 +77,13 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
   `ODETranslator(system, scaling_matrix=A)` for a scaling of one's own (a matrix
   without the independent variable's column is taken to have a zero there)
 - `translate()` — produce the reduced `ODESystem`. **No public method takes a system**:
-  a translator is the reduction of one system and reports on that one. The internal
-  `ODETranslator._from_matrix` builds a translator with no system, for the deflated
-  scaling of the dependent-variable scheme only.
+  a translator is built from the one system it translates and reports on that one. The
+  internal `ODETranslator._from_matrix` builds a translator with no system, for the
+  deflated scaling of the dependent-variable scheme only. (ADR-0041, ADR-0014)
 - `invariant_monomials()` — the scaling-invariant monomials (each one becomes a reduced symbol)
 - `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant
 - `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen
-- `substitutions()` — each original symbol in terms of the reduced ones, under every scheme
+- `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054)
 
 **`desr/matrix_normal_forms.py`**
 Integer matrix algorithms: Hermite Normal Form (`hnf_row`, `hnf_col`, `normal_hnf_col`, `normal_hnf_row`, `hnf_row_lll`) and Smith Normal Form (`smf`). These are the computational backbone.
