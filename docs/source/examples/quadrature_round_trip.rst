@@ -3,7 +3,7 @@ Recovering auxiliaries by quadrature
 
 One reason to do a scaling symmetry reduction is to produce a system with fewer symbols.  An application that solves a system thousands of times -- fitting parameters, say -- wants the smallest system it can get, and
 :meth:`~desr.ode_translation.ODETranslator.translate_general` offers
-``include_aux_vars=False`` for exactly that: it returns the invariants and reduced equations, and throws
+``include_auxiliaries=False`` for exactly that: it returns the invariants and reduced equations, and throws
 auxiliaries away.
 
 This page discusses this reduction, and how to get the original system back afterwards.
@@ -95,7 +95,7 @@ system, and gives exactly HL's equations (6.6) for their :math:`x`, :math:`y_1` 
 Notably for this page's teaching mission, :math:`\xi_1` appears nowhere but in its own equation -- it's an auxiliary.
 Asking for the invariants alone drops it, leaving one fewer equation to integrate:
 
-    >>> reduced_system = translator.translate_general(include_aux_vars=False)
+    >>> reduced_system = translator.translate_general(include_auxiliaries=False)
     >>> reduced_system
     dt/dt = 1
     dnu_1/dt = nu_1*(nu_1*nu_2 - 1)/t

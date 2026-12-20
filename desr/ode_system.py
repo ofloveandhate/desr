@@ -1003,7 +1003,7 @@ class ODESystem(object):
 
         Args:
             **options: As :meth:`~desr.ode_translation.ODETranslator.translate` takes
-                them: ``include_aux_vars``, ``normalise_parameters``, ``rescale_clock``.
+                them: ``include_auxiliaries``, ``normalise_parameters``, ``rescale_clock``.
 
         Returns:
             ODESystem: the reduced system, which records what each of its symbols

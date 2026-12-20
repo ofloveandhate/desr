@@ -203,7 +203,7 @@ class TestNumericRefusals(TestCase):
     def test_known_values_and_auxiliaries_together(self):
         system = ChemicalReactionNetwork.from_diagram(
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
         with self.assertRaises(ValueError) as caught:
             numeric.recover_auxiliaries({}, known_values={'k_0_1': 1.0},
                                         auxiliaries=[1.0, 1.0, 1.0, 1.0])
@@ -257,7 +257,7 @@ class TestMoreNumericRefusals(TestCase):
 
     def dropping(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
-        return NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        return NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
 
     def test_a_carried_auxiliary_with_no_value_given(self):
         numeric = self.carrying()

@@ -16,7 +16,7 @@ back.  The reduction hides :math:`r` scaling symmetries in :math:`r` *auxiliarie
 - Under the general and dependent-variable schemes the auxiliaries are variables of the
   reduced system, so a solution of it already carries them and nothing else is needed.
 - Under the parameter scheme they are not, and neither they are when the general scheme is
-  used with ``include_aux_vars=False``.  Then :meth:`NumericTranslator.reverse` needs
+  used with ``include_auxiliaries=False``.  Then :meth:`NumericTranslator.reverse` needs
   ``known_values``: :math:`r` values of the original system that you already know.  Without
   them the original system is not determined, since an entire :math:`r`-parameter family of
   them share the same reduction.
@@ -596,7 +596,7 @@ class NumericTranslator(object):
         :math:`dx_j / dt = x_j H_j`, where :math:`H_j` involves the invariants and the
         independent variable but never the auxiliaries themselves.  The auxiliaries are
         therefore a quadrature on top of the invariants, not coupled to them, which is what
-        makes ``include_aux_vars=False`` a legitimate thing to do.
+        makes ``include_auxiliaries=False`` a legitimate thing to do.
 
         Returns:
             list: One :math:`H_j` per auxiliary, as a :mod:`sympy` expression.
@@ -630,7 +630,7 @@ class NumericTranslator(object):
         >>> system.reorder_symbols(['t', 'z_1', 'z_2'])
         >>> translator = ODETranslator(system)
         >>> moving = translator.translate_general(
-        ...     include_aux_vars=False).numeric_translator()
+        ...     include_auxiliaries=False).numeric_translator()
         >>> moving.carries_auxiliaries
         False
         >>> moving.auxiliaries_are_constant
@@ -664,7 +664,7 @@ class NumericTranslator(object):
                         if name != self.reduced.independent_variable:
                             named.append(name)
                         continue
-                    # Dropped by `include_aux_vars=False`, and it moves, so its equation
+                    # Dropped by `include_auxiliaries=False`, and it moves, so its equation
                     # is the one thing the record cannot supply.  Reduce the same system
                     # by the same multiplier, keeping the auxiliaries, to recover it.
                     if carrier is None:
@@ -721,7 +721,7 @@ class NumericTranslator(object):
         # rates along the series this translator is given.
         clock = self.reduced.named_symbols[self.reduced.independent_variable]
         return translator.translate_general(
-            include_aux_vars=True, normalise_parameters=False,
+            include_auxiliaries=True, normalise_parameters=False,
             rescale_clock=clock != self.system.independent_variable)
 
     def recover_auxiliaries(self, values, known_values=None, auxiliaries=None,

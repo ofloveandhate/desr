@@ -539,7 +539,7 @@ class TestTranslateHonoursItsOptions(TestCase):
     `expected_symbol_count` says how many symbols it has without making it.
     '''
 
-    OPTIONS = [dict(include_aux_vars=a, normalise_parameters=n, rescale_clock=c)
+    OPTIONS = [dict(include_auxiliaries=a, normalise_parameters=n, rescale_clock=c)
                for a, n, c in itertools.product((True, False), repeat=3)]
 
     def test_the_options_are_honoured(self):
@@ -549,7 +549,7 @@ class TestTranslateHonoursItsOptions(TestCase):
                 with self.subTest(shape=shape, seed=seed, **options):
                     reduced = translator.translate(**options)
                     self.assertEqual([], false_equations(system, reduced))
-                    if not options['include_aux_vars']:
+                    if not options['include_auxiliaries']:
                         self.assertEqual((), tuple(reduced.auxiliary_names))
                     if not options['normalise_parameters']:
                         self.assertEqual({}, dict(reduced.normalisations))
@@ -568,7 +568,7 @@ class TestTranslateHonoursItsOptions(TestCase):
             if default.named_symbols[default.independent_variable] != system.independent_variable:
                 continue
             for include, normalise in itertools.product((True, False), repeat=2):
-                options = dict(include_aux_vars=include, normalise_parameters=normalise)
+                options = dict(include_auxiliaries=include, normalise_parameters=normalise)
                 with self.subTest(shape=shape, seed=seed, **options):
                     plain = translator.translate(**options)
                     declined = translator.translate(rescale_clock=False, **options)
@@ -589,12 +589,12 @@ class TestTranslateHonoursItsOptions(TestCase):
 
     def test_an_option_the_scheme_already_satisfies_changes_nothing(self):
         # The parameter scheme keeps no auxiliaries, so asking it not to leaves the
-        # reduction to it: what `translate(include_aux_vars=False)` gave before.
+        # reduction to it: what `translate(include_auxiliaries=False)` gave before.
         for shape, seed in cases_under(ReductionScheme.PARAMETER):
             with self.subTest(shape=shape, seed=seed):
                 _, translator = case(shape, seed)
                 self.assertEqual(ReductionScheme.PARAMETER,
-                                 translator.translate(include_aux_vars=False).scheme)
+                                 translator.translate(include_auxiliaries=False).scheme)
 
 
 class TestReducingAReducedSystem(TestCase):

@@ -2329,7 +2329,7 @@ class TestTheShortWays(TestCase):
     def test_its_options_reach_the_reduction(self):
         system = ODESystem.from_equations(self.SYSTEMS['Hubert & Labahn 6.6'])
         translator = ODETranslator(system)
-        for options in ({'normalise_parameters': False}, {'include_aux_vars': False},
+        for options in ({'normalise_parameters': False}, {'include_auxiliaries': False},
                         {'rescale_clock': False}):
             with self.subTest(options=options):
                 self.assertEqual(translator.translate(**options),

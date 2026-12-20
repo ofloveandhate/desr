@@ -123,6 +123,10 @@ replaces it.
     `definitions` suffix.  A clock called `2*u` was made.  An `independent`
     that is already a name of the reduced system is refused by the naming
     scheme, as every name given twice is.
+  - `include_aux_vars` is renamed `include_auxiliaries`, in `translate`,
+    `translate_general`, `expected_symbol_count` and
+    `reduce_scaling_symmetries`.  An auxiliary may be a parameter, so it is
+    not an "auxiliary variable".  (#131)
 
 ### The translator
 

@@ -18,7 +18,7 @@ from desr.ode_system import ODESystem
 from desr.ode_translation import ODETranslator
 
 
-def expected_symbol_count(translator, scheme=None, include_aux_vars=True):
+def expected_symbol_count(translator, scheme=None, include_auxiliaries=True):
     """
     How many variables the reduced system should have.
 
@@ -34,7 +34,7 @@ def expected_symbol_count(translator, scheme=None, include_aux_vars=True):
     perfectly legal and gives a different count.
     """
     return translator.expected_symbol_count(scheme=scheme,
-                                              include_aux_vars=include_aux_vars)
+                                              include_auxiliaries=include_auxiliaries)
 
 
 class TestDisconnectedSymbols(TestCase):
@@ -102,10 +102,10 @@ class TestDegenerateSystems(TestCase):
         reduced = translator.translate_general()
         self.assertEqual(len(reduced.symbols),
                          expected_symbol_count(translator, scheme='general'))
-        dropped = translator.translate_general(include_aux_vars=False)
+        dropped = translator.translate_general(include_auxiliaries=False)
         self.assertEqual(len(dropped.symbols),
                          expected_symbol_count(translator, scheme='general',
-                                                 include_aux_vars=False))
+                                                 include_auxiliaries=False))
 
     def test_single_dependent_variable_with_one_parameter(self):
         system = ODESystem.from_equations(['dz/dt = a*z'])

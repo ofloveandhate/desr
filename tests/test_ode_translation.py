@@ -641,7 +641,7 @@ class TestInvariantClassification(TestCase):
 
     def test_dropping_the_auxiliaries_drops_them_from_both_maps(self):
         translator = ODETranslator(self.prey_predator)
-        reduced = translator.translate_general(include_aux_vars=False)
+        reduced = translator.translate_general(include_auxiliaries=False)
         self.assertEqual(tuple(reduced.symbols), tuple(reduced.named_symbols))
         self.assertNotIn('auxiliary', reduced.symbol_kinds.values())
 
@@ -868,7 +868,7 @@ class TestEverySchemeCarriesTheConstraints(TestCase):
         system.add_constraint('d', 'K')
         translator = ODETranslator(system)
         for options in ({}, {'normalise_parameters': False}, {'rescale_clock': False},
-                        {'include_aux_vars': False}):
+                        {'include_auxiliaries': False}):
             with self.subTest(**options):
                 reduced = translator.translate(**options)
                 self.assertEqual(1, len(reduced.constraints))
@@ -891,7 +891,7 @@ class TestEverySchemeCarriesTheConstraints(TestCase):
         # is about makes the rewritten relation one between reduced variables: true, but
         # not a constraint, so the reduction is refused.
         for into in ('k*t/h', 'n/K'):
-            for options in ({}, {'rescale_clock': False}, {'include_aux_vars': False}):
+            for options in ({}, {'rescale_clock': False}, {'include_auxiliaries': False}):
                 with self.subTest(into=into, **options):
                     system = ODESystem.from_equations(
                         ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )',
@@ -1024,7 +1024,7 @@ class TestTheClockMustMoveAndTheRoundTrip(TestCase):
         translator = self.translator()
         translator._own_system().update_parameter_values({'c': 0})
         for options in ({'rescale_clock': False},
-                        {'rescale_clock': False, 'include_aux_vars': False}):
+                        {'rescale_clock': False, 'include_auxiliaries': False}):
             with self.subTest(options=options):
                 reduced = translator.translate_general(**options)
                 self.assertEqual(sympy.Symbol('t'), reduced.independent_variable)
@@ -1349,7 +1349,7 @@ class TestParameterValuesThroughTranslation(TestCase):
     def test_dropping_the_auxiliaries_drops_their_values(self):
         system = self.system()
         system.update_parameter_values({'k_1': 2, 'k_2': 3, 'k_m1': 4, 'e_0': 5})
-        reduced = ODETranslator(system).translate_general(include_aux_vars=False)
+        reduced = ODETranslator(system).translate_general(include_auxiliaries=False)
         self.assertNotIn(sympy.Symbol('mu_2'), reduced.parameter_values)
         self.assertIn(sympy.Symbol('kappa_1'), reduced.parameter_values)
 

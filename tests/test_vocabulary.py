@@ -310,7 +310,7 @@ class TestStoredProvenance(TestCase):
                          tuple(map(str, reduced.auxiliary_names)))
 
     def test_dropping_the_auxiliaries_records_none(self):
-        reduced = self.translator.translate_general(include_aux_vars=False)
+        reduced = self.translator.translate_general(include_auxiliaries=False)
         self.assertEqual((), reduced.auxiliary_names)
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
 
@@ -536,13 +536,13 @@ class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
 
     def test_the_expected_count_matches_what_comes_out(self):
         for scheme, include in (('parameter', True), ('general', True), ('general', False)):
-            with self.subTest(scheme=scheme, include_aux_vars=include):
+            with self.subTest(scheme=scheme, include_auxiliaries=include):
                 if scheme == 'parameter':
                     reduced = self.translator.translate_parameter()
                 else:
-                    reduced = self.translator.translate_general(include_aux_vars=include)
+                    reduced = self.translator.translate_general(include_auxiliaries=include)
                 self.assertEqual(
-                    self.translator.expected_symbol_count(scheme=scheme, include_aux_vars=include),
+                    self.translator.expected_symbol_count(scheme=scheme, include_auxiliaries=include),
                     len(reduced.symbols))
 
     def test_the_names_match_the_reduced_systems_symbols(self):
