@@ -18,7 +18,8 @@ Which block comes first carries no meaning of that kind, but the parameter schem
 on it.  The scheme reads the reduction off a multiplier :math:`V` whose last :math:`1 + q`
 rows are :math:`[\,0 \mid I_{1+q}\,]`, and those rows have to belong to the independent
 variable and the :math:`q` dependents.  Hubert & Labahn write the system as
-:math:`F(c, t, z)`, parameters first, for the same reason.  With the order reversed,
+:math:`F(c, t, z)`, parameters first, and their reduction of parameters assumes a
+multiplier of that form (:cite:`Hubert2013c`, Section 7.1).  With the order reversed,
 Michaelis–Menten reduces with every parameter joined to ``t`` (``k_2*t``, ``k_m1*t``,
 ``c*k_1*t``), and the reduced system has no parameters at all.
 
