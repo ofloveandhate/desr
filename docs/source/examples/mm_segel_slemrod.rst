@@ -54,7 +54,7 @@ the Michaelis constant
 
     >>> system.add_definition('K_m', '(k_2 + k_m1) / k_1')
 
-Choose a symbol order, with initial conditions at the front so the algorithm will normalise by them.
+Choose a symbol order with the initial conditions at the front.  In this order the Hermite form normalises :math:`s_0` and :math:`k_1`.
 
     >>> system.reorder_symbols(['s_0', 'e_0', 'K_m', 'k_1', 'k_2', 'k_m1', 't', 's', 'c'])
 
@@ -120,7 +120,7 @@ The constant :math:`\epsilon = \frac{e_0}{s_0 + K_m}`, :cite:`murray` (6.18), an
 
     >>> system.add_definition('epsilon := e_0 / (s_0 + K_m)')
 
-Choose a symbol order, with initial conditions at the front so the algorithm will normalise by them.
+Choose a symbol order with the initial conditions at the front.  In this order the Hermite form normalises :math:`s_0` and :math:`k_1`.
 
     >>> system.reorder_symbols(['s_0', 'e_0', 'K_m', 'k_1', 'k_2', 'k_m1', 'epsilon', 't', 's', 'c'])
 

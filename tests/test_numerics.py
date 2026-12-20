@@ -26,9 +26,8 @@ class TestNumericTranslator(TestCase):
         self.system = ODESystem.from_tex(system_tex)
         self.system.update_initial_conditions({'s': 's_0'})
         # Parameters first, then the independent variable, then the dependents -- Hubert &
-        # Labahn's (c, t, z); see ODESystem.default_order_symbols.  Within the parameters
-        # the order decides which are normalised to 1: the leading ones are, so s_0 and e_0
-        # go first and k_2, k_m1 survive as the reduced constants.
+        # Labahn's (c, t, z); see ODESystem.default_order_symbols.  With s_0 and e_0 first,
+        # the Hermite form normalises them and k_2, k_m1 survive as the reduced constants.
         self.system.reorder_symbols(['s_0', 'e_0', 'k_1', 'k_2', 'k_m1', 't', 's', 'c'])
         self.translator = ODETranslator(self.system, naming_scheme={'parameters': 'c', 'independent': 'tau', 'dependents': ['u', 'v']})
         self.numeric = NumericTranslator(self.translator.translate())
