@@ -68,7 +68,7 @@ Stores a system of ODEs as parallel tuples of `symbols` and `derivatives`. The i
   the private `ODESystem._from_variables`; nothing public does. (ADR-0053, ADR-0006)
 - `exponent_matrix()` — build the exponent (power) matrix used by the scaling algorithm
 - `maximal_scaling_matrix()` — compute the scaling matrix `A` from the system
-- `reorder_symbols(order)` — the symbol order affects which parameters get normalised out
+- `reorder_symbols(order)` — the symbol order affects which parameters get normalised out (ADR-0031)
 - `update_initial_conditions(...)`, `add_definition('name := expr')`, `add_constraint(lhs, rhs)` — enrich the system before reduction
 
 **`desr/ode_translation.py` — `ODETranslator`**
@@ -81,7 +81,7 @@ The reduction engine. Holds a `scaling_matrix` (rows = scaling dimensions, colum
   internal `ODETranslator._from_matrix` builds a translator with no system, for the
   deflated scaling of the dependent-variable scheme only. (ADR-0041, ADR-0014)
 - `invariant_monomials()` — the scaling-invariant monomials (each one becomes a reduced symbol)
-- `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant
+- `auxiliary_monomials()` — the auxiliaries, normalised to 1 where they are constant (ADR-0042)
 - `multiplier_add_columns(i, j, power=1)` — manually adjust which invariants are chosen
 - `substitutions()` — each original symbol in terms of the reduced ones, under every scheme (ADR-0054)
 
