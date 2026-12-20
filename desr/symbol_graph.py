@@ -596,7 +596,7 @@ _KIND_LABELS = {'parameter': 'parameter',
 
 #: Behind the label it is the fill alone, no hatch.  The hatch has to be dense to read as
 #: a pattern at marker size, and at that density it competes with the glyphs of a label
-#: like :math:`\mu_1 = 1/(k_1 s_0) = 1`.  The marker carries the pattern, the label carries
+#: like :math:`\mu_1 = 1/(k_1 s_0) \mapsto 1`.  The marker carries the pattern, the label carries
 #: the colour, and the two together still mark the whole quantity rather than a dot.
 _AUXILIARY_LABEL_HATCH = None
 
