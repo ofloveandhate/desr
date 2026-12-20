@@ -8,9 +8,9 @@
 Context
 -------
 
-desr's interface had names that did not say what the thing was: ``power_matrix`` for the
-matrix of exponents, ``ODETranslation`` for the object that translates, and
-``invariants()`` for one of two things an invariant can be.  On the
+Prior to this decision, desr's interface had names that did not say what the thing was:
+``power_matrix`` for the matrix of exponents, ``ODETranslation`` for the object that
+translates, and ``invariants()`` for one of two things an invariant can be.  On the
 translator ``invariants()`` returned expressions in the original symbols; on the numeric
 side the same word meant the reduced symbols.  Code that used both could not tell from the
 name which it had.

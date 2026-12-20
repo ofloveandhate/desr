@@ -7,12 +7,12 @@
 Context
 -------
 
-A translator answers questions about the reduction it makes: what each original symbol becomes, what
-each column of the multiplier is called and what kind of symbol it gives.  The three schemes
-lay the multiplier out differently.  The dependent-variable scheme reduces with the clock's
-column taken out, and the general scheme can identify an invariant with the clock.  A report
-that knew one scheme's layout and not another's gave a plausible wrong answer under the
-other.  In 2.0.0 to 3.0.0, under the dependent-variable scheme, ``column_names`` was one
+A translator answers questions about the reduction it makes: what each original symbol
+becomes, what each column of the multiplier is called and what kind of symbol it gives.
+The three schemes lay the multiplier out differently.  The dependent-variable scheme
+reduces with the clock's column taken out, and the general scheme can identify an
+invariant with the clock.  Prior to this decision, a report that knew one scheme's layout
+and not another's gave a plausible wrong answer under the other.  In 2.0.0 to 3.0.0, under the dependent-variable scheme, ``column_names`` was one
 short of the multiplier's columns, so ``column_of`` found the column before the one named,
 and a column operation meant for a dependent invariant hit the clock.
 

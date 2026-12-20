@@ -9,7 +9,8 @@ and what was considered and turned down.
 A record gives its status and the date the decision was made, then five sections:
 
 Context
-   The problem, and what forced a choice.
+   The problem, and what forced a choice.  How things stood before the decision is marked
+   as such, "prior to this decision", so that it is not read as how they stand now.
 
 Decision
    What was chosen, stated so that it can be checked against the code.

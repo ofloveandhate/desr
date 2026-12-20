@@ -10,10 +10,10 @@ Context
 A number stated for a symbol has the symbol's units: an initial concentration of 0 is a
 concentration, and a rate constant of 2 is 2 per some unit of time.  Zero initial
 conditions are common; in Michaelis–Menten the complex and the product both start at
-nothing.  A number is stated
-for a symbol in two places: as an initial condition, and as the value of a parameter.  The
-scaling symmetries act on symbols, and a number has no column in the exponent matrix, so
-such a number has to reach the scaling as something that does.
+nothing.  A number is stated for a symbol in two places: as an initial condition, and as
+the value of a parameter.  The scaling symmetries act on symbols, and a number has no
+column in the exponent matrix, so such a number has to reach the scaling as something that
+does.
 
 Decision
 --------

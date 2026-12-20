@@ -9,9 +9,10 @@ Context
 -------
 
 The scaling matrix :math:`A` and its multiplier :math:`V` are indexed by position: column
-:math:`i` is the :math:`i`-th symbol of the system they were computed from.  A translator
-that held only the matrices could be handed any system, and a different system, or the
-same one reordered, was reduced with monomials that are not invariant under its scaling.
+:math:`i` is the :math:`i`-th symbol of the system they were computed from.  Prior to this
+decision a translator held only the matrices and could be handed any system, and a
+different system, or the same one reordered, was reduced with monomials that are not
+invariant under its scaling.
 A check on the system passed in can compare symbols and their order, but it is a guard
 on a mistake the interface invites.
 

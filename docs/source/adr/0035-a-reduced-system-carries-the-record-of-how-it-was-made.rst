@@ -11,9 +11,10 @@ Being reduced is a relation between two systems, not a property of one.  A reduc
 equations do not say what its symbols stand for, which reduction made it, or which symbols
 are auxiliaries, and nothing can work these out from the equations alone.  Asking the
 translator afterwards answers for the reduction the translator would make now: its
-multiplier and naming scheme can be changed after it has produced a system.  Working the
-facts out after the fact gave wrong numbers with no error.  Matching the layout of a
-reduced system by counting its symbols read a value from the wrong column (the enzyme
+multiplier and naming scheme can be changed after it has produced a system.  Prior to this
+decision, the facts were worked out after the fact, and that gave wrong numbers with no
+error.  Matching the layout of a reduced system by counting its symbols read a value from
+the wrong column (the enzyme
 chain's ``x`` came back as 4.5 where it was 0.9), and a normalised general reduction has as
 many symbols as the parameter reduction of the same system, so a scheme guessed from the
 count was wrong.
@@ -26,7 +27,8 @@ A reduction returns an ``ODESystem`` like any other, and stores what it cannot r
 - ``original_system``, a copy of the system reduced;
 - ``named_symbols``, each reduced symbol as a monomial in the original symbols;
 - ``symbol_kinds``, keyed as ``named_symbols`` is;
-- ``normalisations``, the original symbols the reduction's choice of units sets to 1;
+- ``normalisations``, the original symbols that the substitutions give as 1 in the units
+  the reduction chose;
 - ``auxiliary_names``, ``scheme`` and ``num_scaling_symmetries``;
 - ``forward_monomials``, what every column of the multiplier stands for, whatever the
   reduction did with it.  Their exponent vectors are the multiplier :math:`V` itself, so

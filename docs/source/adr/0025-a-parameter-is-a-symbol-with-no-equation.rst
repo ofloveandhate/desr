@@ -12,11 +12,11 @@ constant :math:`a` has no equation at all.  A catalyst or a conserved quantity :
 has one, :math:`\mathrm{d}w/\mathrm{d}t = 0`.  Both are real in models, and a modeller who
 writes the second has made a statement about :math:`w`.
 
-desr used to decide which symbols were parameters by inspecting the derivatives when a
-reduction ran.  That inference was wrong in both directions: a dependent variable with
-:math:`\mathrm{d}x/\mathrm{d}t = 1` was dropped from the dependents, and a conserved
-variable placed last in the symbol order could make a system look eligible for the
-parameter scheme when it was not (pull request #12).
+Prior to this decision, desr decided which symbols were parameters by inspecting the
+derivatives when a reduction ran.  That inference was wrong in both directions: a
+dependent variable with :math:`\mathrm{d}x/\mathrm{d}t = 1` was dropped from the
+dependents, and a conserved variable placed last in the symbol order could make a system
+look eligible for the parameter scheme when it was not (pull request #12).
 
 Decision
 --------

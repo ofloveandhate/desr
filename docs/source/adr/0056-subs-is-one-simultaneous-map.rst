@@ -10,9 +10,9 @@ Context
 Renaming symbols, merging parameters and naming expressions are ordinary edits to a
 model.  A system holds more than its equations: initial conditions, constraints,
 dimension requirements, values, definitions, and on a reduced system the record of how
-it was made.  An edit that reached only some of these left the rest naming symbols the
-system no longer had.  Applied pair by pair, the result of a substitution also depended
-on the order of the pairs.
+it was made.  Prior to this decision, an edit that reached only some of these left the
+rest naming symbols the system no longer had, and a substitution applied pair by pair gave
+a result that depended on the order of the pairs.
 
 Decision
 --------

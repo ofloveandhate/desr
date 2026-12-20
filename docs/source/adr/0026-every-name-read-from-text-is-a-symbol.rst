@@ -10,9 +10,9 @@ Context
 Each symbol of a system has its own row of the exponent matrix, so whether a name is a
 symbol or a number changes the scaling symmetries.  SymPy's default parsing reads some
 names as something else: ``pi`` and ``E`` as numbers, ``beta`` and ``gamma`` as functions,
-``S`` as SymPy's singleton registry, and ``lambda`` as a Python keyword.  ``dx/dt = pi*x``
-lost a parameter to :math:`3.14159\ldots`, and ``E`` became Euler's number while printing
-exactly as the name did.
+``S`` as SymPy's singleton registry, and ``lambda`` as a Python keyword.  Prior to this
+decision, ``dx/dt = pi*x`` lost a parameter to :math:`3.14159\ldots`, and ``E`` became
+Euler's number while printing exactly as the name did.
 
 Decision
 --------

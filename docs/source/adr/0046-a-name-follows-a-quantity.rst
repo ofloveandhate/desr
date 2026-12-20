@@ -9,12 +9,12 @@ Context
 
 A reduced system and the system it came from share a namespace in practice: a reader
 compares their equations by eye, and ``desr.numerics`` maps values between them by name.
-When one spelling stood for two quantities the results were wrong without an error.  Under
-the parameter scheme, a unit is set to ``1`` by name, so a dependent variable that shared a
-unit's name got a wrong equation.  A reduced clock spelled ``t`` could denote the original
-time or a rescaled one, depending on an option.  A clock column kept as an auxiliary was
-offered as a free direction when its value was fixed by the clock, and recovering
-parameters from it gave wrong numbers.
+Prior to this decision, one spelling could stand for two quantities, and the results were
+then wrong without an error.  Under the parameter scheme a unit was replaced by ``1`` by
+name, so a dependent variable that shared a unit's name got a wrong equation.  A reduced
+clock spelled ``t`` could denote the original time or a rescaled one, depending on an
+option.  A clock column kept as an auxiliary was offered as a free direction when its
+value was fixed by the clock, and recovering parameters from it gave wrong numbers.
 
 Decision
 --------

@@ -8,9 +8,10 @@ Context
 -------
 
 Models from the literature use names such as ``x1``, ``x_1``, ``p53``, ``Wee1`` and
-``totalCdc25``.  SymPy's printer typesets ``x1`` and ``x_1`` alike, as :math:`x_{1}`, so a
-system holding both lost an equation when its TeX was read back.  The printer also
-restyles some names, ``xdot``, ``xhat``, ``Alpha`` and ``k_max`` among them.
+``totalCdc25``.  SymPy's printer typesets ``x1`` and ``x_1`` alike, as :math:`x_{1}`, and
+prior to this decision a system holding both lost an equation when its TeX was read back.
+The printer also restyles some names, ``xdot``, ``xhat``, ``Alpha`` and ``k_max`` among
+them.
 
 Decision
 --------
