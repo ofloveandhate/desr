@@ -127,7 +127,7 @@ class TestASystemWithNoScalingSymmetry(TestCase):
                 self.assertEqual(set(system.symbols),
                                  set(translator.invariant_monomials()))
                 for symbol in system.symbols:
-                    self.assertTrue(translator.is_invariant_expr(symbol))
+                    self.assertTrue(translator.is_scale_invariant_expr(symbol))
 
     def test_every_symbol_is_dimensionless(self):
         # A structural dimension is a weight under the scaling, and there is no scaling.
@@ -169,8 +169,8 @@ class TestASystemWithNoScalingSymmetry(TestCase):
         system = WITHOUT_SYMMETRY['two variables']()
         translator = ODETranslator(system)
         reduced = translator.translate()
-        self.assertEqual(len(system.symbols), len(translator.unit_table()))
-        self.assertEqual({'value'}, {row['role'] for row in translator.unit_table()})
+        self.assertEqual(len(system.symbols), len(translator.dimension_table()))
+        self.assertEqual({True}, {row['is_scale_invariant'] for row in translator.dimension_table()})
         self.assertEqual(0, translator.num_units_and_dimensions()['units'])
         self.assertEqual(set(system.symbols),
                          {image.free_symbols.pop() and symbol

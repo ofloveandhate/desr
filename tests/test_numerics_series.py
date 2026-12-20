@@ -288,7 +288,7 @@ class TestWhatASeriesIsToldWhenNoConstantCanHelp(SeriesCase):
         original = trajectory(
             system, parameters,
             TestASeriesThroughAReductionThatCarriesAnAuxiliary.START, (0.0, 1.0))
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
         with self.assertRaises(InsufficientKnownValues) as caught:
             numeric.reverse(numeric.forward(original), known_values=parameters)
         message = str(caught.exception)
@@ -301,7 +301,7 @@ class TestWhatASeriesIsToldWhenNoConstantCanHelp(SeriesCase):
             ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
         original = trajectory(system, {}, {S('z_1'): 0.9, S('z_2'): 0.6}, (1.0, 2.0))
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
         with self.assertRaises(InsufficientKnownValues) as caught:
             numeric.reverse(numeric.forward(original))
         message = str(caught.exception)
@@ -328,7 +328,7 @@ class TestASeriesThatStartsAtZero(SeriesCase):
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
         case = TestASeriesThroughAReductionThatCarriesAnAuxiliary
         original = trajectory(system, case.PARAMETERS, case.START, (0.0, 3.0))
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False,
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False,
                                       rescale_clock=False))
 
         # The rate really does divide by the clock, and the series really does start there.
@@ -353,7 +353,7 @@ class TestASeriesThatStartsAtZero(SeriesCase):
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
         case = TestASeriesThroughAReductionThatCarriesAnAuxiliary
         original = trajectory(system, case.PARAMETERS, case.START, (0.0, 3.0))
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
 
         clock = numeric.reduced.independent_variable
         self.assertEqual(S('k_2_3') * system.independent_variable,
@@ -374,7 +374,7 @@ class TestASeriesThatStartsAtZero(SeriesCase):
         system = ODESystem.from_equations(
             ['dz_1/dt = z_1*(z_1**5*z_2 - 2)/(3*t)',
              'dz_2/dt = z_2*(10 - 2*z_1**5*z_2 + 3*z_1**2*z_2/t )/(3*t)'])
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
         through_zero = {S('t'): np.linspace(0.0, 1.0, 5),
                         S('nu_1'): np.ones(5), S('nu_2'): np.ones(5)}
         with time_limit(60):

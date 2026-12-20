@@ -3,7 +3,8 @@ The design records in `docs/source/adr/` keep the form `docs/source/adr/index.rs
 them, and the tests they name exist.
 
 A record is `NNNN-<slug>.rst`, titled `NNNN: <the decision>`, with the fields `Status` and
-`Decided`, and `Supersedes` when it supersedes a record; then the sections Context,
+`Decided`, `Supersedes` when it supersedes a record, and `Amends` or `Amended by` when a
+later record amends it.  Then come the sections Context,
 Decision, Rejected, Consequences and Enforced by, in that order, and See also where there
 is an explanation page.  A test is named as a literal, ``tests/<file>.py::<name>``, which
 may run through a class (``::TestX::test_y``).
@@ -26,7 +27,7 @@ RECORDS = DOCS / 'adr'
 
 SECTIONS = ('Context', 'Decision', 'Rejected', 'Consequences', 'Enforced by')
 OPTIONAL_LAST_SECTION = 'See also'
-FIELDS = ('Status', 'Decided', 'Supersedes')
+FIELDS = ('Status', 'Decided', 'Supersedes', 'Amends', 'Amended by')
 
 FILENAME = re.compile(r'^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.rst$')
 FIELD = re.compile(r'^:([A-Za-z ]+):\s*(.*)$')
@@ -108,8 +109,9 @@ def record_problems(path, root=ROOT):
         problems.append(f'{name}: no Decided')
     elif decided != 'Reconstructed' and not DATE.match(decided):
         problems.append(f'{name}: Decided {decided!r} is neither a date nor Reconstructed')
-    if 'Supersedes' in fields and not DOC_TARGET.search(fields['Supersedes']):
-        problems.append(f'{name}: Supersedes names no record with a :doc: link')
+    for field in ('Supersedes', 'Amends', 'Amended by'):
+        if field in fields and not DOC_TARGET.search(fields[field]):
+            problems.append(f'{name}: {field} names no record with a :doc: link')
 
     sections = tuple(headings(lines, '-'))
     if sections not in (SECTIONS, SECTIONS + (OPTIONAL_LAST_SECTION,)):
@@ -148,6 +150,16 @@ def collection_problems(paths):
             if earlier not in fields or number not in back:
                 problems.append(f'{number} supersedes {earlier}, '
                                 f'whose Status does not say Superseded by {number}')
+        for earlier in map(number_of, DOC_TARGET.findall(own.get('Amends', ''))):
+            back = map(number_of, DOC_TARGET.findall(fields.get(earlier, {}).get('Amended by', '')))
+            if earlier not in fields or number not in back:
+                problems.append(f'{number} amends {earlier}, '
+                                f'which does not say Amended by {number}')
+        for later in map(number_of, DOC_TARGET.findall(own.get('Amended by', ''))):
+            back = map(number_of, DOC_TARGET.findall(fields.get(later, {}).get('Amends', '')))
+            if later not in fields or number not in back:
+                problems.append(f'{number} is amended by {later}, '
+                                f'which does not say it amends {number}')
     return problems
 
 
@@ -225,8 +237,8 @@ class TestTheRecords(TestCase):
 
 
 def a_record(number='0002', title='A record states its decision', status='Accepted',
-             decided='2026-12-18', supersedes=None, sections=SECTIONS,
-             tests=('tests/test_example.py::TestExample::test_one',)):
+             decided='2026-12-18', supersedes=None, amends=None, amended_by=None,
+             sections=SECTIONS, tests=('tests/test_example.py::TestExample::test_one',)):
     '''The text of a record, well formed unless an argument makes it otherwise.'''
     heading = f'{number}: {title}'
     lines = [heading, '=' * len(heading), '']
@@ -236,6 +248,10 @@ def a_record(number='0002', title='A record states its decision', status='Accept
         lines.append(f':Decided: {decided}')
     if supersedes is not None:
         lines.append(f':Supersedes: {supersedes}')
+    if amends is not None:
+        lines.append(f':Amends: {amends}')
+    if amended_by is not None:
+        lines.append(f':Amended by: {amended_by}')
     for section in sections:
         lines += ['', section, '-' * len(section), '', 'Text.']
         if section == 'Enforced by':
@@ -310,6 +326,23 @@ class TestTheChecksFindProblems(TestCase):
         self.assertTrue(collection_problems([earlier, later]))
 
         later.write_text(a_record(supersedes=':doc:`0001-an-earlier-decision`'))
+        self.assertEqual([], collection_problems([earlier, later]))
+
+        earlier.write_text(a_record(number='0001', title='An earlier decision'))
+        self.assertTrue(collection_problems([earlier, later]))
+
+    def test_an_amendment_names_no_record(self):
+        self.assertTrue(self.problems(a_record(amends='0001')))
+        self.assertTrue(self.problems(a_record(amended_by='0003')))
+
+    def test_an_amendment_stated_on_one_record_only(self):
+        earlier = self.write('0001-an-earlier-decision.rst', a_record(
+            number='0001', title='An earlier decision',
+            amended_by=':doc:`0002-a-record-states-its-decision`'))
+        later = self.write('0002-a-record-states-its-decision.rst', a_record())
+        self.assertTrue(collection_problems([earlier, later]))
+
+        later.write_text(a_record(amends=':doc:`0001-an-earlier-decision`'))
         self.assertEqual([], collection_problems([earlier, later]))
 
         earlier.write_text(a_record(number='0001', title='An earlier decision'))

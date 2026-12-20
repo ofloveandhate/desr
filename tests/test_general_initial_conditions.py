@@ -48,7 +48,7 @@ class TestTheInitialValueIsTheMonomialAtTheStart(TestCase):
                {'rescale_clock': False},
                {'normalise_parameters': False},
                {'normalise_parameters': False, 'rescale_clock': False},
-               {'include_aux_vars': False})
+               {'include_auxiliaries': False})
 
     def systems(self):
         yield 'michaelis-menten, both', michaelis_menten({'s': 's_0', 'c': 'c_0'})

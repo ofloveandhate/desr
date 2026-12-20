@@ -373,7 +373,7 @@ class TestAGrowthRateWhenAnAuxiliaryIsTheClock(TestCase):
     (dx/dt)/x along the original system, `1/t` for `t` and `c*z**2` for `z`, whatever the
     reduction does with it -- and the clock is what every rate may involve, not an
     auxiliary they may not.  The default reduction refused, taking `t` for an auxiliary;
-    with `include_aux_vars=False` it failed on an index.
+    with `include_auxiliaries=False` it failed on an index.
     '''
 
     def test_the_rates_are_the_rates_of_the_monomials(self):
@@ -388,8 +388,8 @@ class TestAGrowthRateWhenAnAuxiliaryIsTheClock(TestCase):
 
         expected = [growth(monomial) for monomial in translator.auxiliary_monomials()]
         self.assertEqual([1 / sympy.Symbol('t'), sympy.sympify('c*z**2')], expected)
-        for options in ({}, {'rescale_clock': False}, {'include_aux_vars': False},
-                        {'include_aux_vars': False, 'rescale_clock': False},
+        for options in ({}, {'rescale_clock': False}, {'include_auxiliaries': False},
+                        {'include_auxiliaries': False, 'rescale_clock': False},
                         {'normalise_parameters': False}):
             with self.subTest(**options):
                 reduced = translator.translate_general(**options)

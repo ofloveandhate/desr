@@ -75,7 +75,7 @@ enzyme-catalysed chain of :ref:`symbol-kinds`:
     >>> transl.column_of('nu_2')
     6
 
-**A column is counted by the role it has in the default reduction** -- parameter
+**A column is counted by what it is in the default reduction** -- parameter
 auxiliaries normalised, the clock rescaled.  An option that keeps a column the default
 reduction drops keeps the name the default reduction gives it: the auxiliaries kept by
 ``normalise_parameters=False`` are the :math:`\mu_i` the default reduction set to 1, and
@@ -102,13 +102,13 @@ each their own invariant or their own auxiliary, and a symbol's kind and its pla
 its kind give it the name it already has.
 
 **The parameter auxiliaries are the units.**  A default reduction normalises them, so they
-are not symbols of the reduced system, but they are what every value is measured in:
+are not symbols of the reduced system.  Every scale-invariant column is measured in them:
 
-    >>> for row in transl.unit_table()[:3]:
-    ...     print(row['symbol'], row['denotes'], row['role'])
-    mu_1 1/k_2_3 unit
-    mu_2 k_2_3/k_0_1 unit
-    mu_3 k_2_3/k_4_5 unit
+    >>> for row in transl.dimension_table()[:3]:
+    ...     print(row['symbol'], row['monomial'], row['is_auxiliary'])
+    mu_1 1/k_2_3 True
+    mu_2 k_2_3/k_0_1 True
+    mu_3 k_2_3/k_4_5 True
 
 A naming scheme changes any of the names, with the keys ``parameters``, ``dependents``,
 ``parameter_auxiliaries``, ``auxiliaries``, ``independent`` and ``definitions``; see

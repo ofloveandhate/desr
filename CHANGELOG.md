@@ -123,6 +123,63 @@ replaces it.
     `definitions` suffix.  A clock called `2*u` was made.  An `independent`
     that is already a name of the reduced system is refused by the naming
     scheme, as every name given twice is.
+  - `include_aux_vars` is renamed `include_auxiliaries`, in `translate`,
+    `translate_general`, `expected_symbol_count` and
+    `reduce_scaling_symmetries`.  An auxiliary may be a parameter.  (#131)
+  - A symbol's kind is `'parameter'`, `'independent'` or `'dependent'`.
+    Being an auxiliary is not a kind.  `symbol_kinds`, on a reduced system and
+    on the translator, gives an auxiliary's kind.  It gave `'auxiliary'`.
+    `auxiliary_names` says which symbols are auxiliaries.
+    `ODESystem.symbol_kinds` is read from the system's own statements.  It is
+    a dict on every system.  It was `None` on a system that is not a
+    reduction.  (#135)
+  - `ODETranslator.column_kinds` is removed from the public interface.  The
+    columns are the multiplier's machinery.  `symbol_kinds` answers for the
+    symbols.  `column_names` and `column_of` stay.  (#135)
+  - `ODETranslator.auxiliary_kinds()` returns a dict keyed by each auxiliary
+    column's name.  It returned a tuple in column order.  The tuple covered
+    every auxiliary column, including those a reduction normalises away.  It
+    could not be paired with `auxiliary_names` by position.  (#135)
+  - The symbol graph's node attributes `auxiliary` and `normalised` are
+    renamed `is_auxiliary` and `is_normalised`.  (#135)
+  - `ODESystem.num_scaling_symmetries` is the number of scaling symmetries the
+    system has: the rows of its `maximal_scaling_matrix()`.  It was `None` on
+    an original system.  On a reduced system it was the number the reduction
+    removed.  A reduced system can have symmetries of its own: Hubert &
+    Labahn 6.6's general reduction has two.  (#140)
+  - A reduced system records `reduction_scaling_matrix`, the scaling the
+    reduction used, over the original symbols.  Its number of rows is the
+    count the reduction removed.  It may be only part of the original's
+    maximal scaling, when the translator was given `scaling_matrix=`.
+    `desr.numerics` reads the reduction's layout from it.  (#140)
+  - `ODESystem.symbol_table()` gives one row per symbol.  Its columns are
+    `symbol`, `monomial`, `is_parameter`, `is_independent`, `is_dependent`,
+    `is_rate_zero`, `is_scale_invariant`, `is_auxiliary`, `dimension`, `value`,
+    `initial_value`, `initial_value_of` and `definition`.  Kind, role and
+    being an auxiliary are separate columns.  A reduced symbol's role and
+    dimension are measured against `reduction_scaling_matrix`.  An original
+    system's are measured against its maximal scaling.  See the page *Symbols:
+    kind, role and auxiliary*.  (#135)
+  - `scaled_symbols` and `scale_invariant_symbols` filter the table by role.
+    (#135)
+  - `conserved_variables` is renamed `rate_zero_dependents`.  A quantity
+    constant along solutions need not be one symbol.  (#135)
+  - `ODETranslator.is_invariant_expr` is renamed `is_scale_invariant_expr`.
+    (#135)
+  - `ODETranslator.unit_table()` is renamed `dimension_table()`.  Its key
+    `denotes` is renamed `monomial`, `of` is renamed `measures`, and
+    `unit_monomial` is renamed `measured_in_monomial`.  Its key `role`,
+    `'unit'` or `'value'`, is replaced by `is_auxiliary` and
+    `is_scale_invariant`.  "Value" names a number given for a symbol.  (#135)
+  - `ODESystem.dimensionless_expressions()` gives each row's statement under
+    `statement`: an equation is `Eq(Derivative(x, t), F)`, an initial
+    condition `Eq(x(0), x_0)`.  The key `of` is removed.  It named an initial
+    condition's variable, which the row's quantity is not a condition of.
+    `expression` is renamed `scale_invariant`: the quantity the statement
+    forces every scaling to leave alone.  (#135)
+  - `dimension_table()` measures against part of a system's scaling in desr's
+    structural names.  A declared name may name a direction the part does not
+    have.  It raised when a declaration did not hold under the part.  (#135)
 
 ### The translator
 

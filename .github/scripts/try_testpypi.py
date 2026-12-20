@@ -35,7 +35,7 @@ from packaging.requirements import Requirement
 TESTPYPI = 'https://test.pypi.org/simple/'
 TESTPYPI_JSON = 'https://test.pypi.org/pypi/desr/{}/json'
 
-#: Needed by the tests, not by desr: see CLAUDE.md on why the tests require matplotlib.
+#: Needed by the tests, not by desr: see AGENTS.md on why the tests require matplotlib.
 TEST_REQUIREMENTS = ['pytest', 'matplotlib']
 
 #: Prints the installed desr's declared requirements, as Requires-Dist lines, in JSON.

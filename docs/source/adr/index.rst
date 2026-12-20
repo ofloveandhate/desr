@@ -31,6 +31,11 @@ and the replacing record names the one it supersedes.  A superseded record is ke
 a name or an interface met in a released version of desr can be traced to what replaced it
 and why.
 
+An accepted record is not rewritten.  A later decision that changes part of it without
+undoing it is a new record, which names the one it amends.  The amended record stays
+Accepted and names the record that amends it.  Only typos, links and references to
+renamed tests are corrected in place.
+
 Records of decisions from desr's first years, 2016 to 2018, are reconstructed from the code
 and its history, and carry no date.  Records are numbered in the order the decisions were
 made, the reconstructed ones first.
@@ -65,6 +70,7 @@ Accepted
    0031-parameters-then-the-independent-variable-then-the-dependents
    0032-desr-reports-hubert-and-labahns-hermite-normal-form
    0033-parameters-and-variables-are-symbols
+   0034-a-reduced-symbols-kind-is-read-from-its-monomial
    0035-a-reduced-system-carries-the-record-of-how-it-was-made
    0036-the-multiplier-decides-the-scheme
    0037-a-column-is-named-by-its-monomial-or-its-index
@@ -93,6 +99,7 @@ Accepted
    0060-names-are-kept-as-written
    0061-a-same-dimension-requirement-is-one-relation
    0062-two-systems-are-equal-when-they-state-the-same-thing
+   0063-kind-role-and-auxiliary-are-separate-columns-of-a-symbol-table
 
 Superseded or withdrawn
 -----------------------

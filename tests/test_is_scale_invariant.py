@@ -1,5 +1,5 @@
 '''
-`ODETranslator.is_invariant_expr`, checked against the definition of invariance.
+`ODETranslator.is_scale_invariant_expr`, checked against the definition of invariance.
 
 An expression is invariant under a scaling when its value at a point equals its value at
 every rescaled image of that point.  That can be asked numerically, with no reference to
@@ -62,7 +62,7 @@ class TestIsInvariantExpr(TestCase):
                 expression = sympify_expression(text)
                 expected = invariant_by_definition(
                     expression, self.system.symbols, self.translator.scaling_matrix)
-                self.assertEqual(expected, self.translator.is_invariant_expr(expression))
+                self.assertEqual(expected, self.translator.is_scale_invariant_expr(expression))
                 answers.add(expected)
         # Both answers occur, so agreeing is not agreeing on a constant.
         self.assertEqual({True, False}, answers)
@@ -73,7 +73,7 @@ class TestIsInvariantExpr(TestCase):
             translator = ODETranslator(system)
             for monomial in translator.invariant_monomials():
                 with self.subTest(monomial=str(monomial)):
-                    self.assertTrue(translator.is_invariant_expr(monomial))
+                    self.assertTrue(translator.is_scale_invariant_expr(monomial))
 
     def test_an_auxiliary_is_never_invariant(self):
         # The auxiliaries are the directions the scaling moves; that is what they are.
@@ -82,7 +82,7 @@ class TestIsInvariantExpr(TestCase):
             translator = ODETranslator(system)
             for monomial in translator.auxiliary_monomials():
                 with self.subTest(monomial=str(monomial)):
-                    self.assertFalse(translator.is_invariant_expr(monomial))
+                    self.assertFalse(translator.is_scale_invariant_expr(monomial))
 
     def test_any_rational_function_of_invariants_is_invariant(self):
         # Hubert & Labahn's Theorem 4.2 runs the other way -- every rational invariant is
@@ -90,7 +90,7 @@ class TestIsInvariantExpr(TestCase):
         a, b, c, d = list(self.translator.invariant_monomials())[:4]
         for expression in (a + b, a * b - c, (a + 2 * b) / (1 + c * d), a ** 3 / (b + d)):
             with self.subTest(expression=str(expression)):
-                self.assertTrue(self.translator.is_invariant_expr(expression))
+                self.assertTrue(self.translator.is_scale_invariant_expr(expression))
 
     def test_a_symbol_the_scaling_leaves_alone_is_invariant(self):
         # `q` enters only as `q - 1`, so no scaling can move it: its column is zero.
@@ -98,15 +98,15 @@ class TestIsInvariantExpr(TestCase):
         translator = ODETranslator(system)
         column = list(system.symbols).index(sympy.Symbol('q'))
         self.assertTrue(translator.scaling_matrix[:, column].is_zero_matrix)
-        self.assertTrue(translator.is_invariant_expr('q'))
-        self.assertTrue(translator.is_invariant_expr('q**2 + 1'))
+        self.assertTrue(translator.is_scale_invariant_expr('q'))
+        self.assertTrue(translator.is_scale_invariant_expr('q**2 + 1'))
 
     def test_a_string_and_an_expression_are_the_same_question(self):
-        self.assertEqual(self.translator.is_invariant_expr('(c + s)/e_0'),
-                         self.translator.is_invariant_expr(sympify_expression('(c + s)/e_0')))
+        self.assertEqual(self.translator.is_scale_invariant_expr('(c + s)/e_0'),
+                         self.translator.is_scale_invariant_expr(sympify_expression('(c + s)/e_0')))
 
     def test_a_symbol_the_scaling_does_not_know_is_refused(self):
         with self.assertRaises(ValueError) as caught:
-            self.translator.is_invariant_expr('s/q')
+            self.translator.is_scale_invariant_expr('s/q')
         self.assertIn('q', str(caught.exception))
         self.assertIn('does not act on', str(caught.exception))

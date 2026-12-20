@@ -22,7 +22,7 @@ Orthogonal to the partition, and stored rather than inferred because a reduced s
 cannot re-derive it: `auxiliary_names`.  Derived, and deliberately without an
 accessor: "constant", which is implied for every parameter, impossible for the
 independent variable, and informative only for a dependent -- where it is
-`conserved_variables`.
+`rate_zero_dependents`.
 '''
 from unittest import TestCase
 
@@ -156,7 +156,7 @@ class TestTheIndependentVariableAlias(TestCase):
 
 class TestConservedAndConstant(TestCase):
     '''
-    `conserved_variables` is the dependents whose equation says zero.  "Constant" is the
+    `rate_zero_dependents` is the dependents whose equation says zero.  "Constant" is the
     umbrella for those *and* the parameters, and has no accessor on purpose.
     '''
 
@@ -166,35 +166,35 @@ class TestConservedAndConstant(TestCase):
                                                 'dw/dt = 0'])
 
     def test_a_zero_equation_is_a_conserved_dependent(self):
-        self.assertEqual((sympy.Symbol('w'),), self.system.conserved_variables)
+        self.assertEqual((sympy.Symbol('w'),), self.system.rate_zero_dependents)
         self.assertIn(sympy.Symbol('w'), self.system.dependents)
         self.assertNotIn(sympy.Symbol('w'), self.system.parameters)
 
     def test_conserved_is_a_subset_of_the_dependents(self):
-        self.assertLessEqual(set(self.system.conserved_variables),
+        self.assertLessEqual(set(self.system.rate_zero_dependents),
                              set(self.system.dependents))
 
     def test_a_parameter_is_not_conserved(self):
         ''' A parameter does not vary, but it is not conserved *along* anything. '''
         for parameter in self.system.parameters:
             with self.subTest(parameter=str(parameter)):
-                self.assertNotIn(parameter, self.system.conserved_variables)
+                self.assertNotIn(parameter, self.system.rate_zero_dependents)
 
     def test_a_system_with_nothing_conserved_reports_nothing(self):
         system = ODESystem.from_equations(['dx/dt = a*x'])
-        self.assertEqual((), system.conserved_variables)
+        self.assertEqual((), system.rate_zero_dependents)
 
     def test_make_parameter_moves_a_conserved_dependent_across(self):
         ''' Saying `dw/dt = 0` is a statement; this is how you say the other thing. '''
         self.system.make_parameter('w')
         self.assertIn(sympy.Symbol('w'), self.system.parameters)
         self.assertNotIn(sympy.Symbol('w'), self.system.dependents)
-        self.assertEqual((), self.system.conserved_variables)
+        self.assertEqual((), self.system.rate_zero_dependents)
 
     def test_constant_has_no_accessor(self):
         '''
         Deliberate: it would be implied for every parameter, impossible for the independent
-        variable, and informative only where it coincides with `conserved_variables`.  The
+        variable, and informative only where it coincides with `rate_zero_dependents`.  The
         1.x name meant "parameters", so re-using it would silently answer a wider question.
         '''
         for name in ('constant_variables', 'num_constants', 'non_constant_variables',
@@ -279,7 +279,7 @@ class TestMonomialsVersusNames(TestCase):
 class TestStoredProvenance(TestCase):
     '''
     What a reduced system cannot re-derive about itself, and so carries: which scheme made
-    it, how many symmetries went, and which of its symbols are auxiliaries.
+    it, the scaling it removed, and which of its symbols are auxiliaries.
     '''
 
     def setUp(self):
@@ -289,13 +289,13 @@ class TestStoredProvenance(TestCase):
 
     def test_an_original_system_has_no_provenance(self):
         self.assertIsNone(self.system.scheme)
-        self.assertIsNone(self.system.num_scaling_symmetries)
+        self.assertIsNone(self.system.reduction_scaling_matrix)
         self.assertEqual((), self.system.auxiliary_names)
 
     def test_the_parameter_scheme_records_itself(self):
         reduced = self.translator.translate_parameter()
         self.assertEqual(ReductionScheme.PARAMETER, reduced.scheme)
-        self.assertEqual(self.translator.r, reduced.num_scaling_symmetries)
+        self.assertEqual(self.translator.scaling_matrix, reduced.reduction_scaling_matrix)
 
     def test_the_parameter_scheme_has_no_auxiliaries(self):
         ''' It normalises them to 1 and discards them, so there are none to record. '''
@@ -305,12 +305,12 @@ class TestStoredProvenance(TestCase):
     def test_the_general_scheme_records_itself_and_its_auxiliaries(self):
         reduced = self.translator.translate_general(normalise_parameters=False)
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
-        self.assertEqual(self.translator.r, reduced.num_scaling_symmetries)
+        self.assertEqual(self.translator.scaling_matrix, reduced.reduction_scaling_matrix)
         self.assertEqual(('mu_1', 'mu_2', 'mu_3'),
                          tuple(map(str, reduced.auxiliary_names)))
 
     def test_dropping_the_auxiliaries_records_none(self):
-        reduced = self.translator.translate_general(include_aux_vars=False)
+        reduced = self.translator.translate_general(include_auxiliaries=False)
         self.assertEqual((), reduced.auxiliary_names)
         self.assertEqual(ReductionScheme.GENERAL, reduced.scheme)
 
@@ -320,7 +320,7 @@ class TestStoredProvenance(TestCase):
         translator = ODETranslator(system)
         reduced = translator.translate_dep_var()
         self.assertEqual(ReductionScheme.DEP_VAR, reduced.scheme)
-        self.assertEqual(translator.r, reduced.num_scaling_symmetries)
+        self.assertEqual(translator.scaling_matrix, reduced.reduction_scaling_matrix)
 
     def test_is_auxiliary_takes_a_string_or_a_symbol(self):
         reduced = self.translator.translate_general(normalise_parameters=False)
@@ -332,16 +332,16 @@ class TestStoredProvenance(TestCase):
         reduced = self.translator.translate_general()
         duplicate = reduced.copy()
         self.assertEqual(reduced.scheme, duplicate.scheme)
-        self.assertEqual(reduced.num_scaling_symmetries,
-                         duplicate.num_scaling_symmetries)
+        self.assertEqual(reduced.reduction_scaling_matrix,
+                         duplicate.reduction_scaling_matrix)
         self.assertEqual(reduced.auxiliary_names, duplicate.auxiliary_names)
 
     def test_the_provenance_survives_a_substitution(self):
         reduced = self.translator.translate_general()
         substituted = reduced.subs({'nu_1': 'Y'})
         self.assertEqual(reduced.scheme, substituted.scheme)
-        self.assertEqual(reduced.num_scaling_symmetries,
-                         substituted.num_scaling_symmetries)
+        self.assertEqual(reduced.reduction_scaling_matrix,
+                         substituted.reduction_scaling_matrix)
         self.assertEqual(reduced.auxiliary_names, substituted.auxiliary_names)
 
     def test_an_auxiliary_is_not_pruned_for_having_no_equation(self):
@@ -466,7 +466,7 @@ class TestClassificationSurvivesTheReduction(TestCase):
 
     def test_only_the_genuinely_moving_symbols_need_integrating(self):
         reduced = self.translator.translate_general()
-        self.assertEqual((), reduced.conserved_variables)
+        self.assertEqual((), reduced.rate_zero_dependents)
         # Two, not three: the third was the clock invariant, now identified with `t`.
         self.assertEqual(2, len(reduced.dependents))
 
@@ -486,7 +486,7 @@ class TestClassificationSurvivesTheReduction(TestCase):
 
         self.assertIn(symbol, reduced.dependents)
         self.assertNotIn(symbol, reduced.parameters)
-        self.assertIn(symbol, reduced.conserved_variables)
+        self.assertIn(symbol, reduced.rate_zero_dependents)
         self.assertEqual(0, reduced.derivative_dict[symbol])
 
     def test_the_two_zero_rate_cases_are_told_apart(self):
@@ -503,8 +503,8 @@ class TestClassificationSurvivesTheReduction(TestCase):
             'E + S -> E + P \n P -> ').to_ode_system()
         reduced = ODETranslator(catalyst).translate_general(normalise_parameters=False)
         self.assertTrue(reduced.parameters)
-        self.assertTrue(reduced.conserved_variables)
-        self.assertEqual(set(), set(reduced.parameters) & set(reduced.conserved_variables))
+        self.assertTrue(reduced.rate_zero_dependents)
+        self.assertEqual(set(), set(reduced.parameters) & set(reduced.rate_zero_dependents))
 
 
 class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
@@ -527,22 +527,24 @@ class TestTheTranslatorAgreesWithTheReducedSystem(TestCase):
                          {s for s, kind in kinds.items() if kind == 'independent'})
 
     def test_the_auxiliaries_agree_under_the_general_scheme(self):
-        # A reduction other than `translate()` is read off its result, whose records agree.
+        # Kept, each auxiliary has the name its column has, and the kind the translator
+        # gives that column.
         reduced = self.translator.translate_general(normalise_parameters=False)
         self.assertTrue(reduced.auxiliary_names)
-        self.assertEqual(set(reduced.auxiliary_names),
-                         {s for s, kind in reduced.symbol_kinds.items()
-                          if kind == 'auxiliary'})
+        by_column = self.translator.auxiliary_kinds()
+        self.assertEqual(tuple(by_column), reduced.auxiliary_names)
+        for name in reduced.auxiliary_names:
+            self.assertEqual(by_column[name], reduced.symbol_kinds[name])
 
     def test_the_expected_count_matches_what_comes_out(self):
         for scheme, include in (('parameter', True), ('general', True), ('general', False)):
-            with self.subTest(scheme=scheme, include_aux_vars=include):
+            with self.subTest(scheme=scheme, include_auxiliaries=include):
                 if scheme == 'parameter':
                     reduced = self.translator.translate_parameter()
                 else:
-                    reduced = self.translator.translate_general(include_aux_vars=include)
+                    reduced = self.translator.translate_general(include_auxiliaries=include)
                 self.assertEqual(
-                    self.translator.expected_symbol_count(scheme=scheme, include_aux_vars=include),
+                    self.translator.expected_symbol_count(scheme=scheme, include_auxiliaries=include),
                     len(reduced.symbols))
 
     def test_the_names_match_the_reduced_systems_symbols(self):
@@ -720,8 +722,8 @@ class TestTheTwoAxesAreIndependent(TestCase):
         # not a parameter.  The enzyme chain's reduction has two such invariants.
         system = ChemicalReactionNetwork.from_diagram(self.ENZYME_CHAIN).to_ode_system()
         reduced = ODETranslator(system).translate()
-        self.assertTrue(reduced.conserved_variables)
-        for symbol in reduced.conserved_variables:
+        self.assertTrue(reduced.rate_zero_dependents)
+        for symbol in reduced.rate_zero_dependents:
             with self.subTest(symbol=str(symbol)):
                 self.assertIn(symbol, reduced.dependents)
                 self.assertNotIn(symbol, reduced.parameters)

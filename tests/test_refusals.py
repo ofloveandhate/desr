@@ -2,7 +2,7 @@
 Refusals that nothing had ever triggered.
 
 A guard clause that is never reached is untested twice over: that it fires, and that the
-message it builds can be built at all.  `is_invariant_expr` once ended in a line that
+message it builds can be built at all.  `is_scale_invariant_expr` once ended in a line that
 called `.format()` with no arguments, which no test or doctest had run.  Each test here
 provokes one refusal and reads its message.
 '''
@@ -203,7 +203,7 @@ class TestNumericRefusals(TestCase):
     def test_known_values_and_auxiliaries_together(self):
         system = ChemicalReactionNetwork.from_diagram(
             'x + e -> y + e\ny -> z\nz + f -> x + f').to_ode_system()
-        numeric = NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        numeric = NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
         with self.assertRaises(ValueError) as caught:
             numeric.recover_auxiliaries({}, known_values={'k_0_1': 1.0},
                                         auxiliaries=[1.0, 1.0, 1.0, 1.0])
@@ -257,7 +257,7 @@ class TestMoreNumericRefusals(TestCase):
 
     def dropping(self):
         system = ODESystem.from_equations(MICHAELIS_MENTEN)
-        return NumericTranslator(ODETranslator(system).translate_general(include_aux_vars=False))
+        return NumericTranslator(ODETranslator(system).translate_general(include_auxiliaries=False))
 
     def test_a_carried_auxiliary_with_no_value_given(self):
         numeric = self.carrying()
@@ -313,7 +313,7 @@ class TestMultiplierAndSystemEdits(TestCase):
         after = list(self.translator.invariant_monomials())
         self.assertEqual(1, sympy.simplify(before[0] * after[0]))
         self.assertEqual(before[1:], after[1:])
-        self.assertTrue(self.translator.is_invariant_expr(after[0]))
+        self.assertTrue(self.translator.is_scale_invariant_expr(after[0]))
 
     def test_a_constraint_against_zero(self):
         s, c = sympy.symbols('s c')

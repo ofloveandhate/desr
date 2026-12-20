@@ -115,7 +115,7 @@ class TestTheFiguresDrawUnfamiliarSystems(TestCase):
         matplotlib.pyplot.close(figure)
         self.assertIn('unit', written)
         self.assertIn('dimensions, normalisations, and units', written)
-        units = [row for row in translator.unit_table() if row['role'] == 'unit']
+        units = [row for row in translator.dimension_table() if row['is_auxiliary']]
         self.assertEqual(2, len(units))
         for row in units:
             stated = [words for words in written

@@ -153,7 +153,7 @@ class TestTheExampleReactionNetworks(TestCase):
             scaling = system.maximal_scaling_matrix()
             symbols = list(system.symbols)
             for row in system.dimensionless_expressions():
-                for term in sympy.Add.make_args(row['expression']):
+                for term in sympy.Add.make_args(row['scale_invariant']):
                     with self.subTest(network=label, term=str(term)):
                         powers = term.as_powers_dict()
                         weights = scaling * sympy.Matrix(

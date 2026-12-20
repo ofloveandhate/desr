@@ -51,7 +51,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.transforms import Bbox
 
 from desr.figures._palette import (FONT_RC, INERT, PLAIN, QUIET, UNIT_COLOUR,
-                                   VALUE_COLOUR)
+                                   SCALE_INVARIANT_COLOUR)
 from desr.ode_translation import ODETranslator
 from desr.symbol_graph import (symbol_graph, draw_symbol_graph, node_positions,
                                ORIGINAL, REDUCED)
@@ -202,24 +202,24 @@ def dimensions_shown(system, scaling_matrix):
     The dimensions to put on a figure: in the declared names where declarations reach,
     in desr's own elsewhere.
 
-    The same call :meth:`~desr.ode_translation.ODETranslator.unit_table` makes, so the
-    two halves of the panel are never reading from different tables.
+    The same call :meth:`~desr.ode_translation.ODETranslator.dimension_table` makes, so the
+    two halves of the panel never read from different tables.
     """
-    return system.physical_dimensions_of(scaling_matrix)
+    return system._dimensions_against(scaling_matrix)
 
 
-def draw_unit_table(ax, rows, font, heights, normalisations, title,
-                    dimensions=None, origins=None):
+def draw_dimension_table(ax, rows, font, heights, normalisations, title,
+                         dimensions=None, origins=None):
     """
     Both tables, in one box: what the system is measured in, and what the reduction
     coins to measure it with.
 
     On the left, every symbol the caller wrote down and its dimension.  On the right,
-    one row per symbol of the reduced system: what it denotes as a monomial in the
-    caller's symbols, the map the chain's middle two steps apply to it, and in words
-    what it is.  A unit says which dimension it measures; a value says which quantity it
-    measures and in which unit, and is set as that quantity against the rest of its
-    monomial, so the unit stands as a factor.
+    one row per symbol of the reduced system: its monomial in the caller's symbols, the
+    map the chain's middle two steps apply to it, and in words what it is.  A unit says
+    which dimension it measures.  A scale-invariant row says which quantity it measures
+    and in which unit.  It is set as that quantity against the rest of its monomial, so
+    the unit stands as a factor.
 
     The map is where the monomial goes once the units are adopted, worked out by making
     the substitution and shown wherever anything changed.  One rule for every row, so
@@ -232,10 +232,10 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
     of no fixed width, so each column starts a fixed gap after the widest entry of the
     one before, and the arrows share a column of their own.  The horizontal unit is the
     inch: the axes are left exactly as wide as the table came out, and
-    :func:`box_unit_table` draws the outline once the caller has put them where they go.
+    :func:`box_dimension_table` draws the outline once the caller has put them where they go.
 
     Args:
-        rows (list): :meth:`~desr.ode_translation.ODETranslator.unit_table`.
+        rows (list): :meth:`~desr.ode_translation.ODETranslator.dimension_table`.
         normalisations (dict):
             :meth:`~desr.ode_translation.ODETranslator.normalisations`.
         heights, origins (dict): the heights the graph alongside gives the reduced and
@@ -245,7 +245,7 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
 
     Returns:
         tuple: the width of the table in inches, and the artists
-        :func:`box_unit_table` is to enclose.
+        :func:`box_dimension_table` is to enclose.
     """
     ax.set_ylim(-0.18, 1.42)
     ax.axis('off')
@@ -299,25 +299,25 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
         y = heights.get(symbol)
         if y is None:
             y = 1.0 - index / max(len(rows) - 1, 1)
-        unit = row['role'] == 'unit'
-        colour = UNIT_COLOUR if unit else VALUE_COLOUR
+        unit = row['is_auxiliary']
+        colour = UNIT_COLOUR if unit else SCALE_INVARIANT_COLOUR
 
-        # What the symbol denotes, in the caller's symbols, for a unit and a value
-        # alike.  Never `nu_1 = e / mu_2`: true after substituting what mu_2 denotes, but
-        # written on a figure it says that a reduced symbol depends on another reduced
-        # symbol, and the reduced system's invariants and auxiliaries are independent
-        # coordinates.  The equations the next box holds are in the y's alone.
+        # The symbol's monomial, in the caller's symbols, for every row.  Never
+        # `nu_1 = e / mu_2`.  That holds after substituting mu_2's monomial.  On a figure
+        # it says that one reduced symbol depends on another.  The reduced system's
+        # coordinates are independent.  The equations the next box holds are in the y's
+        # alone.
         #
-        # A value is set as the quantity against the rest of its monomial, which is the
-        # reciprocal of the unit: `e * k_0_1/k_2_3` rather than `e*k_0_1/k_2_3`, so the
-        # unit is a factor a reader can see.  Both halves are computed -- `of` from the
-        # table, the other by dividing -- and a reduction desr has never met factors the
-        # same way or not at all.
-        quantity = row['of'] if not unit else None
-        per_unit = (1 / row['unit_monomial']
-                    if row['unit_monomial'] is not None else 1)
+        # A scale-invariant row is set as the quantity against the rest of its monomial,
+        # which is the reciprocal of the unit: `e * k_0_1/k_2_3` rather than
+        # `e*k_0_1/k_2_3`.  The unit is then a factor a reader can see.  Both halves are
+        # computed: `measures` from the table, the other by dividing.  A reduction desr has
+        # never met factors the same way or not at all.
+        quantity = row['measures'] if not unit else None
+        per_unit = (1 / row['measured_in_monomial']
+                    if row['measured_in_monomial'] is not None else 1)
         if quantity is None or per_unit == 1:
-            reads_as = expr_to_tex(row['denotes'])
+            reads_as = expr_to_tex(row['monomial'])
         else:
             # Juxtaposed, with a thin space.  A dot earns its place between dimension
             # *names*, which are words, and gets in the way between two symbols.
@@ -326,7 +326,7 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
 
         # Where the monomial goes under the normalisation.  An arrow means the
         # normalisation reached this row, so the rows without one are the quadrature
-        # and the values measured in it -- nothing normalises a unit the scaling moves.
+        # and the rows measured in it.  Nothing normalises a unit the scaling moves.
         #
         # In a column of its own, just clear of the longest monomial, so the arrows
         # line up and the rows the normalisation reaches can be read down the table.
@@ -335,7 +335,7 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
                                ha='right', va='center', color=colour))
         denoted.append(ax.text(0.0, y, '$=\\;' + display_tex(reads_as) + '$',
                                fontsize=font - 0.5, ha='left', va='center'))
-        if after != row['denotes']:
+        if after != row['monomial']:
             arrows.append(ax.text(
                 0.0, y, '$\\mapsto\\;' + display_tex(expr_to_tex(after)) + '$',
                 fontsize=font - 0.5, ha='left', va='center'))
@@ -349,14 +349,14 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
             # the dimensions on the left are the ones these symbols are the units of.
             bracketed_unit = '\\left[{}\\right]'.format(expr_to_tex(symbol))
             meaning = '${} = {}$'.format(bracketed_unit, display_tex(dimension))
-            if after == row['denotes']:
+            if after == row['monomial']:
                 # The one kind of unit nobody can adopt: the scaling moves it, so it is
                 # a quadrature rather than a number to set, and nothing sends it to 1.
                 meaning += ', a quadrature'
         elif row['measured_in'] is not None:
-            # In words, which is what keeps it out of the equations.  nu_1 is the value of
-            # e in the unit mu_2, and saying so is a remark about two symbols rather than
-            # a relation the reduced system holds.
+            # In words, which keeps it out of the equations.  nu_1 is e measured in the
+            # unit mu_2.  That is a remark about two symbols, not a relation the reduced
+            # system holds.
             # Only the unit: the column is headed "unit", and the quantity measured is
             # the one the arrow beside it has just named.
             meaning = '${}$'.format(display_tex(expr_to_tex(row['measured_in'])))
@@ -450,9 +450,9 @@ def draw_unit_table(ax, rows, font, heights, normalisations, title,
     return width, drawn
 
 
-def box_unit_table(ax, drawn):
+def box_dimension_table(ax, drawn):
     """
-    The outline of the table :func:`draw_unit_table` drew, once its axes are in place.
+    The outline of the table :func:`draw_dimension_table` drew, once its axes are in place.
 
     Separate because the outline is measured from the text as it finally sits, and the
     caller decides where that is after it knows how wide the table came out.
@@ -711,7 +711,7 @@ def _draw_symbol_map(system, title, size, font, steps, notes):
     origins = {symbol: place[1] for (layer, symbol), place in places.items()
                if layer == ORIGINAL}
 
-    table = translator.unit_table()
+    table = translator.dimension_table()
     normalised_symbols = {symbol for symbol, _, _, _
                           in normalise_pairs(translator, system, reduced, normalised)}
     identified = {symbol: image for symbol, image, _, _
@@ -752,7 +752,7 @@ def _draw_symbol_map(system, title, size, font, steps, notes):
         widths[index] = fit_graph(axes[index], SEPARATION_IN * scale, HANG_IN * scale)
     # Its name goes inside its box, where it reads as the table's heading rather than as
     # a second subtitle under the figure's own.
-    widths[1], table_text = draw_unit_table(
+    widths[1], table_text = draw_dimension_table(
         axes[1], table, font + 0.5, heights, translator.normalisations(), names[1],
         dimensions=dimensions_shown(system, translator.scaling_matrix),
         origins=origins)
@@ -794,7 +794,7 @@ def _draw_symbol_map(system, title, size, font, steps, notes):
     for ax, panel in zip(axes, widths):
         ax.set_position([cursor / width, bottom, panel / width, top - bottom])
         cursor += panel + BETWEEN_IN + spare
-    box_unit_table(axes[1], table_text)
+    box_dimension_table(axes[1], table_text)
 
     # The boxes stand close together in the middle of the page, whatever its width.
     box_width, gap = box_in / width, gap_in / width

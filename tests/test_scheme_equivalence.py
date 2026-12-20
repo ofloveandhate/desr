@@ -168,7 +168,7 @@ class TestATranslatorBuiltWithoutTheClocksColumn(TestCase):
         reduced = ODETranslator(system, scaling_matrix=sympy.Matrix([[1, -1]])).translate_dep_var()
         self.assertEqual([], false_equations(system, reduced))
         monomials = list(reduced.named_symbols.values())
-        invariant = [m for m in monomials if full.is_invariant_expr(m)]
+        invariant = [m for m in monomials if full.is_scale_invariant_expr(m)]
         self.assertEqual(len(system.symbols) - full.r, len(invariant))
         self.assertIn(system.independent_variable, invariant)
 

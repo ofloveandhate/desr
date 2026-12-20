@@ -2,7 +2,7 @@
 
 Companion figure to ``docs/source/examples/quadrature_round_trip.rst``.
 
-Hubert & Labahn example 6.6 is reduced with ``include_aux_vars=False``, so the auxiliary
+Hubert & Labahn example 6.6 is reduced with ``include_auxiliaries=False``, so the auxiliary
 variable is never solved for.  It is recovered afterwards by integrating its own equation
 along the invariants, and the original system is reconstructed from the result.
 
@@ -36,7 +36,7 @@ translator = ODETranslator(system)
 # desr computes the basis Hubert & Labahn use on p. 504 directly, so the figure matches the
 # paper with no column operations.
 with_aux = translator.translate_general()
-reduced = translator.translate_general(include_aux_vars=False)
+reduced = translator.translate_general(include_auxiliaries=False)
 numeric = reduced.numeric_translator()
 
 t, z_1, z_2 = system.symbols

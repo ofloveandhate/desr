@@ -49,7 +49,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, PathPatch
 from matplotlib.path import Path
 
 from desr.figures._palette import (FONT_RC, PANEL_EDGE, PANEL_FILL, PICKED, PLAIN,
-                                   QUIET, UNIT_COLOUR, VALUE_COLOUR)
+                                   QUIET, UNIT_COLOUR, SCALE_INVARIANT_COLOUR)
 from desr.ode_translation import ODETranslator
 # expr_to_tex rather than sympy.latex: desr writes a negative subscript `k_m1`, and
 # sympy sets that as a literal m.
@@ -618,11 +618,11 @@ def dimensionless_lines(system):
     clock = expr_to_tex(system.indep_var)
     lines = []
     for row in system.dimensionless_expressions():
-        drawn = expr_to_tex(row['expression'])
+        drawn = expr_to_tex(row['scale_invariant'])
         if row['kind'] == 'equation':
-            # The expanded terms do not show that they came from a derivative, and
-            # that is the whole reason t is in them.
-            symbol = expr_to_tex(row['of'])
+            # The expanded terms do not show that they came from a derivative.  That is
+            # the whole reason t is in them.
+            symbol = expr_to_tex(row['statement'].lhs.expr)
             drawn = '({}/{})\\,d{}/d{} = {}'.format(clock, symbol, symbol, clock,
                                                     drawn)
         lines.append(_math(drawn))
@@ -748,7 +748,7 @@ def flowchart_panels(system, font):
     zero_rows = range(H.shape[0] - picked.shape[0], H.shape[0])
     V, W = translator.herm_mult, translator.inv_herm_mult
 
-    kinds = {index: (UNIT_COLOUR if index < r else VALUE_COLOUR)
+    kinds = {index: (UNIT_COLOUR if index < r else SCALE_INVARIANT_COLOUR)
              for index in range(len(new))}
     reduced = translator.translate()
     # The rows of A are the scalings, and naming them after their factors is what ties
