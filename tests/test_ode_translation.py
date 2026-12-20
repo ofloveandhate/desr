@@ -1483,7 +1483,7 @@ class TestExplicitNamesAreTheCallersChoice(TestCase):
     '''
     Only a *generated* name can clash by accident.  Reusing the original letters on purpose
     is a real thing to want: Hubert & Labahn write their reduced predator-prey system in
-    the same `n` and `p`.
+    𝔫 and 𝔭, the original letters in fraktur.
     '''
 
     EQUATIONS = ['dn/dt = n*( r*(1 - n/K) - k*p/(n+d) )', 'dp/dt = s*p*(1 - h*p / n)']
